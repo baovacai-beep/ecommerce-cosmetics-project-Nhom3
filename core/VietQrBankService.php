@@ -3,27 +3,53 @@ declare(strict_types=1);
 
 /**
  * VietQrBankService
- * Sinh thông tin chuyển khoản VietQR chuẩn theo mã đơn hàng và tổng tiền.
+ * Sinh thông tin chuyển khoản VietQR chuẩn Napas 247 (MB Bank) và lấy danh mục ngân hàng.
  */
 class VietQrBankService
 {
     private const ALLOWED_TEMPLATES = ['compact', 'compact2', 'qr_only', 'print'];
+    private const BANKS_ENDPOINT = 'https://api.vietqr.io/v2/banks';
 
     public static function getConfig(): array
     {
         $integrations = require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'integrations.php';
         $cfg = $integrations['vietqr'] ?? [];
 
+        $template = trim((string) ($cfg['template'] ?? 'compact2'));
+        if (!in_array($template, self::ALLOWED_TEMPLATES, true)) {
+            $template = 'compact2';
+        }
+
+        $prefix = preg_replace('/[^A-Z0-9]/', '', strtoupper(trim((string) ($cfg['transfer_prefix'] ?? 'BM')))) ?? 'BM';
+        if ($prefix === '') {
+            $prefix = 'BM';
+        }
+
         return [
             'bank_id' => trim((string) ($cfg['bank_id'] ?? '')) ?: 'MB',
+            'bank_name' => trim((string) ($cfg['bank_name'] ?? '')) ?: 'MB Bank',
+            'bank_bin' => trim((string) ($cfg['bank_bin'] ?? '')) ?: '970422',
             'account_no' => trim((string) ($cfg['account_no'] ?? '')) ?: '0388889999',
             'account_name' => trim((string) ($cfg['account_name'] ?? '')) ?: 'BAKEMATE STORE',
+            'template' => $template,
+            'transfer_prefix' => $prefix,
+            'payment_ttl_hours' => max(1, (int) ($cfg['payment_ttl_hours'] ?? 24)),
         ];
     }
 
     public static function normalizeOrderReference(string $orderCode): string
     {
-        return preg_replace('/[^A-Z0-9]/', '', strtoupper(trim($orderCode))) ?? '';
+        $cfg = self::getConfig();
+        $clean = preg_replace('/[^A-Z0-9]/', '', strtoupper(trim($orderCode))) ?? '';
+        if ($clean === '') {
+            return '';
+        }
+
+        $prefix = $cfg['transfer_prefix'];
+        if ($prefix !== '' && !str_starts_with($clean, $prefix)) {
+            return $prefix . $clean;
+        }
+        return $clean;
     }
 
     public static function buildTransferMemo(string $orderCode): string
@@ -32,13 +58,15 @@ class VietQrBankService
         return $reference !== '' ? 'THANH TOAN ' . $reference : 'THANH TOAN BAKEMATE';
     }
 
-    public static function buildPaymentPayload(string $orderCode, int $amount, string $template = 'compact2'): array
+    public static function buildPaymentPayload(string $orderCode, int $amount, ?string $template = null): array
     {
         $cfg = self::getConfig();
         $bankId = $cfg['bank_id'];
         $accountNo = $cfg['account_no'];
         $accountName = $cfg['account_name'];
-        $safeTemplate = in_array($template, self::ALLOWED_TEMPLATES, true) ? $template : 'compact2';
+        $safeTemplate = ($template !== null && in_array($template, self::ALLOWED_TEMPLATES, true))
+            ? $template
+            : $cfg['template'];
         $referenceCode = self::normalizeOrderReference($orderCode);
         $cleanMemo = self::buildTransferMemo($orderCode);
         $safeAmount = max(0, $amount);
@@ -55,13 +83,52 @@ class VietQrBankService
 
         return [
             'bank_id' => $bankId,
+            'bank_name' => $cfg['bank_name'],
+            'bank_bin' => $cfg['bank_bin'],
             'account_no' => $accountNo,
             'account_name' => $accountName,
             'amount' => $safeAmount,
             'reference_code' => $referenceCode,
             'transfer_memo' => $cleanMemo,
+            'transfer_prefix' => $cfg['transfer_prefix'],
+            'ttl_hours' => $cfg['payment_ttl_hours'],
             'template' => $safeTemplate,
             'qr_image_url' => $qrImageUrl,
         ];
+    }
+
+    public static function fetchBanksDirectory(): array
+    {
+        $cacheFile = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'bakemate_vietqr_banks.json';
+        if (is_file($cacheFile) && (time() - (int) @filemtime($cacheFile)) < 86400) {
+            $cached = json_decode((string) @file_get_contents($cacheFile), true);
+            if (is_array($cached) && !empty($cached)) {
+                return $cached;
+            }
+        }
+
+        if (!function_exists('curl_init')) {
+            return [];
+        }
+
+        $ch = curl_init(self::BANKS_ENDPOINT);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_TIMEOUT => 8,
+        ]);
+        $raw = curl_exec($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if (!is_string($raw) || $raw === '' || $httpCode >= 400) {
+            return [];
+        }
+        $json = json_decode($raw, true);
+        $banks = (is_array($json) && isset($json['data']) && is_array($json['data'])) ? $json['data'] : [];
+        if (!empty($banks)) {
+            @file_put_contents($cacheFile, json_encode($banks, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
+        }
+        return $banks;
     }
 }

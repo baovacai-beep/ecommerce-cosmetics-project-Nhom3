@@ -67,8 +67,12 @@
       ? new Date(order.createdAt).toLocaleString("vi-VN")
       : "";
     const isVietQr = String(order.paymentMethod || "").includes("VietQR");
-    const transferContent = `BAKEMATE ${String(order.orderCode || "").replace("#", "")}`;
+    const cleanRef = String(order.orderCode || "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
+    const transferContent = `THANH TOAN ${cleanRef.startsWith("BM") ? cleanRef : "BM" + cleanRef}`;
     const totalDiscountDisplay = Number(order.discountAmount || 0);
+    const qrImgUrl = `https://img.vietqr.io/image/MB-0913672861-compact2.png?amount=${encodeURIComponent(
+      Math.max(0, Number(order.total || 0))
+    )}&addInfo=${encodeURIComponent(transferContent)}&accountName=${encodeURIComponent("HO GIA BAO")}`;
 
     root.innerHTML = `
       <div class="order-success-card">
@@ -83,13 +87,42 @@
           isVietQr
             ? `
               <div class="payment-extra-box" style="margin-top:16px;">
-                <div class="vietqr-box">
-                  ${renderQrSnippet()}
-                  <div style="flex:1;min-width:200px;">
-                    <strong style="display:block;font-size:14.5px;color:#4a2e19;margin-bottom:4px;">Quét mã VietQR để hoàn tất chuyển khoản (Mô phỏng)</strong>
-                    <p style="font-size:13px;color:#5c402d;margin:2px 0;">Vietcombank · <strong>0071 0012 34568</strong> · BAKEMATE STORE</p>
-                    <p style="font-size:13px;color:#5c402d;margin:2px 0;">Số tiền: <strong style="color:#b45309;">${formatPrice(order.total)}</strong></p>
-                    <p style="font-size:13px;color:#5c402d;margin:2px 0;">Nội dung: <strong>${escapeHtml(transferContent)}</strong></p>
+                <div class="vietqr-box vietqr-box--refined">
+                  <div class="vietqr-qr-frame">
+                    <img src="${qrImgUrl}" alt="Mã VietQR thanh toán MB Bank" class="vietqr-qr-frame__img" onerror="this.outerHTML = decodeURIComponent('${encodeURIComponent(renderQrSnippet())}')">
+                    <span class="vietqr-qr-frame__caption">Quét bằng App Ngân hàng</span>
+                  </div>
+                  <div class="vietqr-info-col">
+                    <strong class="vietqr-info-col__title">Chuyển khoản VietQR MB Bank</strong>
+                    <div class="vietqr-detail-list">
+                      <div class="vietqr-detail-row">
+                        <span>Ngân hàng</span>
+                        <span class="vietqr-detail-row__val">MB Bank (MB · 970422)</span>
+                      </div>
+                      <div class="vietqr-detail-row">
+                        <span>Số tài khoản</span>
+                        <span class="vietqr-detail-row__val">
+                          <strong>0913672861</strong>
+                          <button type="button" class="vietqr-copy-btn js-copy-qr-text" data-copy="0913672861">Copy STK</button>
+                        </span>
+                      </div>
+                      <div class="vietqr-detail-row">
+                        <span>Chủ tài khoản</span>
+                        <span class="vietqr-detail-row__val">HO GIA BAO</span>
+                      </div>
+                      <div class="vietqr-detail-row">
+                        <span>Số tiền cần chuyển</span>
+                        <span class="vietqr-detail-row__val vietqr-detail-row__amount">${formatPrice(order.total)}</span>
+                      </div>
+                      <div class="vietqr-detail-row">
+                        <span>Nội dung CK</span>
+                        <span class="vietqr-detail-row__val">
+                          <strong>${escapeHtml(transferContent)}</strong>
+                          <button type="button" class="vietqr-copy-btn js-copy-qr-text" data-copy="${escapeHtml(transferContent)}">Copy nội dung</button>
+                        </span>
+                      </div>
+                    </div>
+                    <p class="vietqr-poll-hint">Bản HTML tĩnh: hỗ trợ quét QR chuyển khoản nhanh. Để tự động đối soát tiền về từ SePay/MB Bank, hãy dùng phiên bản PHP.</p>
                   </div>
                 </div>
               </div>
@@ -143,5 +176,18 @@
         </div>
       </div>
     `;
+
+    root.querySelectorAll(".js-copy-qr-text").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const text = btn.dataset.copy || "";
+        if (!text) return;
+        try {
+          await navigator.clipboard.writeText(text);
+          if (window.showCartToast) window.showCartToast("Đã sao chép: " + text, { type: "success" });
+        } catch (e) {
+          if (window.showCartToast) window.showCartToast("Vui lòng sao chép: " + text, { type: "info" });
+        }
+      });
+    });
   });
 })();

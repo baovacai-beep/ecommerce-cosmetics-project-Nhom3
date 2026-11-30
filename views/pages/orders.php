@@ -75,7 +75,15 @@ $curQuery = (string) ($searchQuery ?? '');
                 <?= App::e($labelsMap[$st] ?? $st) ?> &middot; <?= App::e(strtoupper((string) $ord['payment_method'])) ?>
               </span>
               <span class="order-status-pill" style="background:<?= $ord['payment_status'] === 'paid' ? '#dcfce7' : '#fef3c7' ?>;color:<?= $ord['payment_status'] === 'paid' ? '#15803d' : '#92400e' ?>;">
-                <?= $ord['payment_status'] === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán' ?>
+                <?php
+                  $payBadgeText = 'Chưa thanh toán';
+                  if ($ord['payment_status'] === 'paid') {
+                      $payBadgeText = 'Đã thanh toán';
+                  } elseif ($ord['payment_status'] === 'pending_verify') {
+                      $payBadgeText = 'Chờ thanh toán';
+                  }
+                ?>
+                <?= App::e($payBadgeText) ?>
               </span>
             </div>
           </div>
@@ -113,8 +121,13 @@ $curQuery = (string) ($searchQuery ?? '');
 
           <div class="order-history-card__bottom">
             <span><?= count($ord['items']) ?> dòng sản phẩm</span>
-            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
               <strong>Tổng thanh toán: <?= App::e(App::formatCurrency((int) $ord['total_amount'])) ?></strong>
+              <?php if (in_array((string) $ord['payment_method'], ['vietqr', 'ewallet'], true) && $ord['payment_status'] !== 'paid' && $st !== 'cancelled'): ?>
+                <a href="<?= App::e(App::url('?c=order&a=orderSuccess&code=' . urlencode((string) $ord['order_code']))) ?>" class="btn btn--primary btn--sm">
+                  <?= $ord['payment_method'] === 'vietqr' ? 'Xem mã QR &rarr;' : 'Thanh toán VNPay &rarr;' ?>
+                </a>
+              <?php endif; ?>
               <?php if (in_array($st, ['pending', 'preparing'], true) && empty($ord['cancel_request'])): ?>
                 <button type="button" class="btn-clear-cart js-req-cancel" data-order-id="<?= (int) $ord['id'] ?>">Yêu cầu hủy đơn</button>
               <?php elseif (!empty($ord['cancel_request'])): ?>

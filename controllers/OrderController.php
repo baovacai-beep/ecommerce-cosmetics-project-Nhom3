@@ -39,6 +39,22 @@ class OrderController extends Controller
         ]);
     }
 
+    private function buildAbsoluteUrl(string $path): string
+    {
+        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $host = (string) ($_SERVER['HTTP_HOST'] ?? '127.0.0.1');
+        return $scheme . '://' . $host . App::url($path);
+    }
+
+    private function resolveClientIp(): string
+    {
+        $raw = trim((string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'));
+        if (str_contains($raw, ',')) {
+            $raw = trim(explode(',', $raw)[0]);
+        }
+        return filter_var($raw, FILTER_VALIDATE_IP) ? $raw : '127.0.0.1';
+    }
+
     public function orderSuccess(): void
     {
         $orderModel = $this->model('OrderModel');
@@ -50,11 +66,35 @@ class OrderController extends Controller
             ? VietQrBankService::buildPaymentPayload((string) $order['order_code'], (int) $order['total_amount'])
             : null;
 
+        $vnpayRetryUrl = '';
+        if (
+            $order
+            && $order['payment_method'] === 'ewallet'
+            && strtoupper((string) ($order['ewallet_provider'] ?? '')) === 'VNPAY'
+            && $order['payment_status'] !== 'paid'
+        ) {
+            if (VnPayService::isConfigured()) {
+                $returnUrl = $this->buildAbsoluteUrl('?c=order&a=vnpayReturn');
+                $vnpayRetryUrl = VnPayService::buildPaymentUrl(
+                    (string) $order['order_code'],
+                    (int) $order['total_amount'],
+                    $returnUrl,
+                    $this->resolveClientIp()
+                );
+            } else {
+                $vnpayRetryUrl = App::url('?c=order&a=vnpaySandbox&code=' . urlencode((string) $order['order_code']));
+            }
+        }
+
         $this->view('pages/order-success', [
             'pageTitle' => ($order ? 'Đặt hàng thành công #' . $order['order_code'] : 'Hóa đơn đơn hàng') . ' | BakeMate',
             'activeNav' => 'orders',
             'order' => $order,
             'vietQr' => $vietQr,
+            'vnpayRetryUrl' => $vnpayRetryUrl,
+            'vnpayNotice' => trim((string) ($_GET['vnpay_msg'] ?? '')),
+            'vnpayStatus' => trim((string) ($_GET['vnpay'] ?? '')),
+            'cassoPollSec' => CassoService::getConfig()['poll_cache_ttl_sec'] + 1,
         ]);
     }
 
@@ -293,10 +333,37 @@ class OrderController extends Controller
         if (!$res['ok']) {
             $this->jsonResponse('error', (int) ($res['code'] ?? 400), [], $res['message']);
         }
+
+        $orderCode = (string) $res['order_code'];
+        $redirectUrl = App::url('?c=order&a=orderSuccess&code=' . urlencode($orderCode));
+        $payment = is_array($res['payment'] ?? null) ? $res['payment'] : [];
+        $payPayload = is_array($payment['payload'] ?? null) ? $payment['payload'] : $payment;
+
+        if (
+            ($payment['payment_status'] ?? '') === 'pending_verify'
+            && ($payPayload['method'] ?? '') === 'ewallet'
+            && strtoupper((string) ($payPayload['provider'] ?? '')) === 'VNPAY'
+        ) {
+            if (VnPayService::isConfigured()) {
+                $returnUrl = $this->buildAbsoluteUrl('?c=order&a=vnpayReturn');
+                $vnpUrl = VnPayService::buildPaymentUrl(
+                    $orderCode,
+                    (int) ($payPayload['amount'] ?? 0),
+                    $returnUrl,
+                    $this->resolveClientIp()
+                );
+                if ($vnpUrl !== '') {
+                    $redirectUrl = $vnpUrl;
+                }
+            } else {
+                $redirectUrl = App::url('?c=order&a=vnpaySandbox&code=' . urlencode($orderCode));
+            }
+        }
+
         $this->jsonResponse('success', 200, [
-            'order_code' => $res['order_code'],
-            'redirect_url' => App::url('?c=order&a=orderSuccess&code=' . urlencode((string) $res['order_code'])),
-            'payment' => $res['payment'],
+            'order_code' => $orderCode,
+            'redirect_url' => $redirectUrl,
+            'payment' => $payment,
         ], $res['message']);
     }
 
@@ -305,6 +372,7 @@ class OrderController extends Controller
         $this->requirePostJson();
         $in = $this->jsonInput();
         $orderCode = trim((string) ($in['order_code'] ?? ''));
+        $manual = !empty($in['manual']);
         $orderModel = $this->model('OrderModel');
         $user = Rbac::currentUser();
         $uid = $user ? (int) $user['id'] : null;
@@ -313,15 +381,262 @@ class OrderController extends Controller
             $this->jsonResponse('error', 404, [], 'Không tìm thấy đơn hàng hoặc bạn không có quyền truy cập.');
         }
 
-        $res = CassoService::verifyTransfer((string) $order['order_code'], (int) $order['total_amount']);
-        if ($res['verified']) {
-            $paid = $orderModel->markOrderPaid((int) $order['id']);
-            if (empty($paid['ok'])) {
-                $this->jsonResponse('error', 409, [], $paid['message']);
-            }
-            $this->jsonResponse('success', 200, ['payment_status' => 'paid', 'mode' => $res['mode']], $res['message']);
+        if ($order['payment_status'] === 'paid') {
+            $this->jsonResponse('success', 200, [
+                'payment_status' => 'paid',
+                'mode' => 'already_paid',
+            ], 'Đơn hàng đã được xác nhận thanh toán thành công.');
         }
-        $this->jsonResponse('error', 402, ['payment_status' => $order['payment_status']], $res['message']);
+
+        $verifyOptions = [
+            'manual' => $manual,
+            'created_at' => (string) ($order['created_at'] ?? ''),
+            'used_tids' => $orderModel->getUsedExternalTransactionIds(),
+        ];
+
+        $res = SePayService::isConfigured()
+            ? SePayService::verifyTransfer((string) $order['order_code'], (int) $order['total_amount'], $verifyOptions)
+            : CassoService::verifyTransfer((string) $order['order_code'], (int) $order['total_amount'], $verifyOptions);
+
+        if (!empty($res['verified'])) {
+            $tx = is_array($res['transaction'] ?? null) ? $res['transaction'] : [];
+            $paid = $orderModel->markOrderPaid((int) $order['id'], [
+                'gateway' => (string) ($res['mode'] ?? 'casso_vietqr'),
+                'external_tx_id' => (string) ($tx['transaction_id'] ?? ('QR-' . $order['order_code'])),
+                'amount' => (int) ($tx['amount'] ?? $order['total_amount']),
+                'description' => (string) ($tx['description'] ?? ''),
+                'paid_at' => !empty($tx['when']) ? (string) $tx['when'] : date('Y-m-d H:i:s'),
+            ]);
+            if (empty($paid['ok'])) {
+                $this->jsonResponse('error', 409, ['payment_status' => $order['payment_status']], $paid['message']);
+            }
+            $this->jsonResponse('success', 200, [
+                'payment_status' => 'paid',
+                'mode' => $res['mode'],
+                'transaction' => $tx,
+            ], $res['message']);
+        }
+
+        $this->jsonResponse('error', 402, [
+            'payment_status' => $order['payment_status'],
+            'mode' => (string) ($res['mode'] ?? 'pending_bank'),
+        ], $res['message']);
+    }
+
+    private function processBankWebhookTransactions(array $records, string $gateway, string $rawBody, int $ttlHours): array
+    {
+        if (empty($records)) {
+            return [];
+        }
+
+        $orderModel = $this->model('OrderModel');
+        $pendingOrders = $orderModel->getPendingVietQrOrders($ttlHours);
+        $usedTids = $orderModel->getUsedExternalTransactionIds();
+        $matchedCodes = [];
+
+        foreach ($pendingOrders as $ord) {
+            $hit = CassoService::matchOrderTransaction(
+                $records,
+                (string) $ord['order_code'],
+                (int) $ord['total_amount'],
+                $usedTids
+            );
+            if ($hit === null) {
+                continue;
+            }
+            $paid = $orderModel->markOrderPaid((int) $ord['id'], [
+                'gateway' => $gateway,
+                'external_tx_id' => (string) $hit['transaction_id'],
+                'amount' => (int) $hit['amount'],
+                'description' => (string) $hit['description'],
+                'raw_payload' => $rawBody,
+                'paid_at' => !empty($hit['when']) ? (string) $hit['when'] : date('Y-m-d H:i:s'),
+            ]);
+            if (!empty($paid['ok'])) {
+                $usedTids[(string) $hit['transaction_id']] = true;
+                $matchedCodes[] = (string) $ord['order_code'];
+            }
+        }
+
+        return $matchedCodes;
+    }
+
+    public function cassoWebhook(): void
+    {
+        if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
+            $this->jsonResponse('error', 405, [], 'Method Not Allowed');
+        }
+
+        $token = (string) ($_SERVER['HTTP_SECURE_TOKEN'] ?? $_SERVER['HTTP_X_SECURE_TOKEN'] ?? '');
+        if (!CassoService::verifyWebhookToken($token)) {
+            $this->jsonResponse('error', 401, [], 'Invalid Casso Webhook token.');
+        }
+
+        $rawBody = App::getRawBody();
+        $records = CassoService::extractWebhookTransactions($rawBody);
+        $matchedCodes = $this->processBankWebhookTransactions(
+            $records,
+            'casso_webhook',
+            $rawBody,
+            CassoService::getConfig()['payment_ttl_hours']
+        );
+
+        $this->jsonResponse('success', 200, ['matched' => $matchedCodes], 'Webhook processed.');
+    }
+
+    public function sepayWebhook(): void
+    {
+        if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
+            $this->jsonResponse('error', 405, [], 'Method Not Allowed');
+        }
+
+        $authHeader = (string) ($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['HTTP_X_SECRET_KEY'] ?? '');
+        if (!SePayService::verifyWebhookAuth($authHeader)) {
+            $this->jsonResponse('error', 401, [], 'Invalid SePay Webhook secret.');
+        }
+
+        $rawBody = App::getRawBody();
+        $records = SePayService::extractWebhookTransactions($rawBody);
+        $matchedCodes = $this->processBankWebhookTransactions(
+            $records,
+            'sepay_webhook',
+            $rawBody,
+            SePayService::getConfig()['payment_ttl_hours']
+        );
+
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        http_response_code(200);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'success' => true,
+            'status' => 'success',
+            'code' => 200,
+            'data' => ['matched' => $matchedCodes],
+            'message' => 'SePay webhook processed.',
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    public function vnpaySandbox(): void
+    {
+        $code = trim((string) ($_GET['code'] ?? ''));
+        $orderModel = $this->model('OrderModel');
+        $user = Rbac::currentUser();
+        $order = $code !== '' ? $orderModel->getOrderByCodeForViewer($code, $user ? (int) $user['id'] : null) : null;
+
+        if (!$order) {
+            $this->redirect('?c=order&a=orders');
+        }
+        if ($order['payment_status'] === 'paid') {
+            $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']));
+        }
+        if (VnPayService::isConfigured()) {
+            $vnpUrl = VnPayService::buildPaymentUrl(
+                (string) $order['order_code'],
+                (int) $order['total_amount'],
+                $this->buildAbsoluteUrl('?c=order&a=vnpayReturn'),
+                $this->resolveClientIp()
+            );
+            header('Location: ' . $vnpUrl);
+            exit;
+        }
+
+        $successParams = VnPayService::buildSignedLocalReturnParams((string) $order['order_code'], (int) $order['total_amount'], '00');
+        $cancelParams = VnPayService::buildSignedLocalReturnParams((string) $order['order_code'], (int) $order['total_amount'], '24');
+
+        $this->view('pages/vnpay-sandbox', [
+            'pageTitle' => 'Cổng thanh toán VNPay Sandbox | BakeMate',
+            'activeNav' => 'orders',
+            'order' => $order,
+            'successUrl' => App::url('?c=order&a=vnpayReturn&' . http_build_query($successParams)),
+            'cancelUrl' => App::url('?c=order&a=vnpayReturn&' . http_build_query($cancelParams)),
+        ]);
+    }
+
+    public function vnpayReturn(): void
+    {
+        $verify = VnPayService::verifyReturnParams($_GET);
+        $orderCode = (string) ($verify['order_code'] ?? ($_GET['vnp_TxnRef'] ?? ''));
+
+        if (empty($verify['valid_sig'])) {
+            $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=invalid&vnpay_msg=' . urlencode($verify['message'] ?? 'Chữ ký VNPay không hợp lệ.'));
+        }
+
+        $orderModel = $this->model('OrderModel');
+        $order = $orderModel->getOrderByCode($orderCode);
+        if (!$order) {
+            $this->redirect('?c=order&a=orders');
+        }
+
+        if ((int) ($verify['amount'] ?? 0) !== (int) $order['total_amount']) {
+            $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=error&vnpay_msg=' . urlencode('Số tiền phản hồi từ VNPay không khớp với đơn hàng.'));
+        }
+
+        if (!empty($verify['success'])) {
+            $txNo = (string) ($verify['transaction_no'] ?: ('VNP-' . $order['order_code']));
+            $paid = $orderModel->markOrderPaid((int) $order['id'], [
+                'gateway' => 'vnpay',
+                'external_tx_id' => $txNo,
+                'amount' => (int) $verify['amount'],
+                'description' => 'VNPay Sandbox ' . $order['order_code'] . ' (' . ($verify['bank_code'] ?? '') . ')',
+                'raw_payload' => json_encode($_GET, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+            if (empty($paid['ok'])) {
+                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=error&vnpay_msg=' . urlencode($paid['message']));
+            }
+            $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=success&vnpay_msg=' . urlencode('Đã xác thực thanh toán VNPay thành công (Mã GD: ' . $txNo . ').'));
+        }
+
+        $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=failed&vnpay_msg=' . urlencode($verify['message'] ?? 'Giao dịch VNPay không thành công.'));
+    }
+
+    public function vnpayIpn(): void
+    {
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        header('Content-Type: application/json; charset=utf-8');
+
+        $verify = VnPayService::verifyReturnParams($_GET);
+        if (empty($verify['valid_sig'])) {
+            echo json_encode(['RspCode' => '97', 'Message' => 'Invalid signature'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        $orderModel = $this->model('OrderModel');
+        $order = $orderModel->getOrderByCode((string) ($verify['order_code'] ?? ''));
+        if (!$order) {
+            echo json_encode(['RspCode' => '01', 'Message' => 'Order not found'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        if ((int) ($verify['amount'] ?? 0) !== (int) $order['total_amount']) {
+            echo json_encode(['RspCode' => '04', 'Message' => 'Invalid amount'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        if ($order['payment_status'] === 'paid') {
+            echo json_encode(['RspCode' => '02', 'Message' => 'Order already confirmed'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        if (!empty($verify['success'])) {
+            $txNo = (string) ($verify['transaction_no'] ?: ('VNP-' . $order['order_code']));
+            $paid = $orderModel->markOrderPaid((int) $order['id'], [
+                'gateway' => 'vnpay_ipn',
+                'external_tx_id' => $txNo,
+                'amount' => (int) $verify['amount'],
+                'description' => 'VNPay IPN ' . $order['order_code'],
+                'raw_payload' => json_encode($_GET, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+            if (empty($paid['ok'])) {
+                echo json_encode(['RspCode' => '99', 'Message' => $paid['message']], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+        }
+
+        echo json_encode(['RspCode' => '00', 'Message' => 'Confirm Success'], JSON_UNESCAPED_UNICODE);
+        exit;
     }
 
     public function ajaxRequestCancel(): void

@@ -156,15 +156,15 @@ $initStreet = (string) ($defaultAddr['street_address'] ?? '');
             <label class="payment-option" style="margin-bottom:8px;">
               <input type="radio" name="payment_method" value="vietqr">
               <span>
-                <strong>Chuyển khoản ngân hàng (VietQR)</strong>
-                <small>Hiển thị mã QR quét nhanh với đúng số tiền &amp; nội dung đơn hàng.</small>
+                <strong>Chuyển khoản ngân hàng (VietQR MB Bank)</strong>
+                <small>Hiển thị mã QR quét nhanh — tự động đối soát Casso và cập nhật đã thanh toán.</small>
               </span>
             </label>
             <label class="payment-option">
               <input type="radio" name="payment_method" value="ewallet">
               <span>
-                <strong>Ví điện tử (MoMo / VNPAY / ZaloPay)</strong>
-                <small>Chọn ví liên kết để hoàn tất giao dịch trực tuyến.</small>
+                <strong>Cổng thanh toán &amp; Ví điện tử (VNPAY Sandbox / MoMo / ZaloPay)</strong>
+                <small>Chọn Cổng VNPAY để xác thực giao dịch Sandbox hoặc ví điện tử liên kết.</small>
               </span>
             </label>
             <div id="co-ewallet-wrap" hidden style="padding:8px 0 0 26px;">

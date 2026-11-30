@@ -12,12 +12,32 @@ return [
     ],
     'vietqr' => [
         'bank_id' => (string) Env::get('VIETQR_BANK_ID', 'MB'),
+        'bank_name' => (string) Env::get('VIETQR_BANK_NAME', 'MB Bank'),
+        'bank_bin' => (string) Env::get('VIETQR_BANK_BIN', '970422'),
         'account_no' => (string) Env::get('VIETQR_ACCOUNT_NO', '0388889999'),
         'account_name' => (string) Env::get('VIETQR_ACCOUNT_NAME', 'BAKEMATE STORE'),
+        'template' => (string) Env::get('VIETQR_TEMPLATE', 'compact2'),
+        'transfer_prefix' => (string) Env::get('VIETQR_TRANSFER_PREFIX', 'BM'),
+        'payment_ttl_hours' => max(1, (int) Env::get('VIETQR_PAYMENT_TTL_HOURS', 24)),
+    ],
+    'sepay' => [
+        'api_token' => (string) Env::get('SEPAY_API_TOKEN', ''),
+        'api_url' => (string) Env::get('SEPAY_API_URL', 'https://my.sepay.vn/userapi/transactions/list'),
+        'webhook_secret' => (string) Env::get('SEPAY_WEBHOOK_SECRET', ''),
+        'poll_cache_ttl_sec' => max(0, (int) Env::get('SEPAY_POLL_CACHE_TTL_SEC', 4)),
     ],
     'casso' => [
+        'api_base' => rtrim((string) Env::get('CASSO_API_BASE', 'https://oauth.casso.vn/v2'), '/'),
         'api_key' => (string) Env::get('CASSO_API_KEY', ''),
         'webhook_secret' => (string) Env::get('CASSO_WEBHOOK_SECRET', ''),
+        'sync_cooldown_sec' => max(5, (int) Env::get('CASSO_SYNC_COOLDOWN_SEC', 15)),
+        'manual_sync_cooldown_sec' => max(3, (int) Env::get('CASSO_MANUAL_SYNC_COOLDOWN_SEC', 8)),
+        'poll_cache_ttl_sec' => max(0, (int) Env::get('CASSO_POLL_CACHE_TTL_SEC', 4)),
+    ],
+    'vnpay' => [
+        'tmn_code' => (string) Env::get('VNPAY_TMN_CODE', ''),
+        'hash_secret' => (string) Env::get('VNPAY_HASH_SECRET', ''),
+        'url' => (string) Env::get('VNPAY_URL', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'),
     ],
     'turnstile' => [
         'site_key' => (string) Env::get('TURNSTILE_SITE_KEY', ''),
@@ -27,8 +47,14 @@ return [
         'client_id' => (string) Env::get('GOOGLE_CLIENT_ID', ''),
         'client_secret' => (string) Env::get('GOOGLE_CLIENT_SECRET', ''),
     ],
+    'huggingface' => [
+        'api_token' => (string) Env::get('HF_API_TOKEN', ''),
+        'model' => (string) Env::get('HF_MODEL', 'Qwen/Qwen2.5-7B-Instruct:fastest'),
+        'endpoint' => rtrim((string) Env::get('HF_API_URL', 'https://router.huggingface.co/v1/chat/completions'), '/'),
+    ],
     'gemini' => [
         'api_key' => (string) Env::get('GEMINI_API_KEY', ''),
+        'model' => (string) Env::get('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
     ],
     'ghn' => [
         'token' => (string) Env::get('GHN_API_TOKEN', ''),

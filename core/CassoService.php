@@ -3,28 +3,243 @@ declare(strict_types=1);
 
 /**
  * CassoService
- * Kiểm tra đối soát giao dịch chuyển khoản qua Casso API v2 (có timeout & chế độ fallback đồ án).
+ * Đối soát chuyển khoản ngân hàng tự động qua Casso API v2:
+ *  - Ép đồng bộ giao dịch mới nhất (POST /v2/sync) kèm cooldown chống rate-limit 429
+ *  - Đọc lịch sử giao dịch (GET /v2/transactions) với TTL poll cache
+ *  - Khớp chính xác ranh giới mã đơn hàng, tiền vào > 0 và kiểm tra chống trùng mã giao dịch tid
+ *  - Xác thực Casso Webhook Token (hash_equals)
  */
 class CassoService
 {
-    private const TRANSACTIONS_ENDPOINT = 'https://oauth.casso.vn/v2/transactions?pageSize=20&sort=DESC';
+    public static function getConfig(): array
+    {
+        $integrations = require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'integrations.php';
+        $casso = $integrations['casso'] ?? [];
+        $vietqr = VietQrBankService::getConfig();
 
-    public static function matchOrderTransaction(array $records, string $orderCode, int $expectedAmount): ?array
+        return [
+            'api_base' => rtrim((string) ($casso['api_base'] ?? 'https://oauth.casso.vn/v2'), '/'),
+            'api_key' => trim((string) ($casso['api_key'] ?? '')),
+            'webhook_secret' => trim((string) ($casso['webhook_secret'] ?? '')),
+            'bank_acc_id' => $vietqr['account_no'],
+            'sync_cooldown_sec' => max(5, (int) ($casso['sync_cooldown_sec'] ?? 15)),
+            'manual_sync_cooldown_sec' => max(3, (int) ($casso['manual_sync_cooldown_sec'] ?? 8)),
+            'poll_cache_ttl_sec' => max(0, (int) ($casso['poll_cache_ttl_sec'] ?? 4)),
+            'payment_ttl_hours' => $vietqr['payment_ttl_hours'],
+        ];
+    }
+
+    private static function stateFilePath(array $cfg): string
+    {
+        $sig = md5($cfg['api_key'] . '|' . $cfg['bank_acc_id']);
+        return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'bakemate_casso_' . $sig . '.json';
+    }
+
+    private static function readState(string $path): array
+    {
+        if (!is_file($path)) {
+            return [];
+        }
+        $decoded = json_decode((string) @file_get_contents($path), true);
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    private static function writeState(string $path, array $state): void
+    {
+        @file_put_contents($path, json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
+    }
+
+    public static function triggerBankSync(bool $manual = false): array
+    {
+        $cfg = self::getConfig();
+        if ($cfg['api_key'] === '' || !function_exists('curl_init')) {
+            return ['ok' => false, 'skipped' => true, 'reason' => 'not_configured'];
+        }
+
+        $statePath = self::stateFilePath($cfg);
+        $state = self::readState($statePath);
+        $now = time();
+        $cooldown = $manual ? $cfg['manual_sync_cooldown_sec'] : $cfg['sync_cooldown_sec'];
+        $lastSyncAt = (int) ($state['last_sync_at'] ?? 0);
+
+        if ($lastSyncAt > 0 && ($now - $lastSyncAt) < $cooldown) {
+            return [
+                'ok' => true,
+                'skipped' => true,
+                'wait_seconds' => $cooldown - ($now - $lastSyncAt),
+            ];
+        }
+
+        $ch = curl_init($cfg['api_base'] . '/sync');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => json_encode(['bank_acc_id' => $cfg['bank_acc_id']], JSON_UNESCAPED_UNICODE),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT => 10,
+            CURLOPT_HTTPHEADER => [
+                'Authorization: Apikey ' . $cfg['api_key'],
+                'Content-Type: application/json',
+                'Accept: application/json',
+            ],
+        ]);
+        $resp = curl_exec($ch);
+        $curlErr = curl_errno($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        $state['last_sync_at'] = $now;
+        self::writeState($statePath, $state);
+
+        if ($httpCode === 429) {
+            return ['ok' => false, 'rate_limited' => true, 'http_code' => 429];
+        }
+
+        return [
+            'ok' => $resp !== false && $curlErr === 0 && $httpCode < 400,
+            'skipped' => false,
+            'http_code' => $httpCode,
+        ];
+    }
+
+    public static function fetchTransactions(?string $fromDate = null, int $pageSize = 40, bool $bypassCache = false): array
+    {
+        $cfg = self::getConfig();
+        if ($cfg['api_key'] === '' || !function_exists('curl_init')) {
+            return ['ok' => false, 'error' => 'missing_api_key', 'records' => [], 'from_cache' => false];
+        }
+
+        $statePath = self::stateFilePath($cfg);
+        $state = self::readState($statePath);
+        $now = time();
+        $ttl = $cfg['poll_cache_ttl_sec'];
+
+        if (
+            !$bypassCache
+            && $ttl > 0
+            && !empty($state['cached_records'])
+            && is_array($state['cached_records'])
+            && ($now - (int) ($state['cached_at'] ?? 0)) < $ttl
+        ) {
+            return [
+                'ok' => true,
+                'records' => $state['cached_records'],
+                'from_cache' => true,
+                'http_code' => 200,
+            ];
+        }
+
+        $safeDate = $fromDate && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate)
+            ? $fromDate
+            : date('Y-m-d', strtotime('-2 days'));
+
+        $query = http_build_query([
+            'page' => 1,
+            'pageSize' => max(10, min(100, $pageSize)),
+            'sort' => 'DESC',
+            'bankSubAccId' => $cfg['bank_acc_id'],
+            'fromDate' => $safeDate,
+        ]);
+
+        $ch = curl_init($cfg['api_base'] . '/transactions?' . $query);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT => 12,
+            CURLOPT_HTTPHEADER => [
+                'Authorization: Apikey ' . $cfg['api_key'],
+                'Content-Type: application/json',
+                'Accept: application/json',
+            ],
+        ]);
+        $resp = curl_exec($ch);
+        $curlErr = curl_errno($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($resp === false || $curlErr !== 0 || $httpCode >= 400) {
+            $errType = 'upstream_error';
+            if ($httpCode === 429) {
+                $errType = 'rate_limited';
+            } elseif ($httpCode === 401 || $httpCode === 403) {
+                $errType = 'unauthorized';
+            }
+            return [
+                'ok' => false,
+                'error' => $errType,
+                'http_code' => $httpCode,
+                'records' => [],
+                'from_cache' => false,
+            ];
+        }
+
+        $decoded = json_decode((string) $resp, true);
+        $records = is_array($decoded) && isset($decoded['data']['records']) && is_array($decoded['data']['records'])
+            ? $decoded['data']['records']
+            : [];
+
+        $state['cached_records'] = $records;
+        $state['cached_at'] = $now;
+        self::writeState($statePath, $state);
+
+        return [
+            'ok' => true,
+            'records' => $records,
+            'from_cache' => false,
+            'http_code' => $httpCode,
+        ];
+    }
+
+    public static function matchOrderTransaction(array $records, string $orderCode, int $expectedAmount, array $usedTids = []): ?array
     {
         $reference = VietQrBankService::normalizeOrderReference($orderCode);
         if ($reference === '' || $expectedAmount <= 0) {
             return null;
         }
 
+        $usedLookup = [];
+        foreach ($usedTids as $k => $v) {
+            $tidKey = is_string($k) && $v === true ? $k : (string) $v;
+            if ($tidKey !== '') {
+                $usedLookup[$tidKey] = true;
+            }
+        }
+
+        $rawSpaced = trim((string) (preg_replace('/[^A-Z0-9]+/i', ' ', strtoupper($orderCode)) ?? ''));
+        $candidates = array_values(array_unique(array_filter([$reference, $rawSpaced])));
+
         foreach ($records as $tx) {
             if (!is_array($tx)) {
                 continue;
             }
-            $cleanDesc = VietQrBankService::normalizeOrderReference((string) ($tx['description'] ?? ''));
+
             $amt = (int) ($tx['amount'] ?? 0);
-            if ($amt >= $expectedAmount && str_contains($cleanDesc, $reference)) {
+            if ($amt <= 0 || $amt < $expectedAmount) {
+                continue;
+            }
+
+            $txId = trim((string) ($tx['tid'] ?? $tx['id'] ?? ''));
+            if ($txId !== '' && isset($usedLookup[$txId])) {
+                continue;
+            }
+
+            $rawDesc = strtoupper((string) ($tx['description'] ?? ''));
+            $tokenizedDesc = trim((string) (preg_replace('/[^A-Z0-9]+/', ' ', $rawDesc) ?? ''));
+            if ($tokenizedDesc === '') {
+                continue;
+            }
+
+            $matched = false;
+            foreach ($candidates as $cand) {
+                if (preg_match('/(?<![A-Z0-9])' . preg_quote($cand, '/') . '(?![A-Z0-9])/', $tokenizedDesc) === 1) {
+                    $matched = true;
+                    break;
+                }
+            }
+
+            if ($matched) {
                 return [
-                    'transaction_id' => (string) ($tx['tid'] ?? $tx['id'] ?? ''),
+                    'transaction_id' => $txId !== '' ? $txId : ('CASSO-' . md5($rawDesc . '|' . $amt . '|' . ($tx['when'] ?? ''))),
                     'amount' => $amt,
                     'description' => (string) ($tx['description'] ?? ''),
                     'when' => (string) ($tx['when'] ?? ''),
@@ -37,8 +252,8 @@ class CassoService
 
     public static function verifyWebhookToken(string $receivedToken): bool
     {
-        $integrations = require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'integrations.php';
-        $expectedSecret = trim((string) ($integrations['casso']['webhook_secret'] ?? ''));
+        $cfg = self::getConfig();
+        $expectedSecret = $cfg['webhook_secret'];
         $provided = trim($receivedToken);
 
         if ($expectedSecret === '' || $provided === '') {
@@ -48,7 +263,29 @@ class CassoService
         return hash_equals($expectedSecret, $provided);
     }
 
-    public static function verifyTransfer(string $orderCode, int $expectedAmount): array
+    public static function extractWebhookTransactions(string $rawBody): array
+    {
+        $decoded = json_decode($rawBody, true);
+        if (!is_array($decoded)) {
+            return [];
+        }
+
+        $data = $decoded['data'] ?? $decoded;
+        if (!is_array($data)) {
+            return [];
+        }
+
+        // Hỗ trợ cả payload là danh sách records lẫn object giao dịch đơn lẻ
+        if (isset($data['amount']) || isset($data['description'])) {
+            $records = [$data];
+        } else {
+            $records = array_values(array_filter($data, 'is_array'));
+        }
+
+        return array_values(array_filter($records, static fn(array $tx): bool => (int) ($tx['amount'] ?? 0) > 0));
+    }
+
+    public static function verifyTransfer(string $orderCode, int $expectedAmount, array $options = []): array
     {
         if (VietQrBankService::normalizeOrderReference($orderCode) === '' || $expectedAmount <= 0) {
             return [
@@ -58,59 +295,83 @@ class CassoService
             ];
         }
 
-        $integrations = require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'integrations.php';
-        $apiKey = trim((string) ($integrations['casso']['api_key'] ?? ''));
+        $cfg = self::getConfig();
+        if (!empty($options['created_at'])) {
+            $createdTs = strtotime((string) $options['created_at']);
+            if ($createdTs !== false && (time() - $createdTs) > ($cfg['payment_ttl_hours'] * 3600)) {
+                return [
+                    'verified' => false,
+                    'mode' => 'expired',
+                    'message' => 'Mã QR thanh toán đã hết hạn (' . $cfg['payment_ttl_hours'] . ' giờ). Vui lòng đặt đơn mới hoặc liên hệ hỗ trợ.',
+                ];
+            }
+        }
 
-        if ($apiKey === '' || !function_exists('curl_init')) {
+        if ($cfg['api_key'] === '' || !function_exists('curl_init')) {
             return [
                 'verified' => true,
                 'mode' => 'simulation_fallback',
+                'transaction' => [
+                    'transaction_id' => 'SIM-' . strtoupper(substr(md5($orderCode . '|' . $expectedAmount), 0, 10)),
+                    'amount' => $expectedAmount,
+                    'description' => VietQrBankService::buildTransferMemo($orderCode),
+                    'when' => date('Y-m-d H:i:s'),
+                ],
                 'message' => 'Đã xác nhận thanh toán theo chế độ mô phỏng đồ án (chưa cấu hình CASSO_API_KEY).',
             ];
         }
 
-        $ch = curl_init(self::TRANSACTIONS_ENDPOINT);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_TIMEOUT => 12,
-            CURLOPT_HTTPHEADER => [
-                'Authorization: Apikey ' . $apiKey,
-                'Content-Type: application/json',
-            ],
-        ]);
-        $resp = curl_exec($ch);
-        $curlErr = curl_errno($ch);
-        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        $manual = !empty($options['manual']);
+        $syncInfo = self::triggerBankSync($manual);
+        $fromDate = !empty($options['created_at'])
+            ? date('Y-m-d', strtotime((string) $options['created_at'] . ' -1 day'))
+            : date('Y-m-d', strtotime('-2 days'));
 
-        if ($resp === false || $curlErr !== 0 || $httpCode >= 400) {
+        $txResult = self::fetchTransactions($fromDate, 40, $manual);
+        if (!$txResult['ok']) {
+            $errCode = (string) ($txResult['error'] ?? 'upstream_error');
+            if ($errCode === 'unauthorized') {
+                return [
+                    'verified' => false,
+                    'mode' => 'casso_unauthorized',
+                    'sync_info' => $syncInfo,
+                    'message' => 'CASSO_API_KEY trong .env không hợp lệ hoặc đã hết hạn/thu hồi (HTTP ' . (int) ($txResult['http_code'] ?? 401) . '). Vui lòng cập nhật API Key mới từ Casso.',
+                ];
+            }
+            if ($errCode === 'rate_limited') {
+                return [
+                    'verified' => false,
+                    'mode' => 'rate_limited',
+                    'sync_info' => $syncInfo,
+                    'message' => 'Cổng Casso đang giới hạn tần suất kiểm tra, hệ thống sẽ tự thử lại sau vài giây.',
+                ];
+            }
             return [
                 'verified' => false,
                 'mode' => 'casso_error',
-                'message' => 'Không thể kết nối Casso lúc này. Đơn hàng vẫn được lưu chờ nhân viên đối soát thủ công.',
+                'sync_info' => $syncInfo,
+                'message' => 'Không thể kết nối Casso lúc này. Đơn hàng vẫn được lưu và sẽ tự kiểm tra lại.',
             ];
         }
 
-        $decoded = json_decode((string) $resp, true);
-        $records = is_array($decoded) && isset($decoded['data']['records']) && is_array($decoded['data']['records'])
-            ? $decoded['data']['records']
-            : [];
+        $usedTids = is_array($options['used_tids'] ?? null) ? $options['used_tids'] : [];
+        $matched = self::matchOrderTransaction($txResult['records'], $orderCode, $expectedAmount, $usedTids);
 
-        $matched = self::matchOrderTransaction($records, $orderCode, $expectedAmount);
         if ($matched !== null) {
             return [
                 'verified' => true,
                 'mode' => 'casso_live',
                 'transaction' => $matched,
-                'message' => 'Đã đối soát tự động giao dịch ngân hàng thành công.',
+                'sync_info' => $syncInfo,
+                'message' => 'Đã tự động đối soát thành công giao dịch ' . $matched['transaction_id'] . ' từ MB Bank.',
             ];
         }
 
         return [
             'verified' => false,
             'mode' => 'pending_bank',
-            'message' => 'Chưa ghi nhận giao dịch khớp mã ' . $orderCode . '. Vui lòng kiểm tra nội dung chuyển khoản.',
+            'sync_info' => $syncInfo,
+            'message' => 'Chưa ghi nhận giao dịch khớp mã ' . VietQrBankService::normalizeOrderReference($orderCode) . '. Hệ thống đang tự động kiểm tra...',
         ];
     }
 }

@@ -812,25 +812,153 @@ class OrderModel extends Model
         return ['ok' => true, 'status' => $newStatus, 'message' => 'Đã cập nhật trạng thái đơn hàng thành công.'];
     }
 
-    public function markOrderPaid(int $orderId): array
+    private function ensurePaymentTransactionsTable(): void
+    {
+        if ($this->isMysql()) {
+            $this->db->exec(
+                'CREATE TABLE IF NOT EXISTS payment_transactions (
+                    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                    order_id INT UNSIGNED NOT NULL,
+                    gateway VARCHAR(30) NOT NULL,
+                    external_tx_id VARCHAR(120) NOT NULL UNIQUE,
+                    amount INT UNSIGNED NOT NULL DEFAULT 0,
+                    description VARCHAR(500) NULL,
+                    raw_payload TEXT NULL,
+                    paid_at DATETIME NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    CONSTRAINT fk_ptx_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE ON UPDATE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+            );
+        } else {
+            $this->db->exec(
+                'CREATE TABLE IF NOT EXISTS payment_transactions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    order_id INTEGER NOT NULL,
+                    gateway TEXT NOT NULL,
+                    external_tx_id TEXT NOT NULL UNIQUE,
+                    amount INTEGER NOT NULL DEFAULT 0,
+                    description TEXT NULL,
+                    raw_payload TEXT NULL,
+                    paid_at TEXT NULL,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+                )'
+            );
+        }
+    }
+
+    public function getUsedExternalTransactionIds(): array
+    {
+        try {
+            $this->ensurePaymentTransactionsTable();
+            $rows = $this->db->query('SELECT external_tx_id FROM payment_transactions')->fetchAll();
+            $used = [];
+            foreach ($rows as $row) {
+                $tid = trim((string) ($row['external_tx_id'] ?? ''));
+                if ($tid !== '') {
+                    $used[$tid] = true;
+                }
+            }
+            return $used;
+        } catch (Throwable $e) {
+            return [];
+        }
+    }
+
+    public function getPendingVietQrOrders(int $ttlHours = 24): array
+    {
+        $cutoff = date('Y-m-d H:i:s', time() - (max(1, $ttlHours) * 3600));
+        $stmt = $this->db->prepare(
+            "SELECT * FROM orders
+             WHERE payment_method = 'vietqr'
+               AND payment_status != 'paid'
+               AND status != 'cancelled'
+               AND created_at >= ?
+             ORDER BY id DESC"
+        );
+        $stmt->execute([$cutoff]);
+        return $stmt->fetchAll();
+    }
+
+    public function markOrderPaid(int $orderId, ?array $txRecord = null): array
     {
         if ($orderId <= 0) {
             return ['ok' => false, 'message' => 'Mã đơn hàng không hợp lệ.'];
         }
-        $stmt = $this->db->prepare("UPDATE orders SET payment_status = 'paid' WHERE id = ?");
-        $stmt->execute([$orderId]);
-        if ($stmt->rowCount() === 0) {
-            $check = $this->db->prepare('SELECT id, payment_status FROM orders WHERE id = ? LIMIT 1');
+
+        $this->ensurePaymentTransactionsTable();
+        $extId = $txRecord !== null ? trim((string) ($txRecord['external_tx_id'] ?? '')) : '';
+
+        $startedTx = false;
+        if (!$this->db->inTransaction()) {
+            $this->db->beginTransaction();
+            $startedTx = true;
+        }
+
+        try {
+            $check = $this->db->prepare('SELECT id, order_code, total_amount, payment_status FROM orders WHERE id = ?' . $this->forUpdateSuffix());
             $check->execute([$orderId]);
             $order = $check->fetch();
             if (!$order) {
+                if ($startedTx) {
+                    $this->db->rollBack();
+                }
                 return ['ok' => false, 'message' => 'Không tìm thấy đơn hàng.'];
             }
-            if ($order['payment_status'] === 'paid') {
+
+            if ($extId !== '') {
+                $dupStmt = $this->db->prepare('SELECT order_id FROM payment_transactions WHERE external_tx_id = ? LIMIT 1');
+                $dupStmt->execute([$extId]);
+                $dupRow = $dupStmt->fetch();
+                if ($dupRow) {
+                    if ((int) $dupRow['order_id'] !== $orderId) {
+                        if ($startedTx) {
+                            $this->db->rollBack();
+                        }
+                        return ['ok' => false, 'message' => 'Mã giao dịch ngân hàng ' . $extId . ' đã được sử dụng cho một đơn hàng khác.'];
+                    }
+                    if ($order['payment_status'] !== 'paid') {
+                        $this->db->prepare("UPDATE orders SET payment_status = 'paid' WHERE id = ?")->execute([$orderId]);
+                    }
+                    if ($startedTx) {
+                        $this->db->commit();
+                    }
+                    return ['ok' => true, 'message' => 'Đơn hàng đã được xác nhận thanh toán trước đó.'];
+                }
+
+                $ins = $this->db->prepare(
+                    'INSERT INTO payment_transactions (order_id, gateway, external_tx_id, amount, description, raw_payload, paid_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)'
+                );
+                $ins->execute([
+                    $orderId,
+                    trim((string) ($txRecord['gateway'] ?? 'vietqr')) ?: 'vietqr',
+                    $extId,
+                    max(0, (int) ($txRecord['amount'] ?? $order['total_amount'])),
+                    mb_substr(trim((string) ($txRecord['description'] ?? '')), 0, 500, 'UTF-8') ?: null,
+                    isset($txRecord['raw_payload']) ? (string) $txRecord['raw_payload'] : null,
+                    !empty($txRecord['paid_at']) ? (string) $txRecord['paid_at'] : date('Y-m-d H:i:s'),
+                ]);
+            }
+
+            if ($order['payment_status'] === 'paid' && $extId === '') {
+                if ($startedTx) {
+                    $this->db->commit();
+                }
                 return ['ok' => true, 'message' => 'Đơn hàng đã được xác nhận thanh toán trước đó.'];
             }
+
+            $this->db->prepare("UPDATE orders SET payment_status = 'paid' WHERE id = ?")->execute([$orderId]);
+            if ($startedTx) {
+                $this->db->commit();
+            }
+            return ['ok' => true, 'message' => 'Đã xác nhận thanh toán cho đơn hàng.'];
+        } catch (Throwable $e) {
+            if ($startedTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            return ['ok' => false, 'message' => $e->getMessage()];
         }
-        return ['ok' => true, 'message' => 'Đã xác nhận thanh toán cho đơn hàng.'];
     }
 
     public function requestCancelOrder(int $orderId, ?int $userId, string $reason): array

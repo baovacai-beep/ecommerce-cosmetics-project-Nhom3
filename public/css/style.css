@@ -10056,3 +10056,332 @@ textarea:focus-visible,
   }
 }
 
+/* ================= VIETQR & VNPAY PAYMENT THEME POLISH ================= */
+.vietqr-box--refined {
+  align-items: flex-start;
+  gap: 22px;
+}
+
+.vietqr-qr-frame {
+  width: 196px;
+  padding: 10px;
+  border-radius: 14px;
+  background-color: #ffffff;
+  border: 1px solid #eadbc6;
+  box-shadow: 0 8px 20px rgba(112, 69, 43, 0.08);
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.vietqr-qr-frame__img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.vietqr-qr-frame__caption {
+  display: block;
+  margin-top: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--primary-color);
+  letter-spacing: 0.2px;
+}
+
+.vietqr-info-col {
+  flex: 1;
+  min-width: 240px;
+}
+
+.vietqr-info-col__title {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--primary-color);
+  margin-bottom: 10px;
+}
+
+.vietqr-detail-list {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 12px;
+}
+
+.vietqr-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  border-bottom: 1px dashed #eedfc9;
+  font-size: 13.5px;
+  color: #5c402d;
+}
+
+.vietqr-detail-row:last-child {
+  border-bottom: none;
+}
+
+.vietqr-detail-row__val {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-weight: 700;
+  color: var(--text-color);
+}
+
+.vietqr-detail-row__amount {
+  color: #b45309;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.vietqr-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #e6c9a2;
+  background-color: var(--bg-color);
+  color: var(--primary-color);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.vietqr-copy-btn:hover {
+  background-color: var(--secondary-color);
+  border-color: var(--accent-cta);
+  transform: translateY(-1px);
+}
+
+.vietqr-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.vietqr-poll-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: #fff8ed;
+  border: 1px solid #f2d9a6;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.vietqr-live-dot {
+  width: 9px;
+  height: 9px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background-color: #d97706;
+  flex-shrink: 0;
+  animation: bmLiveDotPulse 1.5s ease-in-out infinite;
+}
+
+.vietqr-live-dot.is-paid {
+  background-color: #16a34a;
+  animation: none;
+}
+
+@keyframes bmLiveDotPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+}
+
+.vietqr-poll-hint {
+  font-size: 12.5px;
+  color: var(--accent-sub);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.vnpay-alert {
+  margin-top: 14px;
+  padding: 12px 15px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  border: 1px solid #fecaca;
+  background-color: #fef2f2;
+  color: #b91c1c;
+}
+
+.vnpay-alert.is-success {
+  border-color: #bbf7d0;
+  background-color: #ecfdf5;
+  color: #15803d;
+}
+
+.vnpay-retry-banner {
+  margin-top: 16px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background-color: #fff8ed;
+  border: 1.5px dashed var(--accent-cta);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.vnpay-sandbox-card {
+  max-width: 620px;
+  margin: 20px auto 36px;
+  border-top-color: var(--accent-cta);
+}
+
+.vnpay-sandbox-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.vnpay-sandbox-card__badge {
+  margin-bottom: 0;
+  background-color: var(--bg-color);
+  border: 1px solid var(--secondary-color);
+  color: var(--primary-color);
+}
+
+@media (max-width: 640px) {
+  .vietqr-box--refined {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .vietqr-info-col {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .vnpay-retry-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* ================= 15. UX SMOOTHNESS, MICRO-INTERACTIONS & ACCESSIBILITY ================= */
+html {
+  scroll-behavior: smooth;
+}
+
+main.page-container,
+main.site-main {
+  animation: bmPageEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes bmPageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.btn,
+.blog-filter-btn,
+.vietqr-copy-btn,
+.price-preset-btn,
+.nav-icon-btn,
+.header-pill-btn {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.2s ease,
+              border-color 0.2s ease,
+              color 0.2s ease,
+              box-shadow 0.2s ease;
+}
+
+.btn:active,
+.blog-filter-btn:active,
+.vietqr-copy-btn:active,
+.price-preset-btn:active {
+  transform: scale(0.985);
+}
+
+.product-card,
+.recipe-poster-card,
+.recipe-tool-card,
+.order-history-card,
+.shipping-method-card,
+.payment-option {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.26s ease,
+              border-color 0.22s ease,
+              background-color 0.2s ease;
+}
+
+.recipe-tool-card:hover,
+.order-history-card:hover {
+  border-color: var(--accent-sub);
+  box-shadow: 0 8px 22px rgba(112, 69, 43, 0.09);
+}
+
+.shipping-method-card:hover,
+.payment-option:hover {
+  border-color: var(--accent-cta);
+  background-color: #fffdfa;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-cta);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #d6bea1 #fff8ed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  main.page-container,
+  main.site-main,
+  .vietqr-live-dot {
+    animation: none !important;
+  }
+
+  .btn,
+  .product-card,
+  .recipe-poster-card,
+  .blog-card,
+  .recipe-tool-card,
+  .order-history-card,
+  .shipping-method-card,
+  .payment-option {
+    transition: none !important;
+  }
+}
+
+
+

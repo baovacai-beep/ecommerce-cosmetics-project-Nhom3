@@ -43,6 +43,21 @@ class EWalletPayment extends AbstractPaymentMethod
 
     protected function executePayment(string $orderCode, int $amount): array
     {
+        if (strtoupper($this->provider) === 'VNPAY') {
+            return $this->buildPayResult(
+                'pending_verify',
+                'Đơn hàng ' . $orderCode . ' đã tạo. Vui lòng hoàn tất thanh toán qua cổng VNPay Sandbox.',
+                [
+                    'order_code' => $orderCode,
+                    'method' => $this->getMethodCode(),
+                    'provider' => $this->provider,
+                    'amount' => $amount,
+                    'currency' => $this->getCurrency(),
+                    'requires_redirect' => true,
+                ]
+            );
+        }
+
         return $this->buildPayResult(
             'paid',
             'Đã ghi nhận thanh toán ví điện tử ' . $this->provider . ' cho đơn hàng ' . $orderCode . '.',

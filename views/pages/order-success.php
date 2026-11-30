@@ -45,23 +45,84 @@ declare(strict_types=1);
         <?php if (!empty($order['created_at'])): ?> &middot; Đặt lúc <strong><?= App::e($order['created_at']) ?></strong><?php endif; ?>.
       </p>
 
+      <?php if (!empty($vnpayNotice)): ?>
+        <div class="vnpay-alert <?= ($vnpayStatus ?? '') === 'success' ? 'is-success' : '' ?>">
+          <?= App::e($vnpayNotice) ?>
+        </div>
+      <?php endif; ?>
+
+      <?php if (!empty($vnpayRetryUrl)): ?>
+        <div class="vnpay-retry-banner">
+          <div>
+            <strong style="display:block;font-size:15px;color:var(--primary-color);margin-bottom:2px;">Đơn hàng đang chờ thanh toán qua cổng VNPay</strong>
+            <span style="font-size:13px;color:#5c402d;">Mở cổng VNPay Sandbox để xác nhận giao dịch an toàn theo mã đơn hàng.</span>
+          </div>
+          <a href="<?= App::e($vnpayRetryUrl) ?>" class="btn btn--primary btn--sm">Thanh toán ngay qua VNPay &rarr;</a>
+        </div>
+      <?php endif; ?>
+
       <?php if ($vietQr): ?>
         <div class="payment-extra-box" style="margin-top:16px;">
-          <div class="vietqr-box">
-            <img src="<?= App::e($vietQr['qr_image_url']) ?>" alt="Mã VietQR thanh toán" style="width:168px;border-radius:10px;background:#fff;border:1px solid #eedfc9;">
-            <div style="flex:1;min-width:220px;">
-              <strong style="display:block;font-size:15px;color:var(--primary-color);margin-bottom:6px;">Quét mã VietQR để hoàn tất chuyển khoản</strong>
-              <p style="font-size:13.5px;color:#5c402d;margin:3px 0;">Ngân hàng: <strong><?= App::e($vietQr['bank_id']) ?></strong> &middot; STK: <strong><?= App::e($vietQr['account_no']) ?></strong></p>
-              <p style="font-size:13.5px;color:#5c402d;margin:3px 0;">Chủ TK: <strong><?= App::e($vietQr['account_name']) ?></strong> &middot; Số tiền: <strong style="color:#b45309;"><?= App::e(App::formatCurrency((int) $vietQr['amount'])) ?></strong></p>
-              <p style="font-size:13.5px;color:#5c402d;margin:3px 0 10px;">Nội dung CK: <strong><?= App::e($vietQr['transfer_memo']) ?></strong></p>
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div class="vietqr-box vietqr-box--refined">
+            <div class="vietqr-qr-frame">
+              <img src="<?= App::e($vietQr['qr_image_url']) ?>" alt="Mã VietQR thanh toán" class="vietqr-qr-frame__img">
+              <span class="vietqr-qr-frame__caption">Quét bằng App Ngân hàng</span>
+            </div>
+
+            <div class="vietqr-info-col">
+              <strong class="vietqr-info-col__title">Chuyển khoản VietQR MB Bank (Tự động đối soát)</strong>
+              <div class="vietqr-detail-list">
+                <div class="vietqr-detail-row">
+                  <span>Ngân hàng</span>
+                  <span class="vietqr-detail-row__val"><?= App::e($vietQr['bank_name']) ?> (<?= App::e($vietQr['bank_id']) ?> &middot; <?= App::e($vietQr['bank_bin']) ?>)</span>
+                </div>
+                <div class="vietqr-detail-row">
+                  <span>Số tài khoản</span>
+                  <span class="vietqr-detail-row__val">
+                    <strong id="qr-acc-no"><?= App::e($vietQr['account_no']) ?></strong>
+                    <button type="button" class="vietqr-copy-btn js-copy-text" data-copy="<?= App::e($vietQr['account_no']) ?>">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                      Copy STK
+                    </button>
+                  </span>
+                </div>
+                <div class="vietqr-detail-row">
+                  <span>Chủ tài khoản</span>
+                  <span class="vietqr-detail-row__val"><?= App::e($vietQr['account_name']) ?></span>
+                </div>
+                <div class="vietqr-detail-row">
+                  <span>Số tiền cần chuyển</span>
+                  <span class="vietqr-detail-row__val vietqr-detail-row__amount"><?= App::e(App::formatCurrency((int) $vietQr['amount'])) ?></span>
+                </div>
+                <div class="vietqr-detail-row">
+                  <span>Nội dung CK</span>
+                  <span class="vietqr-detail-row__val">
+                    <strong id="qr-memo-text"><?= App::e($vietQr['transfer_memo']) ?></strong>
+                    <button type="button" class="vietqr-copy-btn js-copy-text" data-copy="<?= App::e($vietQr['transfer_memo']) ?>">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                      Copy nội dung
+                    </button>
+                  </span>
+                </div>
+              </div>
+
+              <div class="vietqr-actions-row">
                 <span id="qr-pay-status" class="order-status-pill" style="background:<?= $order['payment_status'] === 'paid' ? '#dcfce7' : '#fef3c7' ?>;color:<?= $order['payment_status'] === 'paid' ? '#15803d' : '#92400e' ?>;">
                   Trạng thái: <?= $order['payment_status'] === 'paid' ? 'Đã thanh toán' : 'Chờ xác nhận' ?>
                 </span>
                 <?php if ($order['payment_status'] !== 'paid'): ?>
-                  <button type="button" class="btn btn--primary btn--sm" id="btn-verify-vietqr" data-code="<?= App::e($order['order_code']) ?>">Xác nhận đã chuyển khoản</button>
+                  <button type="button" class="btn btn--primary btn--sm" id="btn-verify-vietqr" data-code="<?= App::e($order['order_code']) ?>">Tôi đã chuyển khoản — Kiểm tra ngay</button>
                 <?php endif; ?>
               </div>
+
+              <?php if ($order['payment_status'] !== 'paid'): ?>
+                <div class="vietqr-poll-box">
+                  <span id="qr-live-dot" class="vietqr-live-dot" aria-hidden="true"></span>
+                  <p id="qr-poll-hint" class="vietqr-poll-hint">
+                    Hệ thống đang tự động kiểm tra giao dịch MB Bank mỗi <?= (int) ($cassoPollSec ?? 5) ?> giây. Chuyển khoản đúng nội dung trên, trạng thái sẽ tự động chuyển sang <strong>Đã thanh toán</strong>.
+                  </p>
+                </div>
+              <?php endif; ?>
             </div>
           </div>
         </div>
@@ -115,19 +176,87 @@ declare(strict_types=1);
 </main>
 
 <script>
-document.getElementById("btn-verify-vietqr")?.addEventListener("click", async function () {
-  try {
-    const res = await window.BakeApp.postJson("order", "ajaxVerifyVietQr", { order_code: this.dataset.code });
-    const badge = document.getElementById("qr-pay-status");
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll(".js-copy-text").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const text = btn.dataset.copy || "";
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        window.BakeApp.showToast("Đã sao chép: " + text, "success");
+      } catch (e) {
+        window.BakeApp.showToast("Vui lòng sao chép thủ công: " + text, "info");
+      }
+    });
+  });
+
+  const verifyBtn = document.getElementById("btn-verify-vietqr");
+  const badge = document.getElementById("qr-pay-status");
+  const pollHint = document.getElementById("qr-poll-hint");
+  const liveDot = document.getElementById("qr-live-dot");
+  if (!verifyBtn) return;
+
+  const orderCode = verifyBtn.dataset.code || "";
+  const pollIntervalMs = Math.max(4000, <?= (int) ($cassoPollSec ?? 5) ?> * 1000);
+  let pollTimer = null;
+  let isChecking = false;
+
+  function markPaidUi(message) {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
     if (badge) {
       badge.textContent = "Trạng thái: Đã thanh toán";
       badge.style.background = "#dcfce7";
       badge.style.color = "#15803d";
     }
-    this.remove();
-    window.BakeApp.showToast(res.message, "success");
-  } catch (err) {
-    window.BakeApp.showToast(err.message, "error");
+    if (liveDot) {
+      liveDot.classList.add("is-paid");
+    }
+    if (pollHint) {
+      pollHint.textContent = message || "Giao dịch ngân hàng đã được xác nhận tự động.";
+      pollHint.style.color = "#15803d";
+    }
+    verifyBtn.remove();
   }
+
+  async function checkVietQr(isManual) {
+    if (isChecking || !orderCode) return;
+    isChecking = true;
+    if (isManual) {
+      verifyBtn.disabled = true;
+      verifyBtn.textContent = "Đang kiểm tra MB Bank...";
+    }
+    try {
+      const res = await window.BakeApp.postJson("order", "ajaxVerifyVietQr", {
+        order_code: orderCode,
+        manual: Boolean(isManual)
+      });
+      markPaidUi(res.message);
+      window.BakeApp.showToast(res.message, "success");
+    } catch (err) {
+      if (isManual) {
+        window.BakeApp.showToast(err.message, "info");
+      } else if (pollHint && err && err.message) {
+        pollHint.textContent = err.message;
+      }
+    } finally {
+      isChecking = false;
+      if (document.body.contains(verifyBtn)) {
+        verifyBtn.disabled = false;
+        verifyBtn.textContent = "Tôi đã chuyển khoản — Kiểm tra ngay";
+      }
+    }
+  }
+
+  verifyBtn.addEventListener("click", () => checkVietQr(true));
+
+  // Tự động kiểm tra đối soát Casso định kỳ khi tab đang mở
+  pollTimer = setInterval(() => {
+    if (document.visibilityState === "visible") {
+      checkVietQr(false);
+    }
+  }, pollIntervalMs);
 });
 </script>

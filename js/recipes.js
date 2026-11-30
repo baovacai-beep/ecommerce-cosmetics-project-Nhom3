@@ -532,12 +532,10 @@
               const stockLabel = !prod
                 ? ""
                 : canBuyTool
-                  ? `<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:#ecfdf5;color:#15803d;font-size:11.5px;font-weight:700;">Còn hàng</span>`
-                  : stockState === "coming_soon"
-                    ? "Sắp mở bán"
-                    : "Hết hàng";
+                  ? `<span class="recipe-tool-card__stock-pill">Còn hàng</span>`
+                  : `<span class="recipe-tool-card__stock-pill is-out">${stockState === "coming_soon" ? "Sắp mở bán" : "Hết hàng"}</span>`;
               return `
-                <div class="recipe-tool-card">
+                <div class="recipe-tool-card recipe-tool-card--with-action">
                   <div class="recipe-tool-card__left">
                     <img
                       src="${escapeHtml(toolImg)}"
@@ -546,35 +544,36 @@
                       loading="lazy"
                       onerror="this.onerror=null;this.src='${FALLBACK_IMG}';"
                     >
-                    <div>
+                    <div class="recipe-tool-card__info">
                       ${
                         prod
-                          ? `<a href="product-detail.html?id=${tool.productId}" style="font-weight:700;color:#4a2e19;font-size:14.5px;">${escapeHtml(tool.name)}</a>`
-                          : `<strong style="display:block;font-weight:700;color:#4a2e19;font-size:14.5px;">${escapeHtml(tool.name)}</strong>`
+                          ? `<a href="product-detail.html?id=${tool.productId}" class="recipe-tool-card__name">${escapeHtml(tool.name)}</a>`
+                          : `<strong class="recipe-tool-card__name">${escapeHtml(tool.name)}</strong>`
                       }
-                      <p style="font-size:12.5px;color:var(--accent-sub);margin:2px 0 4px;">${escapeHtml(tool.desc || "")}</p>
-                      ${
-                        prod
-                          ? `<strong style="font-size:14px;color:var(--accent-cta);">${formatPrice(price)}</strong>${canBuyTool ? stockLabel : ""}`
-                          : `<span style="font-size:12.5px;color:#7c5c46;">Chuẩn bị sẵn tại bếp</span>`
-                      }
+                      <p class="recipe-tool-card__desc">${escapeHtml(tool.desc || "")}</p>
                     </div>
                   </div>
-                  ${
-                    canBuyTool
-                      ? `<button
-                          type="button"
-                          class="btn btn--outline-dark js-add-tool-btn"
-                          data-product-id="${tool.productId}"
-                          data-option-index="${tool.optionIndex || 0}"
-                          style="padding:7px 12px;font-size:12.5px;white-space:nowrap;"
-                        >
-                          + Thêm vào giỏ
-                        </button>`
-                      : prod
-                        ? `<span style="font-size:12px;color:#8b1e24;font-weight:600;white-space:nowrap;">${stockLabel}</span>`
-                        : ""
-                  }
+                  <div class="recipe-tool-card__footer">
+                    ${
+                      prod
+                        ? `<div class="recipe-tool-card__price-row"><strong class="recipe-tool-card__price">${formatPrice(price)}</strong>${stockLabel}</div>`
+                        : `<span style="font-size:12.5px;color:#7c5c46;">Chuẩn bị sẵn tại bếp</span>`
+                    }
+                    ${
+                      canBuyTool
+                        ? `<button
+                            type="button"
+                            class="btn btn--outline-dark js-add-tool-btn recipe-tool-card__add-btn"
+                            data-product-id="${tool.productId}"
+                            data-option-index="${tool.optionIndex || 0}"
+                          >
+                            + Thêm vào giỏ
+                          </button>`
+                        : prod
+                          ? `<span style="font-size:12px;color:#8b1e24;font-weight:600;white-space:nowrap;">${stockState === "coming_soon" ? "Sắp mở bán" : "Hết hàng"}</span>`
+                          : ""
+                    }
+                  </div>
                 </div>
               `;
             })

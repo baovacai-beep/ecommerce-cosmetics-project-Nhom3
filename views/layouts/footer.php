@@ -131,5 +131,19 @@ declare(strict_types=1);
 <div id="bm-toast-container" class="bm-toast-container" aria-live="polite"></div>
 
 <script src="<?= App::e(App::asset('js/app.js')) ?>"></script>
+<?php
+$showChatbotWidget = !in_array((string) ($activeNav ?? ''), ['admin', 'staff'], true);
+if ($showChatbotWidget && class_exists('ContentModel')) {
+    try {
+        $cbCfg = (new ContentModel())->getChatbotSettings();
+        $showChatbotWidget = !empty($cbCfg['enabled']);
+    } catch (Throwable) {
+        $showChatbotWidget = true;
+    }
+}
+?>
+<?php if ($showChatbotWidget): ?>
+<script src="<?= App::e(App::asset('js/chat-widget.js')) ?>"></script>
+<?php endif; ?>
 </body>
 </html>
