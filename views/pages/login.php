@@ -79,6 +79,7 @@ document.querySelectorAll(".js-toggle-pass").forEach((btn) => {
     if (inp) inp.type = inp.type === "password" ? "text" : "password";
   });
 });
+</script>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>

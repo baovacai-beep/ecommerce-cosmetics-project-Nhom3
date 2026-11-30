@@ -270,4 +270,120 @@ class ContentModel extends Model
 
         return $row ?: [];
     }
+
+    public function ensureSiteSettingsTable(): void
+    {
+        if ($this->isMysql()) {
+            $this->db->exec(
+                'CREATE TABLE IF NOT EXISTS site_settings (
+                    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                    setting_key VARCHAR(100) NOT NULL UNIQUE,
+                    setting_value TEXT NULL,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+            );
+            return;
+        }
+
+        $this->db->exec(
+            'CREATE TABLE IF NOT EXISTS site_settings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                setting_key TEXT NOT NULL UNIQUE,
+                setting_value TEXT NULL,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )'
+        );
+    }
+
+    public function getChatbotSettings(): array
+    {
+        $defaultHfModel = trim((string) (class_exists('Env') ? Env::get('HF_MODEL', 'Qwen/Qwen2.5-7B-Instruct:fastest') : 'Qwen/Qwen2.5-7B-Instruct:fastest'));
+        $defaultGeminiModel = trim((string) (class_exists('Env') ? Env::get('GEMINI_MODEL', 'gemini-3.5-flash-lite') : 'gemini-3.5-flash-lite'));
+        $defaults = [
+            'enabled' => true,
+            'provider' => 'auto',
+            'fallback_to_gemini' => true,
+            'hf_model' => $defaultHfModel !== '' ? $defaultHfModel : 'Qwen/Qwen2.5-7B-Instruct:fastest',
+            'gemini_model' => $defaultGeminiModel !== '' ? $defaultGeminiModel : 'gemini-3.5-flash-lite',
+            'system_note' => '',
+            'updated_at' => null,
+        ];
+
+        try {
+            $this->ensureSiteSettingsTable();
+            $rows = $this->db->query(
+                "SELECT setting_key, setting_value, updated_at FROM site_settings WHERE setting_key LIKE 'chatbot_%'"
+            )->fetchAll();
+            if (!$rows) {
+                return $defaults;
+            }
+            $map = [];
+            $latestUpdated = null;
+            foreach ($rows as $row) {
+                $k = (string) ($row['setting_key'] ?? '');
+                $map[$k] = (string) ($row['setting_value'] ?? '');
+                if (!empty($row['updated_at'])) {
+                    $latestUpdated = (string) $row['updated_at'];
+                }
+            }
+            $provider = strtolower(trim((string) ($map['chatbot_provider'] ?? 'auto')));
+            if (!in_array($provider, ['auto', 'huggingface', 'gemini', 'local'], true)) {
+                $provider = 'auto';
+            }
+            $hfModel = trim((string) ($map['chatbot_hf_model'] ?? ''));
+            $geminiModel = trim((string) ($map['chatbot_gemini_model'] ?? ''));
+            return [
+                'enabled' => !isset($map['chatbot_enabled']) || $map['chatbot_enabled'] === '1',
+                'provider' => $provider,
+                'fallback_to_gemini' => !isset($map['chatbot_fallback_to_gemini']) || $map['chatbot_fallback_to_gemini'] === '1',
+                'hf_model' => $hfModel !== '' ? $hfModel : $defaults['hf_model'],
+                'gemini_model' => $geminiModel !== '' ? $geminiModel : $defaults['gemini_model'],
+                'system_note' => trim((string) ($map['chatbot_system_note'] ?? '')),
+                'updated_at' => $latestUpdated,
+            ];
+        } catch (Throwable) {
+            return $defaults;
+        }
+    }
+
+    public function saveChatbotSettings(array $input): array
+    {
+        $this->ensureSiteSettingsTable();
+        $enabled = !empty($input['enabled']) && (string) $input['enabled'] !== '0' && (string) $input['enabled'] !== 'false';
+        $provider = strtolower(trim((string) ($input['provider'] ?? 'auto')));
+        if (!in_array($provider, ['auto', 'huggingface', 'gemini', 'local'], true)) {
+            $provider = 'auto';
+        }
+        $fallbackToGemini = !isset($input['fallback_to_gemini'])
+            || (!empty($input['fallback_to_gemini']) && (string) $input['fallback_to_gemini'] !== '0' && (string) $input['fallback_to_gemini'] !== 'false');
+
+        $hfModel = trim((string) ($input['hf_model'] ?? ''));
+        if ($hfModel === '') {
+            $hfModel = (string) (class_exists('Env') ? Env::get('HF_MODEL', 'Qwen/Qwen2.5-7B-Instruct:fastest') : 'Qwen/Qwen2.5-7B-Instruct:fastest');
+        }
+        $geminiModel = trim((string) ($input['gemini_model'] ?? ''));
+        if ($geminiModel === '') {
+            $geminiModel = (string) (class_exists('Env') ? Env::get('GEMINI_MODEL', 'gemini-3.5-flash-lite') : 'gemini-3.5-flash-lite');
+        }
+        $systemNote = mb_substr(trim((string) ($input['system_note'] ?? '')), 0, 500, 'UTF-8');
+
+        $pairs = [
+            'chatbot_enabled' => $enabled ? '1' : '0',
+            'chatbot_provider' => $provider,
+            'chatbot_fallback_to_gemini' => $fallbackToGemini ? '1' : '0',
+            'chatbot_hf_model' => mb_substr($hfModel, 0, 120, 'UTF-8'),
+            'chatbot_gemini_model' => mb_substr($geminiModel, 0, 120, 'UTF-8'),
+            'chatbot_system_note' => $systemNote,
+        ];
+
+        $sql = $this->isMysql()
+            ? 'INSERT INTO site_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = CURRENT_TIMESTAMP'
+            : 'INSERT INTO site_settings (setting_key, setting_value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = CURRENT_TIMESTAMP';
+        $stmt = $this->db->prepare($sql);
+        foreach ($pairs as $k => $v) {
+            $stmt->execute([$k, $v]);
+        }
+
+        return $this->getChatbotSettings();
+    }
 }

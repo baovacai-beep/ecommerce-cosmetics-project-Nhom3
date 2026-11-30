@@ -34,6 +34,8 @@ class AdminController extends Controller
         $contentModel = $this->model('ContentModel');
 
         $cancelRequests = $this->getCancelRequests($orderModel);
+        $chatbotService = new ChatbotService();
+        $cbCfg = $chatbotService->getEffectiveConfig($contentModel);
 
         $this->view('pages/admin', [
             'pageTitle' => 'Trung tâm Quản trị (Admin) | BakeMate',
@@ -49,6 +51,17 @@ class AdminController extends Controller
             'users' => $userModel->getAllUsers(),
             'securityLogs' => $userModel->getSecurityLogs(25),
             'contacts' => $contentModel->getAllContacts(),
+            'chatbotSettings' => [
+                'enabled' => (bool) $cbCfg['enabled'],
+                'provider' => (string) $cbCfg['provider'],
+                'fallback_to_gemini' => (bool) $cbCfg['fallback_to_gemini'],
+                'hf_model' => (string) $cbCfg['hf_model'],
+                'gemini_model' => (string) $cbCfg['gemini_model'],
+                'system_note' => (string) $cbCfg['system_note'],
+                'hf_configured' => !empty($cbCfg['hf_configured']),
+                'gemini_configured' => !empty($cbCfg['gemini_configured']),
+                'updated_at' => $cbCfg['updated_at'],
+            ],
         ]);
     }
 
@@ -232,5 +245,71 @@ class AdminController extends Controller
         $in = $this->jsonInput();
         $ok = $this->model('ContentModel')->updateContact((int) ($in['contact_id'] ?? 0), trim((string) ($in['status'] ?? 'resolved')), trim((string) ($in['reply'] ?? '')));
         $this->jsonResponse($ok ? 'success' : 'error', $ok ? 200 : 400, [], 'Đã lưu trạng thái liên hệ.');
+    }
+
+    public function ajaxSaveChatbotSettings(): void
+    {
+        Rbac::requireRolesJson(['admin']);
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $contentModel = $this->model('ContentModel');
+        $contentModel->saveChatbotSettings($in);
+        unset($_SESSION['chat_previous_id'], $_SESSION['chat_history']);
+        $effective = (new ChatbotService())->getEffectiveConfig($contentModel);
+        $this->jsonResponse('success', 200, [
+            'settings' => [
+                'enabled' => (bool) $effective['enabled'],
+                'provider' => (string) $effective['provider'],
+                'fallback_to_gemini' => (bool) $effective['fallback_to_gemini'],
+                'hf_model' => (string) $effective['hf_model'],
+                'gemini_model' => (string) $effective['gemini_model'],
+                'system_note' => (string) $effective['system_note'],
+                'hf_configured' => !empty($effective['hf_configured']),
+                'gemini_configured' => !empty($effective['gemini_configured']),
+                'updated_at' => $effective['updated_at'],
+            ],
+        ], 'Đã cập nhật cấu hình AI Chatbot.');
+    }
+
+    public function ajaxTestChatbot(): void
+    {
+        Rbac::requireRolesJson(['admin']);
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $contentModel = $this->model('ContentModel');
+        $service = new ChatbotService();
+        $cfg = $service->getEffectiveConfig($contentModel);
+
+        if (isset($in['provider']) && in_array((string) $in['provider'], ['auto', 'huggingface', 'gemini', 'local'], true)) {
+            $cfg['provider'] = (string) $in['provider'];
+        }
+        if (array_key_exists('fallback_to_gemini', $in)) {
+            $cfg['fallback_to_gemini'] = !empty($in['fallback_to_gemini']) && (string) $in['fallback_to_gemini'] !== '0';
+        }
+        if (!empty($in['hf_model'])) {
+            $cfg['hf_model'] = trim((string) $in['hf_model']);
+        }
+        if (!empty($in['gemini_model'])) {
+            $cfg['gemini_model'] = trim((string) $in['gemini_model']);
+        }
+        if (array_key_exists('system_note', $in)) {
+            $cfg['system_note'] = trim((string) $in['system_note']);
+        }
+        $cfg['enabled'] = true;
+
+        $msg = trim((string) ($in['message'] ?? ''));
+        if ($msg === '') {
+            $msg = 'Bột mì số 8 giá bao nhiêu và phù hợp làm bánh gì?';
+        }
+
+        $res = $service->reply($msg, [], null, $cfg);
+        $this->jsonResponse('success', 200, [
+            'reply' => (string) ($res['reply'] ?? ''),
+            'mode' => (string) ($res['mode'] ?? 'local_catalog'),
+            'provider_used' => (string) ($res['provider_used'] ?? 'local'),
+            'model_used' => (string) ($res['model_used'] ?? ''),
+            'fallback_reason' => (string) ($res['fallback_reason'] ?? ''),
+            'latency_ms' => (int) ($res['latency_ms'] ?? 0),
+        ], 'Đã kiểm tra phản hồi AI.');
     }
 }

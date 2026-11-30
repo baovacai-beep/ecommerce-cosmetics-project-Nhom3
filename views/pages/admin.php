@@ -58,6 +58,7 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
         'reviews' => ['label' => 'Đánh giá (F21)', 'badge' => 0, 'badgeColor' => ''],
         'users' => ['label' => 'Tài khoản & Logs', 'badge' => 0, 'badgeColor' => ''],
         'contacts' => ['label' => 'Liên hệ', 'badge' => $newContactCount, 'badgeColor' => '#d97706'],
+        'chatbot' => ['label' => 'AI Chatbot', 'badge' => 0, 'badgeColor' => ''],
     ] as $tk => $tinfo): ?>
       <button type="button" class="btn btn--sm <?= $tk === 'orders' ? 'btn--primary' : 'btn--outline' ?> js-admin-tab-btn" data-tab="<?= $tk ?>">
         <?= App::e($tinfo['label']) ?>
@@ -367,6 +368,108 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
       <?php endforeach; ?>
     <?php endif; ?>
   </section>
+
+  <!-- TAB 9: AI CHATBOT SETTINGS -->
+  <?php
+    $cb = is_array($chatbotSettings ?? null) ? $chatbotSettings : [];
+    $cbEnabled = !empty($cb['enabled']);
+    $cbProvider = (string) ($cb['provider'] ?? 'auto');
+    $cbFallbackGemini = !isset($cb['fallback_to_gemini']) || !empty($cb['fallback_to_gemini']);
+    $cbHfReady = !empty($cb['hf_configured']);
+    $cbGemReady = !empty($cb['gemini_configured']);
+  ?>
+  <section class="php-card js-admin-panel" data-panel="chatbot" hidden>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+      <div>
+        <h2 style="font-size:18px;font-weight:800;margin:0 0 4px;">Điều khiển Trợ lý AI Chatbot (Hugging Face &amp; Gemini 3.5 Flash)</h2>
+        <p style="font-size:13px;color:var(--bm-muted);margin:0;">Quản lý bật/tắt bong bóng chat ngoài trang và chọn AI trả lời. Ở chế độ Tự động, hệ thống ưu tiên Hugging Face trước; chỉ chuyển sang Gemini 3.5 Flash khi Hugging Face hết hạn mức hoặc lỗi.</p>
+      </div>
+      <span id="admin-cb-status-pill" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-size:12.5px;font-weight:700;background:<?= $cbEnabled ? '#ecfdf5' : '#fef2f2' ?>;color:<?= $cbEnabled ? '#15803d' : '#b91c1c' ?>;border:1px solid <?= $cbEnabled ? '#bbf7d0' : '#fecaca' ?>;">
+        <?= $cbEnabled ? 'Chatbot đang BẬT' : 'Chatbot đang TẮT' ?>
+      </span>
+    </div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+      <span style="font-size:12.5px;padding:5px 10px;border-radius:8px;background:#fffaf3;border:1px solid #eadbc6;">
+        Hugging Face Token (<code>HF_API_TOKEN</code>):
+        <strong style="color:<?= $cbHfReady ? '#15803d' : '#b45309' ?>;"><?= $cbHfReady ? 'Đã cấu hình (.env)' : 'Chưa có key (.env)' ?></strong>
+      </span>
+      <span style="font-size:12.5px;padding:5px 10px;border-radius:8px;background:#fffaf3;border:1px solid #eadbc6;">
+        Gemini Key (<code>GEMINI_API_KEY</code>):
+        <strong style="color:<?= $cbGemReady ? '#15803d' : '#b45309' ?>;"><?= $cbGemReady ? 'Đã cấu hình (.env)' : 'Chưa có key (.env)' ?></strong>
+      </span>
+    </div>
+
+    <form id="admin-chatbot-form" style="display:grid;gap:14px;">
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid #eadbc6;border-radius:12px;background:#fffaf3;cursor:pointer;">
+        <span>
+          <strong style="display:block;font-size:14px;">Bật bong bóng Chatbot AI trên trang khách hàng</strong>
+          <small style="color:var(--bm-muted);">Tắt công tắc này sẽ ẩn nút "Hỏi làm bánh" ở ngoài cửa hàng và tạm dừng API <code>/chat.php</code>.</small>
+        </span>
+        <input type="checkbox" id="admin-cb-enabled" name="enabled" value="1" <?= $cbEnabled ? 'checked' : '' ?> style="width:20px;height:20px;accent-color:#70452b;">
+      </label>
+
+      <div>
+        <strong style="display:block;font-size:14px;margin-bottom:8px;">Chọn AI trả lời chính</strong>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
+          <?php
+            $providerOptions = [
+                'auto' => ['title' => 'Tự động (Khuyên dùng)', 'desc' => 'Ưu tiên Hugging Face trước (cất Gemini nếu HF trả lời). Tự động chuyển Gemini 3.5 Flash khi HF hết hạn mức.'],
+                'huggingface' => ['title' => 'Chỉ Hugging Face', 'desc' => 'Chỉ gọi Hugging Face Inference. Nếu lỗi hoặc hết hạn mức sẽ trả lời từ kho nội bộ, không gọi Gemini.'],
+                'gemini' => ['title' => 'Chỉ Gemini 3.5 Flash', 'desc' => 'Dùng trực tiếp Gemini 3.5 Flash (ngữ cảnh tinh gọn, trả lời ngắn đúng trọng tâm).'],
+                'local' => ['title' => 'Chỉ Dữ liệu nội bộ', 'desc' => 'Tắt gọi AI bên ngoài, tra cứu trực tiếp công thức & giá bán từ dữ liệu BakeMate.'],
+            ];
+          ?>
+          <?php foreach ($providerOptions as $pval => $pinfo): ?>
+            <label style="display:flex;align-items:flex-start;gap:10px;padding:12px;border:1.5px solid <?= $cbProvider === $pval ? '#70452b' : '#eadbc6' ?>;border-radius:12px;background:#fff;cursor:pointer;">
+              <input type="radio" name="provider" value="<?= App::e($pval) ?>" <?= $cbProvider === $pval ? 'checked' : '' ?> style="margin-top:3px;accent-color:#70452b;">
+              <span>
+                <strong style="display:block;font-size:13.5px;"><?= App::e($pinfo['title']) ?></strong>
+                <small style="color:var(--bm-muted);line-height:1.45;display:block;margin-top:2px;"><?= App::e($pinfo['desc']) ?></small>
+              </span>
+            </label>
+          <?php endforeach; ?>
+        </div>
+      </div>
+
+      <label style="display:flex;align-items:center;gap:10px;font-size:13.5px;cursor:pointer;">
+        <input type="checkbox" id="admin-cb-fallback-gemini" name="fallback_to_gemini" value="1" <?= $cbFallbackGemini ? 'checked' : '' ?> style="width:17px;height:17px;accent-color:#70452b;">
+        <span>Tự động dự phòng sang <strong>Gemini 3.5 Flash</strong> khi Hugging Face hết hạn mức / báo lỗi (áp dụng ở chế độ Tự động)</span>
+      </label>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+        <div>
+          <label for="admin-cb-hf-model" style="display:block;font-size:12.5px;font-weight:700;margin-bottom:4px;">Model Hugging Face Router</label>
+          <input id="admin-cb-hf-model" name="hf_model" class="form-input" value="<?= App::e((string) ($cb['hf_model'] ?? 'Qwen/Qwen2.5-7B-Instruct:fastest')) ?>" placeholder="Qwen/Qwen2.5-7B-Instruct:fastest">
+        </div>
+        <div>
+          <label for="admin-cb-gemini-model" style="display:block;font-size:12.5px;font-weight:700;margin-bottom:4px;">Model Gemini Backup</label>
+          <input id="admin-cb-gemini-model" name="gemini_model" class="form-input" value="<?= App::e((string) ($cb['gemini_model'] ?? 'gemini-3.5-flash-lite')) ?>" placeholder="gemini-3.5-flash-lite">
+        </div>
+      </div>
+
+      <div>
+        <label for="admin-cb-note" style="display:block;font-size:12.5px;font-weight:700;margin-bottom:4px;">Ghi chú nhanh cho AI (Khuyến mãi / Giao hàng mới)</label>
+        <textarea id="admin-cb-note" name="system_note" class="form-input" rows="2" maxlength="500" placeholder="Ví dụ: Tuần này ưu tiên nhắc khách mã CHAOBANMOI giảm 10% tối đa 50k."><?= App::e((string) ($cb['system_note'] ?? '')) ?></textarea>
+      </div>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <button type="submit" id="admin-cb-save-btn" class="btn btn--primary">Lưu cấu hình AI Chatbot</button>
+        <?php if (!empty($cb['updated_at'])): ?>
+          <small style="color:var(--bm-muted);">Cập nhật gần nhất: <?= App::e((string) $cb['updated_at']) ?></small>
+        <?php endif; ?>
+      </div>
+    </form>
+
+    <div style="margin-top:18px;padding-top:16px;border-top:1px solid #eadbc6;">
+      <strong style="display:block;font-size:14px;margin-bottom:8px;">Kiểm tra nhanh câu trả lời AI theo chế độ đang chọn</strong>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <input id="admin-cb-test-input" class="form-input" style="flex:1;min-width:240px;" value="Bột mì số 8 giá bao nhiêu và làm bánh gì ngon?" placeholder="Nhập câu hỏi thử nghiệm...">
+        <button type="button" id="admin-cb-test-btn" class="btn btn--outline">Kiểm tra AI ngay</button>
+      </div>
+      <div id="admin-cb-test-output" hidden style="padding:12px 14px;border-radius:10px;border:1px solid #eadbc6;background:#fffaf3;font-size:13.5px;white-space:pre-wrap;"></div>
+    </div>
+  </section>
 </main>
 
 <script>
@@ -516,6 +619,78 @@ document.addEventListener("DOMContentLoaded", function () {
       await window.BakeApp.postJson("admin", "ajaxReplyContact", { contact_id: id, status: "resolved", reply });
       window.location.reload();
     });
+  });
+
+  const radioCards = document.querySelectorAll('#admin-chatbot-form input[name="provider"]');
+  const syncProviderCardBorders = () => {
+    radioCards.forEach((inp) => {
+      const card = inp.closest("label");
+      if (card) card.style.borderColor = inp.checked ? "#70452b" : "#eadbc6";
+    });
+  };
+  radioCards.forEach((inp) => inp.addEventListener("change", syncProviderCardBorders));
+
+  document.getElementById("admin-chatbot-form")?.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    try {
+      const enabledEl = document.getElementById("admin-cb-enabled");
+      const fallbackEl = document.getElementById("admin-cb-fallback-gemini");
+      const providerEl = this.querySelector('input[name="provider"]:checked');
+      const payload = {
+        enabled: enabledEl ? enabledEl.checked : true,
+        provider: providerEl ? providerEl.value : "auto",
+        fallback_to_gemini: fallbackEl ? fallbackEl.checked : true,
+        hf_model: document.getElementById("admin-cb-hf-model")?.value || "",
+        gemini_model: document.getElementById("admin-cb-gemini-model")?.value || "",
+        system_note: document.getElementById("admin-cb-note")?.value || "",
+      };
+      const res = await window.BakeApp.postJson("admin", "ajaxSaveChatbotSettings", payload);
+      const data = (res && res.data && typeof res.data === "object") ? res.data : res;
+      const settings = data.settings || null;
+      const pill = document.getElementById("admin-cb-status-pill");
+      if (pill) {
+        const on = settings ? Boolean(settings.enabled) : Boolean(payload.enabled);
+        pill.textContent = on ? "Chatbot đang BẬT" : "Chatbot đang TẮT";
+        pill.style.background = on ? "#ecfdf5" : "#fef2f2";
+        pill.style.color = on ? "#15803d" : "#b91c1c";
+        pill.style.borderColor = on ? "#bbf7d0" : "#fecaca";
+      }
+      syncProviderCardBorders();
+      window.BakeApp.showToast((res && res.message) || "Đã lưu cấu hình AI Chatbot.", "success");
+    } catch (err) {
+      window.BakeApp.showToast(err.message || "Không lưu được cấu hình.", "error");
+    }
+  });
+
+  document.getElementById("admin-cb-test-btn")?.addEventListener("click", async () => {
+    const out = document.getElementById("admin-cb-test-output");
+    const btn = document.getElementById("admin-cb-test-btn");
+    const providerEl = document.querySelector('#admin-chatbot-form input[name="provider"]:checked');
+    const fallbackEl = document.getElementById("admin-cb-fallback-gemini");
+    if (!out || !btn) return;
+    btn.disabled = true;
+    out.hidden = false;
+    out.textContent = "Đang gọi thử AI...";
+    try {
+      const res = await window.BakeApp.postJson("admin", "ajaxTestChatbot", {
+        message: document.getElementById("admin-cb-test-input")?.value || "",
+        provider: providerEl ? providerEl.value : "auto",
+        fallback_to_gemini: fallbackEl ? fallbackEl.checked : true,
+        hf_model: document.getElementById("admin-cb-hf-model")?.value || "",
+        gemini_model: document.getElementById("admin-cb-gemini-model")?.value || "",
+        system_note: document.getElementById("admin-cb-note")?.value || "",
+      });
+      const data = (res && res.data && typeof res.data === "object") ? res.data : res;
+      const modeLabel = data.mode || "local_catalog";
+      const providerUsed = data.provider_used || "local";
+      const latency = typeof data.latency_ms === "number" ? data.latency_ms : (Number(data.latency_ms) || 0);
+      const reason = data.fallback_reason ? ` | Lý do chuyển: ${data.fallback_reason}` : "";
+      out.textContent = `[Chế độ thực tế: ${modeLabel} | Nguồn: ${providerUsed} | ${latency}ms${reason}]\n\n${data.reply || ""}`;
+    } catch (err) {
+      out.textContent = "Lỗi kiểm tra: " + (err.message || "Không xác định");
+    } finally {
+      btn.disabled = false;
+    }
   });
 });
 </script>
