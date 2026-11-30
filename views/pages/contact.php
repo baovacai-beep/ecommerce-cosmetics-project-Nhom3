@@ -1,5 +1,10 @@
 <?php
 declare(strict_types=1);
+$integrationsCfg = require dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'integrations.php';
+$turnstileSiteKey = trim((string) ($integrationsCfg['turnstile']['site_key'] ?? ''));
+$turnstileSecretKey = trim((string) ($integrationsCfg['turnstile']['secret_key'] ?? ''));
+$showTurnstile = $turnstileSiteKey !== '' && $turnstileSecretKey !== '';
+
 $faqs = [
     ['1. Phí vận chuyển mặc định và thời gian giao hàng của BakeMate là bao lâu?', 'Tại Giỏ hàng, hệ thống tạm tính phí vận chuyển mặc định là <strong>25.000 ₫</strong>. Khi qua bước Thanh toán, nội thành TP.HCM hỗ trợ Nhận tại cửa hàng (0 ₫), Giao tiêu chuẩn 1–2 ngày (20.000 ₫) và Giao Hỏa tốc 2 giờ (40.000 ₫); các tỉnh thành khác giao từ 2–4 ngày (20.000–30.000 ₫). Nhập mã <strong>FREESHIP20</strong> để giảm 20.000 ₫ phí ship cho đơn hàng từ 200.000 ₫.'],
     ['2. Nguyên liệu tươi lạnh (Bơ lạt Anchor, Whipping Cream, Trứng gà) có giao đi tỉnh không?', 'Để giữ trọn độ tươi ngon và nhiệt độ bảo quản 2–4°C, các sản phẩm cần giữ lạnh hiện chỉ hỗ trợ giao <strong>Hỏa tốc 2 giờ trong nội thành TP.HCM</strong> hoặc nhận trực tiếp tại cửa hàng 59C Nguyễn Đình Chiểu, Quận 3. Hệ thống tự động cảnh báo và bảo vệ ở trang Thanh toán.'],
@@ -116,6 +121,13 @@ $faqs = [
           <textarea id="c-msg" name="message" class="form-textarea" rows="4" placeholder="Mô tả câu hỏi hoặc mã đơn hàng để BakeMate hỗ trợ bạn nhanh nhất..." required></textarea>
         </div>
 
+        <?php if ($showTurnstile): ?>
+          <div class="form-group" style="margin-bottom:14px;">
+            <div class="cf-turnstile" data-sitekey="<?= App::e($turnstileSiteKey) ?>"></div>
+          </div>
+          <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+        <?php endif; ?>
+
         <button type="submit" class="btn btn--primary" style="width:100%;">Gửi liên hệ</button>
       </form>
     </div>
@@ -161,7 +173,12 @@ document.addEventListener("DOMContentLoaded", function () {
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
-        const res = await window.BakeApp.postJson("home", "ajaxSubmitContact", Object.fromEntries(new FormData(form).entries()));
+        const payload = Object.fromEntries(new FormData(form).entries());
+        const turnstileInput = form.querySelector('input[name="cf-turnstile-response"]');
+        if (turnstileInput && turnstileInput.value) {
+          payload.cf_turnstile_response = turnstileInput.value;
+        }
+        const res = await window.BakeApp.postJson("home", "ajaxSubmitContact", payload);
         if (fb) {
           fb.hidden = false;
           fb.style.background = "#dcfce7";
