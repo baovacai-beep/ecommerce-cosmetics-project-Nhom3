@@ -55,7 +55,7 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
     </div>
   </aside>
   <div class="bm-workspace-content">
-    <div class="bm-workspace-topline"><div class="bm-workspace-breadcrumb">BAKEMATE <span>/</span> HỆ THỐNG QUẢN TRỊ</div><div class="bm-workspace-topline-actions"><span class="bm-workspace-dot"></span> Phiên làm việc đang hoạt động <a href="<?= App::e(App::url('?c=auth&a=logout')) ?>">Đăng xuất ↗</a></div></div>
+    <div class="bm-workspace-topline"><div class="bm-workspace-breadcrumb">BAKEMATE <span>/</span> HỆ THỐNG QUẢN TRỊ</div><div class="bm-workspace-topline-actions"><span class="bm-workspace-dot"></span><span><span class="bm-hide-sm">Phiên làm việc </span>đang hoạt động</span> <a href="<?= App::e(App::url('?c=auth&a=logout')) ?>">Đăng xuất ↗</a></div></div>
   <header class="bm-workspace-heading">
     <div><span class="bm-eyebrow"><?= !empty($currentUser['is_super_admin']) ? 'SUPER ADMIN · TOÀN QUYỀN HỆ THỐNG' : 'ADMIN · QUẢN LÝ KINH DOANH' ?></span>
       <h1>Xin chào, <?= App::e($currentUser['full_name'] ?? 'Quản trị viên') ?> <span aria-hidden="true">✦</span></h1>
@@ -162,7 +162,7 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
 
   <!-- Tab 2: Products CRUD -->
   <section class="php-card js-admin-panel" data-panel="products" hidden>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+    <div class="bm-panel-head">
       <h2 style="margin:0;color:#70452b;">Quản lý Sản phẩm &amp; Tồn kho</h2>
       <button type="button" class="btn btn--primary btn--sm" id="btn-admin-new-prod">+ Thêm sản phẩm mới</button>
     </div>
@@ -254,7 +254,7 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
     <h2 style="margin:0 0 12px;color:#70452b;">Quản lý Công thức làm bánh (F15)</h2>
     <form id="admin-recipe-form" style="background:#fff8ed;border-radius:12px;padding:14px;margin-bottom:16px;display:grid;gap:10px;">
       <input type="hidden" name="id" id="ar-id" value="0">
-      <div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:10px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
         <input type="text" name="title" id="ar-title" class="form-input" placeholder="Tên công thức mới *" required>
         <input type="text" name="category" id="ar-cat" class="form-input" value="Bánh ngọt" placeholder="Danh mục">
         <input type="number" name="default_servings" id="ar-serv" class="form-input" min="1" value="4" placeholder="Số phần gốc">
@@ -266,6 +266,7 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
       <div><button type="submit" class="btn btn--primary btn--sm">Lưu công thức</button></div>
     </form>
 
+    <div class="bm-table-scroll">
     <table style="width:100%;border-collapse:collapse;font-size:13.5px;">
       <tbody>
         <?php foreach ($recipes as $rc): ?>
@@ -279,6 +280,7 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
         <?php endforeach; ?>
       </tbody>
     </table>
+    </div>
   </section>
 
   <!-- Tab 4: Coupons (F22) -->
@@ -311,7 +313,7 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
   <section class="php-card js-admin-panel" data-panel="blog" hidden>
     <h2 style="margin:0 0 12px;color:#70452b;">Quản lý Bài viết Blog</h2>
     <form id="admin-blog-form" style="display:grid;gap:10px;background:#fff8ed;padding:14px;border-radius:10px;margin-bottom:16px;">
-      <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
         <input type="text" name="title" class="form-input" placeholder="Tiêu đề bài viết *" required>
         <select name="category" class="form-input">
           <option value="Kiến thức làm bánh">Kiến thức làm bánh</option>
@@ -367,7 +369,16 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
       </form>
     <?php endif; ?>
 
-    <table style="width:100%;border-collapse:collapse;font-size:13.5px;margin-bottom:20px;">
+    <div class="bm-table-scroll" style="margin-bottom:20px;">
+    <table style="width:100%;border-collapse:collapse;font-size:13.5px;">
+      <thead>
+        <tr style="background:#fff8ed;color:#70452b;text-align:left;">
+          <th>Tài khoản</th>
+          <th>Vai trò</th>
+          <th>Trạng thái</th>
+          <th style="text-align:right;">Thao tác</th>
+        </tr>
+      </thead>
       <tbody>
         <?php foreach ($users as $u):
           $isLocked = !empty($u['lock_until']) && strtotime((string) $u['lock_until']) > time();
@@ -376,11 +387,12 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
             <td style="padding:8px;"><strong><?= App::e($u['full_name']) ?></strong><div style="font-size:12px;color:#7c5c46;"><?= App::e($u['email']) ?></div></td>
             <td style="padding:8px;"><?= App::e(strtoupper((string) $u['role'])) ?><?= !empty($u['is_super_admin']) ? ' (SUPER)' : '' ?></td>
             <td style="padding:8px;">Sai: <?= (int) $u['failed_attempts'] ?> <?= $isLocked ? '<strong style="color:#b91c1c;">Đang khóa</strong>' : 'Hoạt động' ?></td>
-            <td style="padding:8px;"><button type="button" class="btn btn--outline btn--sm js-admin-lock-user" data-id="<?= (int) $u['id'] ?>"><?= $isLocked ? 'Mở khóa' : 'Khóa' ?></button></td>
+            <td style="padding:8px;text-align:right;"><button type="button" class="btn btn--outline btn--sm js-admin-lock-user" data-id="<?= (int) $u['id'] ?>"><?= $isLocked ? 'Mở khóa' : 'Khóa' ?></button></td>
           </tr>
         <?php endforeach; ?>
       </tbody>
     </table>
+    </div>
 
     <h3 style="margin:0 0 8px;color:#70452b;font-size:16px;">Security Logs gần nhất</h3>
     <div style="max-height:220px;overflow-y:auto;font-size:12.5px;border:1px solid #f0e4d3;border-radius:8px;padding:10px;">
@@ -402,8 +414,8 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
         <div style="border:1px solid #efe3d2;border-radius:10px;padding:12px;margin-bottom:10px;">
           <strong><?= App::e($c['full_name']) ?></strong> (<?= App::e($c['email']) ?>) · Chủ đề: <?= App::e($c['topic']) ?> · Trạng thái: <strong><?= App::e($c['status']) ?></strong>
           <p style="margin:6px 0;font-size:13.5px;"><?= App::e($c['message']) ?></p>
-          <div style="display:flex;gap:8px;">
-            <input type="text" class="form-input js-admin-cnt-reply" data-id="<?= (int) $c['id'] ?>" value="<?= App::e($c['staff_reply'] ?? '') ?>" placeholder="Ghi chú phản hồi...">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input type="text" class="form-input js-admin-cnt-reply" style="flex:1;min-width:200px;" data-id="<?= (int) $c['id'] ?>" value="<?= App::e($c['staff_reply'] ?? '') ?>" placeholder="Ghi chú phản hồi...">
             <button type="button" class="btn btn--primary btn--sm js-admin-cnt-btn" data-id="<?= (int) $c['id'] ?>">Đánh dấu Đã xử lý</button>
           </div>
         </div>
@@ -521,8 +533,10 @@ document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll('.js-admin-tab-btn').forEach(b => {
       const active = b.dataset.tab === key;
       b.classList.toggle('is-active', active);
-      b.classList.toggle('btn--primary', active);
-      b.classList.toggle('btn--outline', !active && b.classList.contains('btn'));
+      if (b.classList.contains('btn')) {
+        b.classList.toggle('btn--primary', active);
+        b.classList.toggle('btn--outline', !active);
+      }
       b.setAttribute('aria-current', active ? 'page' : 'false');
     });
     document.querySelectorAll('.js-admin-panel').forEach(p => { p.hidden = p.dataset.panel !== key; });
@@ -538,20 +552,26 @@ document.addEventListener("DOMContentLoaded", function () {
       row.hidden = !(matchText && matchFilter);
     });
   };
-  ['bm-order-search','bm-order-filter'].forEach(id => document.getElementById(id)?.addEventListener('input', () => applyAdminFilters('order')));
-  ['bm-product-search','bm-product-category'].forEach(id => document.getElementById(id)?.addEventListener('input', () => applyAdminFilters('product')));
+  ['bm-order-search','bm-order-filter'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('input', () => applyAdminFilters('order'));
+      el.addEventListener('change', () => applyAdminFilters('order'));
+    }
+  });
+  ['bm-product-search','bm-product-category'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('input', () => applyAdminFilters('product'));
+      el.addEventListener('change', () => applyAdminFilters('product'));
+    }
+  });
 
   document.querySelectorAll(".js-admin-tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const target = btn.dataset.tab;
-      document.querySelectorAll(".js-admin-tab-btn").forEach(b => { b.classList.toggle("is-active", b.dataset.tab === target); b.setAttribute("aria-current", b.dataset.tab === target ? "page" : "false"); });
-      document.querySelectorAll(".js-admin-tab-btn").forEach((b) => {
-        b.classList.toggle("btn--primary", b === btn);
-        b.classList.toggle("btn--outline", b !== btn);
-      });
-      document.querySelectorAll(".js-admin-panel").forEach((p) => {
-        p.hidden = p.dataset.panel !== target;
-      });
+      if (btn.dataset.tab) {
+        switchAdminPanel(btn.dataset.tab);
+      }
     });
   });
 

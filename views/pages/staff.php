@@ -20,7 +20,7 @@ $statusTransitions = [
     </nav>
     <div class="bm-workspace-sidebar-bottom"><span class="bm-workspace-role">NHÂN VIÊN</span><strong><?= App::e($currentUser['full_name'] ?? 'Nhân viên') ?></strong><a href="<?= App::e(App::url('')) ?>">↗ Xem website khách hàng</a></div>
   </aside>
-  <div class="bm-workspace-content"><div class="bm-workspace-topline"><div class="bm-workspace-breadcrumb">BAKEMATE <span>/</span> KHU VỰC NHÂN VIÊN</div><div class="bm-workspace-topline-actions"><span class="bm-workspace-dot"></span> Phiên làm việc đang hoạt động</div></div>
+  <div class="bm-workspace-content"><div class="bm-workspace-topline"><div class="bm-workspace-breadcrumb">BAKEMATE <span>/</span> KHU VỰC NHÂN VIÊN</div><div class="bm-workspace-topline-actions"><span class="bm-workspace-dot"></span><span><span class="bm-hide-sm">Phiên làm việc </span>đang hoạt động</span></div></div>
   <header class="bm-workspace-heading" id="bm-staff-overview"><div><span class="bm-eyebrow">STAFF · BÀN LÀM VIỆC NHÂN VIÊN</span><h1>Chào <?= App::e($currentUser['full_name'] ?? 'bạn') ?> <span aria-hidden="true">✦</span></h1><p>Theo dõi đơn hàng, kiểm tra tồn kho và hỗ trợ khách hàng.</p></div><div class="bm-staff-heading-actions"><?php if (!empty($currentUser['role']) && $currentUser['role'] === 'admin'): ?><a href="<?= App::e(App::url('?c=admin&a=index')) ?>" class="btn btn--outline btn--sm">Mở Admin Dashboard</a><?php endif; ?><a href="<?= App::e(App::url('?c=auth&a=logout')) ?>" class="btn btn--outline btn--sm">Đăng xuất</a></div></header>
   <div class="bm-workspace-kpis">
     <div class="php-card bm-kpi"><span style="font-size:12.5px;color:#7c5c46;">Đơn chờ xác nhận</span><div style="font-size:24px;font-weight:800;color:#70452b;"><?= (int) ($stats['pending_orders'] ?? 0) ?></div></div>
@@ -68,20 +68,29 @@ $statusTransitions = [
     </table>
   </section>
 
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;">
-    <section class="php-card bm-staff-section" id="bm-staff-stock" style="overflow-x:auto;">
+  <div class="bm-staff-lower-grid">
+    <section class="php-card bm-staff-section" id="bm-staff-stock">
       <h2 style="margin:0 0 12px;color:#70452b;font-size:19px;">Cập nhật tồn kho nhanh</h2>
-      <table style="width:100%;border-collapse:collapse;font-size:13.5px;">
-        <tbody>
-          <?php foreach (array_slice($products, 0, 12) as $p): ?>
-            <tr style="border-bottom:1px solid #f0e4d3;">
-              <td style="padding:8px;"><?= App::e($p['name']) ?></td>
-              <td style="padding:8px;width:90px;"><input type="number" min="0" value="<?= (int) $p['default_stock_qty'] ?>" class="form-input js-staff-stock-input" data-product-id="<?= (int) $p['id'] ?>"></td>
-              <td style="padding:8px;width:80px;"><button type="button" class="btn btn--primary btn--sm js-staff-stock-save" data-product-id="<?= (int) $p['id'] ?>">Lưu</button></td>
+      <div class="bm-table-scroll">
+        <table style="width:100%;border-collapse:collapse;font-size:13.5px;">
+          <thead>
+            <tr style="background:#fff8ed;color:#70452b;text-align:left;">
+              <th>Sản phẩm</th>
+              <th>Số lượng</th>
+              <th style="text-align:right;">Lưu</th>
             </tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            <?php foreach (array_slice($products, 0, 12) as $p): ?>
+              <tr style="border-bottom:1px solid #f0e4d3;">
+                <td style="padding:8px;"><?= App::e($p['name']) ?></td>
+                <td style="padding:8px;"><input type="number" min="0" value="<?= (int) $p['default_stock_qty'] ?>" class="form-input js-staff-stock-input" data-product-id="<?= (int) $p['id'] ?>" aria-label="Tồn kho <?= App::e($p['name']) ?>"></td>
+                <td style="padding:8px;"><button type="button" class="btn btn--primary btn--sm js-staff-stock-save" data-product-id="<?= (int) $p['id'] ?>">Lưu</button></td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <section class="php-card bm-staff-section" id="bm-staff-contacts">
@@ -94,8 +103,8 @@ $statusTransitions = [
             <div style="border:1px solid #efe3d2;border-radius:10px;padding:12px;">
               <strong><?= App::e($c['full_name']) ?></strong> (<?= App::e($c['email']) ?>) — <span style="color:#c88b52;font-size:12px;font-weight:700;"><?= App::e($c['status']) ?></span>
               <p style="margin:6px 0;font-size:13.5px;"><?= App::e($c['message']) ?></p>
-              <div style="display:flex;gap:8px;">
-                <input type="text" class="form-input js-staff-reply-input" data-id="<?= (int) $c['id'] ?>" value="<?= App::e($c['staff_reply'] ?? '') ?>" placeholder="Ghi chú phản hồi...">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input type="text" class="form-input js-staff-reply-input" style="flex:1;min-width:190px;" data-id="<?= (int) $c['id'] ?>" value="<?= App::e($c['staff_reply'] ?? '') ?>" placeholder="Ghi chú phản hồi...">
                 <button type="button" class="btn btn--primary btn--sm js-staff-reply-btn" data-id="<?= (int) $c['id'] ?>">Hoàn tất</button>
               </div>
             </div>
