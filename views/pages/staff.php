@@ -9,29 +9,29 @@ $statusTransitions = [
   'cancelled' => [],
 ];
 ?>
-<main class="php-page-container">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
-    <div>
-      <h1 style="margin:0;color:#70452b;">Bàn làm việc Nhân viên (Staff Workbench)</h1>
-      <p style="margin:4px 0 0;color:#7c5c46;font-size:14px;">Xử lý đơn hàng, đối soát chuyển khoản, kiểm tồn kho và phản hồi khách hàng.</p>
-    </div>
-    <div style="display:flex;gap:10px;">
-      <?php if (!empty($currentUser['role']) && $currentUser['role'] === 'admin'): ?>
-        <a href="<?= App::e(App::url('?c=admin&a=index')) ?>" class="btn btn--primary btn--sm">Mở Admin Dashboard</a>
-      <?php endif; ?>
-      <a href="<?= App::e(App::url('?c=auth&a=logout')) ?>" class="btn btn--outline btn--sm">Đăng xuất</a>
-    </div>
+<main class="php-page-container bm-admin-workspace bm-staff-workspace">
+  <aside class="bm-workspace-sidebar" aria-label="Điều hướng nhân viên"><a class="bm-workspace-brand" href="<?= App::e(App::url('')) ?>"><img src="<?= App::e(App::asset('images/logo.jpg')) ?>" alt="BakeMate"><span>KHÔNG GIAN NHÂN VIÊN</span></a>
+    <div class="bm-workspace-sidebar-caption">CÔNG VIỆC CỦA BẠN</div>
+    <nav class="bm-workspace-menu" aria-label="Các mục nhân viên">
+      <a class="bm-side-link is-active" href="#bm-staff-overview"><span class="bm-side-icon">▦</span> Tổng quan</a>
+      <a class="bm-side-link" href="#bm-staff-orders"><span class="bm-side-icon">▤</span> Xử lý đơn hàng</a>
+      <a class="bm-side-link" href="#bm-staff-stock"><span class="bm-side-icon">◫</span> Kiểm tra tồn kho</a>
+      <a class="bm-side-link" href="#bm-staff-contacts"><span class="bm-side-icon">✉</span> Hỗ trợ khách hàng</a>
+    </nav>
+    <div class="bm-workspace-sidebar-bottom"><span class="bm-workspace-role">NHÂN VIÊN</span><strong><?= App::e($currentUser['full_name'] ?? 'Nhân viên') ?></strong><a href="<?= App::e(App::url('')) ?>">↗ Xem website khách hàng</a></div>
+  </aside>
+  <div class="bm-workspace-content"><div class="bm-workspace-topline"><div class="bm-workspace-breadcrumb">BAKEMATE <span>/</span> KHU VỰC NHÂN VIÊN</div><div class="bm-workspace-topline-actions"><span class="bm-workspace-dot"></span> Phiên làm việc đang hoạt động</div></div>
+  <header class="bm-workspace-heading" id="bm-staff-overview"><div><span class="bm-eyebrow">STAFF · BÀN LÀM VIỆC NHÂN VIÊN</span><h1>Chào <?= App::e($currentUser['full_name'] ?? 'bạn') ?> <span aria-hidden="true">✦</span></h1><p>Theo dõi đơn hàng, kiểm tra tồn kho và hỗ trợ khách hàng.</p></div><div class="bm-staff-heading-actions"><?php if (!empty($currentUser['role']) && $currentUser['role'] === 'admin'): ?><a href="<?= App::e(App::url('?c=admin&a=index')) ?>" class="btn btn--outline btn--sm">Mở Admin Dashboard</a><?php endif; ?><a href="<?= App::e(App::url('?c=auth&a=logout')) ?>" class="btn btn--outline btn--sm">Đăng xuất</a></div></header>
+  <div class="bm-workspace-kpis">
+    <div class="php-card bm-kpi"><span style="font-size:12.5px;color:#7c5c46;">Đơn chờ xác nhận</span><div style="font-size:24px;font-weight:800;color:#70452b;"><?= (int) ($stats['pending_orders'] ?? 0) ?></div></div>
+    <div class="php-card bm-kpi"><span style="font-size:12.5px;color:#7c5c46;">Tổng đơn hàng</span><div style="font-size:24px;font-weight:800;color:#70452b;"><?= (int) ($stats['total_orders'] ?? 0) ?></div></div>
+    <div class="php-card bm-kpi"><span style="font-size:12.5px;color:#7c5c46;">Biến thể sắp hết (&le;10)</span><div style="font-size:24px;font-weight:800;color:#b45309;"><?= (int) ($stats['low_stock_variants'] ?? 0) ?></div></div>
+    <div class="php-card bm-kpi"><span style="font-size:12.5px;color:#7c5c46;">Liên hệ mới</span><div style="font-size:24px;font-weight:800;color:#15803d;"><?= (int) ($stats['new_contacts'] ?? 0) ?></div></div>
   </div>
 
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:24px;">
-    <div class="php-card"><span style="font-size:12.5px;color:#7c5c46;">Đơn chờ xác nhận</span><div style="font-size:24px;font-weight:800;color:#70452b;"><?= (int) ($stats['pending_orders'] ?? 0) ?></div></div>
-    <div class="php-card"><span style="font-size:12.5px;color:#7c5c46;">Tổng đơn hàng</span><div style="font-size:24px;font-weight:800;color:#70452b;"><?= (int) ($stats['total_orders'] ?? 0) ?></div></div>
-    <div class="php-card"><span style="font-size:12.5px;color:#7c5c46;">Biến thể sắp hết (&le;10)</span><div style="font-size:24px;font-weight:800;color:#b45309;"><?= (int) ($stats['low_stock_variants'] ?? 0) ?></div></div>
-    <div class="php-card"><span style="font-size:12.5px;color:#7c5c46;">Liên hệ mới</span><div style="font-size:24px;font-weight:800;color:#15803d;"><?= (int) ($stats['new_contacts'] ?? 0) ?></div></div>
-  </div>
-
-  <section class="php-card" style="margin-bottom:24px;overflow-x:auto;">
+  <section class="php-card bm-staff-section" id="bm-staff-orders" style="margin-bottom:24px;overflow-x:auto;">
     <h2 style="margin:0 0 12px;color:#70452b;font-size:19px;">Đơn hàng cần xử lý</h2>
+    <div class="bm-table-tools"><label class="bm-filter-search">⌕ <input type="search" id="bm-staff-order-search" placeholder="Tìm mã đơn, tên khách hàng…" aria-label="Tìm đơn hàng"></label><select class="form-input" id="bm-staff-order-filter" aria-label="Lọc trạng thái"><option value="">Tất cả trạng thái</option><?php foreach ($statusLabels as $code => $label): ?><option value="<?= App::e($code) ?>"><?= App::e($label) ?></option><?php endforeach; ?></select></div>
     <table style="width:100%;border-collapse:collapse;font-size:13.5px;">
       <thead>
         <tr style="background:#fff8ed;color:#70452b;text-align:left;">
@@ -44,7 +44,7 @@ $statusTransitions = [
       </thead>
       <tbody>
         <?php foreach ($orders as $o): ?>
-          <tr style="border-bottom:1px solid #f0e4d3;">
+          <tr class="bm-staff-order-row" data-status="<?= App::e($o['status']) ?>" style="border-bottom:1px solid #f0e4d3;">
             <td style="padding:10px;font-weight:700;color:#70452b;">#<?= App::e($o['order_code']) ?></td>
             <td style="padding:10px;"><?= App::e($o['customer_name']) ?> (<?= App::e($o['customer_phone']) ?>)<div style="font-size:12px;color:#7c5c46;"><?= App::e($o['province']) ?></div></td>
             <td style="padding:10px;font-weight:700;"><?= App::e(App::formatCurrency((int) $o['total_amount'])) ?></td>
@@ -69,7 +69,7 @@ $statusTransitions = [
   </section>
 
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;">
-    <section class="php-card" style="overflow-x:auto;">
+    <section class="php-card bm-staff-section" id="bm-staff-stock" style="overflow-x:auto;">
       <h2 style="margin:0 0 12px;color:#70452b;font-size:19px;">Cập nhật tồn kho nhanh</h2>
       <table style="width:100%;border-collapse:collapse;font-size:13.5px;">
         <tbody>
@@ -84,7 +84,7 @@ $statusTransitions = [
       </table>
     </section>
 
-    <section class="php-card">
+    <section class="php-card bm-staff-section" id="bm-staff-contacts">
       <h2 style="margin:0 0 12px;color:#70452b;font-size:19px;">Tin nhắn CSKH</h2>
       <div style="display:grid;gap:10px;">
         <?php if (empty($contacts)): ?>
@@ -104,10 +104,16 @@ $statusTransitions = [
       </div>
     </section>
   </div>
+  </div>
 </main>
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
+  const staffFilter = () => { const q=(document.getElementById('bm-staff-order-search')?.value||'').toLocaleLowerCase('vi');const status=document.getElementById('bm-staff-order-filter')?.value||'';document.querySelectorAll('.bm-staff-order-row').forEach(row=>{row.hidden=!(row.textContent.toLocaleLowerCase('vi').includes(q)&&(!status||row.dataset.status===status));}); };
+  document.getElementById('bm-staff-order-search')?.addEventListener('input',staffFilter);
+  document.getElementById('bm-staff-order-filter')?.addEventListener('change',staffFilter);
+  document.querySelectorAll('.bm-staff-workspace .bm-side-link').forEach(link=>link.addEventListener('click',()=>{document.querySelectorAll('.bm-staff-workspace .bm-side-link').forEach(a=>a.classList.toggle('is-active',a===link));}));
+
   document.querySelectorAll(".js-staff-order-status").forEach((sel) => {
     const initialStatus = sel.options[0]?.value || sel.value;
     sel.addEventListener("change", async () => {

@@ -17,6 +17,9 @@ $title = isset($pageTitle) ? (string) $pageTitle : 'BakeMate - Làm bánh chuẩ
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= App::e(App::asset('css/style.css')) ?>">
+  <?php if (in_array((string) ($activeNav ?? ''), ['admin', 'staff'], true)): ?>
+    <link rel="stylesheet" href="<?= App::e(App::asset('css/bakemate-workspace.css')) ?>">
+  <?php endif; ?>
   <!-- Google Identity Services Script -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script>
@@ -33,4 +36,4 @@ $title = isset($pageTitle) ? (string) $pageTitle : 'BakeMate - Làm bánh chuẩ
     };
   </script>
 </head>
-<body>
+<body class="<?= in_array((string) ($activeNav ?? ''), ['admin', 'staff'], true) ? 'bm-workspace-body' : '' ?>">
