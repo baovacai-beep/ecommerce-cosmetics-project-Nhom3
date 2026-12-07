@@ -24,32 +24,72 @@ $statusLabels = ['pending' => 'Chờ xác nhận', 'preparing' => 'Đang chuẩn
 $pendingCancelCount = count($cancelRequests ?? []);
 $newContactCount = (int) ($stats['new_contacts'] ?? 0);
 ?>
-<main class="php-page-container">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
-    <div>
-      <span style="padding:4px 10px;border-radius:999px;background:#fff8ed;border:1px solid #c88b52;font-size:12px;font-weight:700;color:#70452b;">
-        <?= !empty($currentUser['is_super_admin']) ? 'Super Admin · Toàn quyền hệ thống' : 'Quản trị viên (Admin)' ?>
-      </span>
-      <h1 style="margin:6px 0 4px;color:#70452b;">Trung tâm Quản trị BakeMate</h1>
-      <p style="margin:0;color:#7c5c46;font-size:13.5px;">Xin chào <?= App::e($currentUser['full_name'] ?? '') ?> — Quản lý Sản phẩm, Công thức, Đơn hàng, Voucher, Blog, Tài khoản &amp; Nhật ký bảo mật.</p>
+<main class="php-page-container bm-admin-workspace" id="bm-admin-workspace">
+  <aside class="bm-workspace-sidebar" aria-label="Điều hướng quản trị BakeMate">
+    <a class="bm-workspace-brand" href="<?= App::e(App::url('')) ?>"><img src="<?= App::e(App::asset('images/logo.jpg')) ?>" alt="BakeMate"><span>QUẢN TRỊ HỆ THỐNG</span></a>
+    <div class="bm-workspace-sidebar-caption">KHÔNG GIAN LÀM VIỆC</div>
+    <nav class="bm-workspace-menu" aria-label="Các chức năng Admin">
+      <?php foreach ([
+        'overview' => ['icon' => '▦', 'label' => 'Tổng quan'],
+        'orders' => ['icon' => '▤', 'label' => 'Đơn hàng', 'count' => $pendingCancelCount],
+        'products' => ['icon' => '◫', 'label' => 'Sản phẩm & kho'],
+        'recipes' => ['icon' => '♧', 'label' => 'Công thức làm bánh'],
+        'coupons' => ['icon' => '◇', 'label' => 'Ưu đãi & voucher'],
+        'blog' => ['icon' => '▣', 'label' => 'Bài viết & Blog'],
+        'reviews' => ['icon' => '☆', 'label' => 'Đánh giá sản phẩm'],
+        'contacts' => ['icon' => '✉', 'label' => 'Tin nhắn liên hệ', 'count' => $newContactCount],
+        'chatbot' => ['icon' => '◎', 'label' => 'AI Chatbot'],
+        'users' => ['icon' => '♙', 'label' => 'Tài khoản & bảo mật'],
+      ] as $navKey => $navData): ?>
+        <?php if ($navKey === 'users' && empty($currentUser['is_super_admin'])) continue; ?>
+        <button type="button" class="bm-side-link js-admin-tab-btn <?= $navKey === 'overview' ? 'is-active' : '' ?>" data-tab="<?= App::e($navKey) ?>" aria-current="<?= $navKey === 'overview' ? 'page' : 'false' ?>">
+          <span class="bm-side-icon" aria-hidden="true"><?= App::e($navData['icon']) ?></span><span><?= App::e($navData['label']) ?></span>
+          <?php if (!empty($navData['count'])): ?><span class="bm-nav-count"><?= (int) $navData['count'] ?></span><?php endif; ?>
+        </button>
+      <?php endforeach; ?>
+    </nav>
+    <div class="bm-workspace-sidebar-bottom">
+      <span class="bm-workspace-role"><?= !empty($currentUser['is_super_admin']) ? 'Super Admin' : 'Admin' ?></span>
+      <strong><?= App::e($currentUser['full_name'] ?? 'Quản trị viên') ?></strong>
+      <a href="<?= App::e(App::url('')) ?>">↗ Xem website khách hàng</a>
     </div>
-    <div style="display:flex;gap:10px;">
-      <a href="<?= App::e(App::url('')) ?>" class="btn btn--outline btn--sm">Xem cửa hàng</a>
-      <a href="<?= App::e(App::url('?c=auth&a=logout')) ?>" class="btn btn--primary btn--sm">Đăng xuất</a>
+  </aside>
+  <div class="bm-workspace-content">
+    <div class="bm-workspace-topline"><div class="bm-workspace-breadcrumb">BAKEMATE <span>/</span> HỆ THỐNG QUẢN TRỊ</div><div class="bm-workspace-topline-actions"><span class="bm-workspace-dot"></span> Phiên làm việc đang hoạt động <a href="<?= App::e(App::url('?c=auth&a=logout')) ?>">Đăng xuất ↗</a></div></div>
+  <header class="bm-workspace-heading">
+    <div><span class="bm-eyebrow"><?= !empty($currentUser['is_super_admin']) ? 'SUPER ADMIN · TOÀN QUYỀN HỆ THỐNG' : 'ADMIN · QUẢN LÝ KINH DOANH' ?></span>
+      <h1>Xin chào, <?= App::e($currentUser['full_name'] ?? 'Quản trị viên') ?> <span aria-hidden="true">✦</span></h1>
+      <p>Theo dõi hoạt động cửa hàng và quản lý mọi công việc tại một nơi.</p>
     </div>
+    <a class="btn btn--outline btn--sm" href="<?= App::e(App::url('')) ?>">↗ Xem cửa hàng</a>
+  </header>
+  <!-- Dữ liệu thống kê lấy từ Backend hiện tại -->
+  <div class="bm-workspace-kpis" aria-label="Chỉ số cửa hàng">
+    <div class="bm-kpi"><span class="bm-kpi-symbol">↗</span><span class="bm-kpi-label">Tổng doanh thu</span><strong><?= App::e(App::formatCurrency((int) ($stats['total_revenue'] ?? 0))) ?></strong><small>Giá trị theo thống kê hệ thống</small></div>
+    <div class="bm-kpi"><span class="bm-kpi-symbol">▤</span><span class="bm-kpi-label">Tổng đơn hàng</span><strong><?= (int) ($stats['total_orders'] ?? 0) ?></strong><small><?= (int) ($stats['pending_orders'] ?? 0) ?> đơn chờ xác nhận</small></div>
+    <div class="bm-kpi"><span class="bm-kpi-symbol">◫</span><span class="bm-kpi-label">Sản phẩm đang bán</span><strong><?= (int) ($stats['active_products'] ?? 0) ?></strong><small><?= (int) ($stats['total_recipes'] ?? 0) ?> công thức làm bánh</small></div>
+    <div class="bm-kpi"><span class="bm-kpi-symbol">♙</span><span class="bm-kpi-label">Tài khoản khách hàng</span><strong><?= (int) ($stats['total_users'] ?? 0) ?></strong><small><?= (int) ($stats['new_contacts'] ?? 0) ?> liên hệ mới</small></div>
   </div>
-
-  <!-- KPI Cards -->
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:22px;">
-    <div class="php-card"><span style="font-size:12px;color:#7c5c46;">Tổng doanh thu</span><div style="font-size:22px;font-weight:800;color:#70452b;"><?= App::e(App::formatCurrency((int) ($stats['total_revenue'] ?? 0))) ?></div></div>
-    <div class="php-card"><span style="font-size:12px;color:#7c5c46;">Đơn hàng / Chờ duyệt</span><div style="font-size:22px;font-weight:800;color:#70452b;"><?= (int) ($stats['total_orders'] ?? 0) ?> / <?= (int) ($stats['pending_orders'] ?? 0) ?></div></div>
-    <div class="php-card"><span style="font-size:12px;color:#7c5c46;">Sản phẩm / Công thức</span><div style="font-size:22px;font-weight:800;color:#70452b;"><?= (int) ($stats['active_products'] ?? 0) ?> / <?= (int) ($stats['total_recipes'] ?? 0) ?></div></div>
-    <div class="php-card"><span style="font-size:12px;color:#7c5c46;">Tài khoản / Liên hệ mới</span><div style="font-size:22px;font-weight:800;color:#70452b;"><?= (int) ($stats['total_users'] ?? 0) ?> / <?= (int) ($stats['new_contacts'] ?? 0) ?></div></div>
-  </div>
+  <section class="bm-overview-grid js-admin-panel" data-panel="overview">
+    <div class="bm-overview-main php-card">
+      <div class="bm-section-kicker">CÔNG VIỆC TRONG NGÀY</div><h2>Tổng quan vận hành</h2>
+      <p>Truy cập nhanh các công việc cần theo dõi, số liệu được lấy từ dữ liệu thực của BakeMate.</p>
+      <div class="bm-quick-list">
+        <button class="bm-quick-item js-admin-goto" type="button" data-target="orders"><span class="bm-quick-icon">▤</span><span><strong>Kiểm tra đơn hàng</strong><small><?= (int) ($stats['pending_orders'] ?? 0) ?> đơn chờ xác nhận</small></span><b>→</b></button>
+        <button class="bm-quick-item js-admin-goto" type="button" data-target="products"><span class="bm-quick-icon">◫</span><span><strong>Quản lý sản phẩm và tồn kho</strong><small>Kiểm tra thông tin, giá bán và tồn kho</small></span><b>→</b></button>
+        <button class="bm-quick-item js-admin-goto" type="button" data-target="recipes"><span class="bm-quick-icon">♧</span><span><strong>Cập nhật công thức</strong><small>Quản lý nguyên liệu và Recipe-to-Cart</small></span><b>→</b></button>
+        <button class="bm-quick-item js-admin-goto" type="button" data-target="contacts"><span class="bm-quick-icon">✉</span><span><strong>Phản hồi khách hàng</strong><small><?= $newContactCount ?> tin nhắn mới</small></span><b>→</b></button>
+      </div>
+    </div>
+    <div class="bm-overview-aside">
+      <div class="bm-welcome-tile"><span>BAKEMATE · CÙNG LÀM BÁNH</span><h3>Quản lý cửa hàng nhẹ nhàng hơn mỗi ngày.</h3><p>Đơn hàng, sản phẩm và công thức đều được quản lý trong cùng hệ thống.</p><span class="bm-welcome-art" aria-hidden="true">✳</span></div>
+      <div class="bm-overview-notice php-card"><div class="bm-section-kicker">CẦN CHÚ Ý</div><strong><?= $pendingCancelCount ?> yêu cầu hủy đơn</strong><p>Kiểm tra các yêu cầu đang chờ duyệt và cập nhật đơn hàng theo đúng quy trình.</p><button class="btn btn--outline btn--sm js-admin-goto" type="button" data-target="orders">Xem yêu cầu →</button></div>
+    </div>
+  </section>
 
   <!-- Tabs Navigation (8 Tabs) -->
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;">
-    <?php foreach ([
+  <div class="bm-legacy-tabs" hidden>
+    <?php foreach([
         'orders' => ['label' => 'Đơn hàng & Hủy đơn', 'badge' => $pendingCancelCount, 'badgeColor' => '#dc2626'],
         'products' => ['label' => 'Sản phẩm & Kho', 'badge' => 0, 'badgeColor' => ''],
         'recipes' => ['label' => 'Công thức (F15)', 'badge' => 0, 'badgeColor' => ''],
@@ -70,8 +110,9 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
   </div>
 
   <!-- Tab 1: Orders + Cancel Requests -->
-  <section class="php-card js-admin-panel" data-panel="orders">
+  <section class="php-card js-admin-panel" data-panel="orders" hidden>
     <h2 style="margin:0 0 12px;color:#70452b;">Quản lý Đơn hàng</h2>
+    <div class="bm-table-tools"><label class="bm-filter-search">⌕ <input id="bm-order-search" type="search" placeholder="Tìm mã đơn, khách hàng, số điện thoại…" aria-label="Tìm đơn hàng"></label><select id="bm-order-filter" class="form-input" aria-label="Lọc trạng thái đơn hàng"><option value="">Tất cả trạng thái</option><?php foreach ($statusLabels as $k => $label): ?><option value="<?= App::e($k) ?>"><?= App::e($label) ?></option><?php endforeach; ?></select></div>
     <?php if (!empty($cancelRequests)): ?>
       <div style="background:#fff8ed;border:1px solid #e6c9a2;border-radius:10px;padding:12px;margin-bottom:16px;">
         <strong style="color:#b45309;">Yêu cầu hủy đơn cần duyệt (<?= count($cancelRequests) ?>):</strong>
@@ -101,7 +142,7 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
         </thead>
         <tbody>
           <?php foreach ($orders as $o): ?>
-            <tr style="border-bottom:1px solid #f0e4d3;">
+            <tr class="bm-order-row" data-status="<?= App::e($o['status']) ?>" style="border-bottom:1px solid #f0e4d3;">
               <td style="padding:10px;font-weight:700;">#<?= App::e($o['order_code']) ?></td>
               <td style="padding:10px;"><?= App::e($o['customer_name']) ?> · <?= App::e($o['customer_phone']) ?><div style="font-size:12px;color:#7c5c46;"><?= App::e($o['street_address'] . ', ' . $o['province']) ?></div></td>
               <td style="padding:10px;font-weight:700;"><?= App::e(App::formatCurrency((int) $o['total_amount'])) ?></td>
@@ -161,6 +202,7 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
       </div>
     </form>
 
+    <div class="bm-table-tools"><label class="bm-filter-search">⌕ <input id="bm-product-search" type="search" placeholder="Tìm tên sản phẩm, danh mục…" aria-label="Tìm sản phẩm"></label><select class="form-input" id="bm-product-category" aria-label="Lọc danh mục"><option value="">Tất cả danh mục</option><option value="Nguyên liệu">Nguyên liệu</option><option value="Dụng cụ">Dụng cụ</option><option value="Phụ kiện">Phụ kiện &amp; Đóng gói</option></select></div>
     <div style="overflow-x:auto;">
       <table style="width:100%;border-collapse:collapse;font-size:13.5px;">
         <thead>
@@ -175,9 +217,9 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
         </thead>
         <tbody>
           <?php foreach ($products as $p): ?>
-            <tr style="border-bottom:1px solid #f0e4d3;<?= !empty($p['is_hidden']) ? 'opacity:0.55;' : '' ?>">
+            <tr class="bm-product-row" data-category="<?= App::e($p['category_name']) ?>" style="border-bottom:1px solid #f0e4d3;<?= !empty($p['is_hidden']) ? 'opacity:0.55;' : '' ?>">
               <td style="padding:10px;">#<?= (int) $p['id'] ?></td>
-              <td style="padding:10px;font-weight:700;color:#70452b;"><?= App::e($p['name']) ?></td>
+              <td style="padding:10px;font-weight:700;color:#70452b;"><div class="bm-product-info"><img src="<?= App::e(App::asset((string) ($p['primary_image'] ?? 'images/logo.jpg'))) ?>" alt="" loading="lazy"><span><strong><?= App::e($p['name']) ?></strong><small><?= App::e($p['brand_name'] ?? '') ?> · <?= App::e($p['packaging_label'] ?? '') ?></small></span></div></td>
               <td style="padding:10px;"><?= App::e($p['category_name']) ?></td>
               <td style="padding:10px;"><?= App::e(App::formatCurrency((int) $p['default_price'])) ?></td>
               <td style="padding:10px;"><?= (int) $p['default_stock_qty'] ?></td>
@@ -470,13 +512,39 @@ $newContactCount = (int) ($stats['new_contacts'] ?? 0);
       <div id="admin-cb-test-output" hidden style="padding:12px 14px;border-radius:10px;border:1px solid #eadbc6;background:#fffaf3;font-size:13.5px;white-space:pre-wrap;"></div>
     </div>
   </section>
+</div>
 </main>
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
+  const switchAdminPanel = (key) => {
+    document.querySelectorAll('.js-admin-tab-btn').forEach(b => {
+      const active = b.dataset.tab === key;
+      b.classList.toggle('is-active', active);
+      b.classList.toggle('btn--primary', active);
+      b.classList.toggle('btn--outline', !active && b.classList.contains('btn'));
+      b.setAttribute('aria-current', active ? 'page' : 'false');
+    });
+    document.querySelectorAll('.js-admin-panel').forEach(p => { p.hidden = p.dataset.panel !== key; });
+    document.querySelector('.bm-workspace-content')?.scrollIntoView({block:'start', behavior:'smooth'});
+  };
+  document.querySelectorAll('.js-admin-goto').forEach(b => b.addEventListener('click', () => switchAdminPanel(b.dataset.target)));
+  const applyAdminFilters = (type) => {
+    const search = (document.getElementById('bm-'+type+'-search')?.value || '').toLocaleLowerCase('vi');
+    const filter = document.getElementById(type === 'order' ? 'bm-order-filter':'bm-product-category')?.value || '';
+    document.querySelectorAll('.bm-'+type+'-row').forEach(row => {
+      const matchText = row.textContent.toLocaleLowerCase('vi').includes(search);
+      const matchFilter = !filter || (type === 'order' ? row.dataset.status === filter : (row.dataset.category || '').includes(filter));
+      row.hidden = !(matchText && matchFilter);
+    });
+  };
+  ['bm-order-search','bm-order-filter'].forEach(id => document.getElementById(id)?.addEventListener('input', () => applyAdminFilters('order')));
+  ['bm-product-search','bm-product-category'].forEach(id => document.getElementById(id)?.addEventListener('input', () => applyAdminFilters('product')));
+
   document.querySelectorAll(".js-admin-tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const target = btn.dataset.tab;
+      document.querySelectorAll(".js-admin-tab-btn").forEach(b => { b.classList.toggle("is-active", b.dataset.tab === target); b.setAttribute("aria-current", b.dataset.tab === target ? "page" : "false"); });
       document.querySelectorAll(".js-admin-tab-btn").forEach((b) => {
         b.classList.toggle("btn--primary", b === btn);
         b.classList.toggle("btn--outline", b !== btn);
