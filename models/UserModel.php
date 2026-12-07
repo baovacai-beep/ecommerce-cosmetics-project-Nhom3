@@ -66,7 +66,7 @@ class UserModel extends Model
         $role = (string) ($row['role'] ?? 'customer');
 
         return match ($role) {
-            'admin' => new Admin($id, $name, $email, $phone, !empty($row['is_super_admin'])),
+            'admin' => new Admin($id, $name, $email, $phone),
             'staff' => new Staff($id, $name, $email, $phone),
             default => new Customer($id, $name, $email, $phone),
         };
@@ -128,7 +128,7 @@ class UserModel extends Model
             return [
                 'ok' => false,
                 'code' => 429,
-                'message' => "Tài khoản đang tạm khóa để bảo vệ an toàn. Vui lòng thử lại sau {$remainMin} phút hoặc liên hệ Super Admin.",
+                'message' => "Tài khoản đang tạm khóa để bảo vệ an toàn. Vui lòng thử lại sau {$remainMin} phút hoặc liên hệ Quản trị viên.",
             ];
         }
 
@@ -350,11 +350,11 @@ class UserModel extends Model
     public function getAllUsers(): array
     {
         return $this->db->query(
-            'SELECT id, full_name, email, phone, role, is_super_admin, failed_attempts, lock_until, created_at FROM users ORDER BY id DESC'
+            'SELECT id, full_name, email, phone, role, failed_attempts, lock_until, created_at FROM users ORDER BY id DESC'
         )->fetchAll();
     }
 
-    public function getSecurityLogs(int $limit = 30): array
+    public function getSecurityLogs(int $limit = 100): array
     {
         $stmt = $this->db->prepare('SELECT * FROM security_logs ORDER BY id DESC LIMIT ?');
         $stmt->bindValue(1, $limit, PDO::PARAM_INT);
@@ -362,29 +362,115 @@ class UserModel extends Model
         return $stmt->fetchAll();
     }
 
+    public function getSecurityLogsFiltered(array $filters = [], int $page = 1, int $perPage = 20): array
+    {
+        $where = '1=1';
+        $params = [];
+
+        $eventType = trim((string) ($filters['event_type'] ?? ''));
+        if ($eventType !== '' && $eventType !== 'all') {
+            $where .= ' AND event_type = ?';
+            $params[] = $eventType;
+        }
+        $dateFrom = trim((string) ($filters['date_from'] ?? ''));
+        if ($dateFrom !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) {
+            $where .= ' AND created_at >= ?';
+            $params[] = $dateFrom . ' 00:00:00';
+        }
+        $dateTo = trim((string) ($filters['date_to'] ?? ''));
+        if ($dateTo !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) {
+            $where .= ' AND created_at <= ?';
+            $params[] = $dateTo . ' 23:59:59';
+        }
+        $q = trim((string) ($filters['q'] ?? ''));
+        if ($q !== '') {
+            $kw = '%' . $q . '%';
+            $where .= ' AND (COALESCE(email, "") LIKE ? OR detail LIKE ? OR COALESCE(ip_address, "") LIKE ?)';
+            $params[] = $kw;
+            $params[] = $kw;
+            $params[] = $kw;
+        }
+
+        $cntStmt = $this->db->prepare("SELECT COUNT(*) FROM security_logs WHERE {$where}");
+        $cntStmt->execute($params);
+        $total = (int) $cntStmt->fetchColumn();
+
+        $cleanPerPage = max(5, min(100, $perPage));
+        $totalPages = max(1, (int) ceil($total / $cleanPerPage));
+        $cleanPage = max(1, min($totalPages, $page));
+        $offset = ($cleanPage - 1) * $cleanPerPage;
+
+        $sql = "SELECT * FROM security_logs WHERE {$where} ORDER BY id DESC LIMIT ? OFFSET ?";
+        $stmt = $this->db->prepare($sql);
+        foreach ($params as $i => $val) {
+            $stmt->bindValue($i + 1, $val);
+        }
+        $stmt->bindValue(count($params) + 1, $cleanPerPage, PDO::PARAM_INT);
+        $stmt->bindValue(count($params) + 2, $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return [
+            'items' => $stmt->fetchAll(),
+            'total' => $total,
+            'page' => $cleanPage,
+            'per_page' => $cleanPerPage,
+            'total_pages' => $totalPages,
+        ];
+    }
+
     public function toggleLock(int $targetUserId, int $actorId): array
     {
         if ($targetUserId === $actorId) {
             return ['ok' => false, 'message' => 'Không thể tự khóa tài khoản đang đăng nhập.'];
         }
-        $target = $this->findById($targetUserId);
-        if (!$target) {
-            return ['ok' => false, 'message' => 'Không tìm thấy tài khoản.'];
+        $this->db->beginTransaction();
+        try {
+            $admins = $this->db->query(
+                "SELECT id, lock_until FROM users WHERE role = 'admin' ORDER BY id" . $this->forUpdateSuffix()
+            )->fetchAll();
+            $now = date('Y-m-d H:i:s');
+            $activeAdminIds = [];
+            foreach ($admins as $admin) {
+                if (!$admin['lock_until'] || $admin['lock_until'] <= $now) {
+                    $activeAdminIds[] = (int) $admin['id'];
+                }
+            }
+            if (!in_array($actorId, $activeAdminIds, true)) {
+                $this->db->rollBack();
+                return ['ok' => false, 'message' => 'Tài khoản thao tác không còn quyền quản trị.'];
+            }
+            $stmt = $this->db->prepare('SELECT email, role, lock_until FROM users WHERE id = ?' . $this->forUpdateSuffix());
+            $stmt->execute([$targetUserId]);
+            $target = $stmt->fetch();
+            if (!$target) {
+                $this->db->rollBack();
+                return ['ok' => false, 'message' => 'Không tìm thấy tài khoản.'];
+            }
+            $email = (string) $target['email'];
+            if ($target['lock_until'] && $target['lock_until'] > $now) {
+                $this->db->prepare('UPDATE users SET failed_attempts = 0, lock_until = NULL WHERE id = ?')->execute([$targetUserId]);
+                $this->logSecurity($actorId, $email, 'admin_unlock', 'Mở khóa tài khoản ' . $email);
+                $this->db->commit();
+                return ['ok' => true, 'locked' => false, 'message' => 'Đã mở khóa tài khoản thành công.'];
+            }
+            if ($target['role'] === 'admin' && count($activeAdminIds) <= 1) {
+                $this->db->rollBack();
+                return ['ok' => false, 'message' => 'Không thể khóa Quản trị viên cuối cùng còn hoạt động trên hệ thống.'];
+            }
+            $lockUntil = date('Y-m-d H:i:s', time() + 86400 * 30);
+            $this->db->prepare('UPDATE users SET lock_until = ?, token_version = token_version + 1 WHERE id = ?')->execute([$lockUntil, $targetUserId]);
+            $this->logSecurity($actorId, $email, 'admin_lock', 'Khóa tài khoản ' . $email . ' đến ' . date('d/m/Y H:i', strtotime($lockUntil)));
+            $this->db->commit();
+            return ['ok' => true, 'locked' => true, 'lock_until' => $lockUntil, 'message' => 'Đã khóa tài khoản trong 30 ngày và đăng xuất mọi phiên hoạt động.'];
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $error;
         }
-        $isLocked = !empty($target['lock_until']) && strtotime((string) $target['lock_until']) > time();
-        if ($isLocked) {
-            $this->db->prepare('UPDATE users SET failed_attempts = 0, lock_until = NULL WHERE id = ?')->execute([$targetUserId]);
-            $this->logSecurity($actorId, (string) $target['email'], 'admin_unlock', 'Mở khóa tài khoản ' . $target['email']);
-            return ['ok' => true, 'locked' => false, 'message' => 'Đã mở khóa tài khoản thành công.'];
-        }
-
-        $lockUntil = date('Y-m-d H:i:s', time() + 86400 * 30);
-        $this->db->prepare('UPDATE users SET lock_until = ?, token_version = token_version + 1 WHERE id = ?')->execute([$lockUntil, $targetUserId]);
-        $this->logSecurity($actorId, (string) $target['email'], 'admin_lock', 'Khóa tài khoản ' . $target['email']);
-        return ['ok' => true, 'locked' => true, 'message' => 'Đã khóa tài khoản và đăng xuất mọi phiên hoạt động.'];
     }
 
-    public function createPrivilegedAccount(string $fullName, string $email, string $phone, string $password, string $role): array
+    public function createPrivilegedAccount(string $fullName, string $email, string $phone, string $password, string $role, ?int $actorId = null): array
     {
         $cleanEmail = strtolower(trim($email));
         $cleanPhone = $this->normalizePhone($phone);
@@ -394,6 +480,9 @@ class UserModel extends Model
             return ['ok' => false, 'message' => 'Email này đã tồn tại trên hệ thống.'];
         }
         if ($dbPhone !== null) {
+            if (!preg_match('/^(0[35789])[0-9]{8}$/', $dbPhone)) {
+                return ['ok' => false, 'message' => 'Số điện thoại không đúng định dạng Việt Nam (10 chữ số).'];
+            }
             $pCheck = $this->db->prepare('SELECT id FROM users WHERE phone = ? LIMIT 1');
             $pCheck->execute([$dbPhone]);
             if ($pCheck->fetch()) {
@@ -409,7 +498,8 @@ class UserModel extends Model
         );
         $stmt->execute([trim($fullName), $cleanEmail, $dbPhone, $hash, $role]);
         $id = (int) $this->db->lastInsertId();
-        $this->logSecurity($id, $cleanEmail, 'create_privileged', "Super Admin đã tạo tài khoản {$role}: {$cleanEmail}");
-        return ['ok' => true, 'user' => $this->findById($id), 'message' => 'Đã tạo tài khoản ' . strtoupper($role) . ' thành công!'];
+        $roleLabel = $role === 'admin' ? 'Quản trị viên' : 'Nhân viên';
+        $this->logSecurity($actorId ?: $id, $cleanEmail, 'create_privileged', "Quản trị viên đã tạo tài khoản {$roleLabel}: {$cleanEmail}");
+        return ['ok' => true, 'message' => "Đã tạo tài khoản {$roleLabel} thành công!"];
     }
 }

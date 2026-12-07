@@ -450,8 +450,15 @@ class OrderModel extends Model
         $street = trim((string) ($input['street_address'] ?? ''));
         $shipMethodId = trim((string) ($input['shipping_method'] ?? 'fast'));
         $payMethod = trim((string) ($input['payment_method'] ?? 'cod'));
-        $ewalletProvider = trim((string) ($input['ewallet_provider'] ?? 'MoMo'));
+        $ewalletProvider = strtoupper(trim((string) ($input['ewallet_provider'] ?? 'VNPAY')));
         $note = trim((string) ($input['note'] ?? ''));
+
+        if (!in_array($payMethod, ['cod', 'vietqr', 'ewallet'], true)) {
+            return ['ok' => false, 'code' => 422, 'message' => 'Phương thức thanh toán không hợp lệ.'];
+        }
+        if ($payMethod === 'ewallet' && $ewalletProvider !== 'VNPAY') {
+            return ['ok' => false, 'code' => 422, 'message' => 'Ví đã chọn chưa được tích hợp. Vui lòng chọn phương thức thanh toán khác.'];
+        }
 
         if (mb_strlen($customerName, 'UTF-8') < 2) {
             return ['ok' => false, 'code' => 422, 'message' => 'Họ tên người nhận phải có ít nhất 2 ký tự.'];
@@ -722,29 +729,114 @@ class OrderModel extends Model
         return $orders;
     }
 
+    private function recordOrderLog(int $orderId, ?string $fromStatus, string $toStatus, string $note = '', ?array $actor = null): void
+    {
+        if (!$this->tableExists('order_status_logs')) {
+            return;
+        }
+        try {
+            $this->db->prepare(
+                'INSERT INTO order_status_logs (order_id, from_status, to_status, note, actor_id, actor_name, actor_role) VALUES (?, ?, ?, ?, ?, ?, ?)'
+            )->execute([
+                $orderId,
+                $fromStatus,
+                $toStatus,
+                mb_substr(trim($note), 0, 500, 'UTF-8') ?: null,
+                $actor ? (int) ($actor['id'] ?? 0) ?: null : null,
+                $actor ? (string) ($actor['full_name'] ?? 'Hệ thống') : 'Hệ thống',
+                $actor ? (string) ($actor['role'] ?? '') : 'system',
+            ]);
+        } catch (Throwable) {
+            // Không chặn luồng chính nếu log phụ trợ gặp lỗi
+        }
+    }
+
     public function getAllOrders(string $statusFilter = 'all', string $search = ''): array
+    {
+        return $this->getFilteredOrders([
+            'status' => $statusFilter,
+            'q' => $search,
+        ]);
+    }
+
+    public function getFilteredOrders(array $filters = []): array
     {
         $sql = 'SELECT * FROM orders WHERE 1=1';
         $params = [];
+
+        $statusFilter = trim((string) ($filters['status'] ?? 'all'));
         if ($statusFilter !== '' && $statusFilter !== 'all') {
             $sql .= ' AND status = ?';
             $params[] = $statusFilter;
         }
+        $payStatus = trim((string) ($filters['payment_status'] ?? ''));
+        if ($payStatus !== '' && $payStatus !== 'all') {
+            $sql .= ' AND payment_status = ?';
+            $params[] = $payStatus;
+        }
+        $payMethod = trim((string) ($filters['payment_method'] ?? ''));
+        if ($payMethod !== '' && $payMethod !== 'all') {
+            $sql .= ' AND payment_method = ?';
+            $params[] = $payMethod;
+        }
+        $dateFrom = trim((string) ($filters['date_from'] ?? ''));
+        if ($dateFrom !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) {
+            $sql .= ' AND created_at >= ?';
+            $params[] = $dateFrom . ' 00:00:00';
+        }
+        $dateTo = trim((string) ($filters['date_to'] ?? ''));
+        if ($dateTo !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) {
+            $sql .= ' AND created_at <= ?';
+            $params[] = $dateTo . ' 23:59:59';
+        }
+        $search = trim((string) ($filters['q'] ?? ''));
         if ($search !== '') {
-            $kw = '%' . trim($search) . '%';
+            $kw = '%' . $search . '%';
             $sql .= ' AND (order_code LIKE ? OR customer_name LIKE ? OR customer_phone LIKE ?)';
             $params[] = $kw;
             $params[] = $kw;
             $params[] = $kw;
         }
+
         $sql .= ' ORDER BY id DESC';
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
         $orders = $stmt->fetchAll();
+        if (empty($orders)) {
+            return [];
+        }
+
+        $recipeTitles = [];
+        try {
+            foreach ($this->db->query('SELECT slug, title FROM recipes')->fetchAll() as $r) {
+                $recipeTitles[(string) $r['slug']] = (string) $r['title'];
+            }
+        } catch (Throwable) {
+        }
+
+        $imgMap = [];
+        try {
+            foreach ($this->db->query(
+                'SELECT p.id, (SELECT pi.image_path FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order ASC LIMIT 1) AS primary_image FROM products p'
+            )->fetchAll() as $pr) {
+                $imgMap[(int) $pr['id']] = (string) ($pr['primary_image'] ?: 'images/logo.jpg');
+            }
+        } catch (Throwable) {
+        }
+
         foreach ($orders as &$ord) {
             $iStmt = $this->db->prepare('SELECT * FROM order_items WHERE order_id = ? ORDER BY id ASC');
             $iStmt->execute([(int) $ord['id']]);
-            $ord['items'] = $iStmt->fetchAll();
+            $items = $iStmt->fetchAll();
+            foreach ($items as &$it) {
+                $pid = (int) ($it['product_id'] ?? 0);
+                $it['image'] = $imgMap[$pid] ?? 'images/logo.jpg';
+                $rg = trim((string) ($it['recipe_group_id'] ?? ''));
+                $it['recipe_title'] = $rg !== '' ? ($recipeTitles[$rg] ?? ('Combo ' . $rg)) : '';
+            }
+            unset($it);
+            $ord['items'] = $items;
+
             $cStmt = $this->db->prepare('SELECT * FROM order_cancel_requests WHERE order_id = ? ORDER BY id DESC LIMIT 1');
             $cStmt->execute([(int) $ord['id']]);
             $ord['cancel_request'] = $cStmt->fetch() ?: null;
@@ -753,7 +845,75 @@ class OrderModel extends Model
         return $orders;
     }
 
-    public function updateOrderStatus(int $orderId, string $newStatus): array
+    public function getOrderDetailAdmin(int $orderId): ?array
+    {
+        $stmt = $this->db->prepare('SELECT * FROM orders WHERE id = ? LIMIT 1');
+        $stmt->execute([$orderId]);
+        $order = $stmt->fetch();
+        if (!$order) {
+            return null;
+        }
+
+        $recipeTitles = [];
+        try {
+            foreach ($this->db->query('SELECT slug, title FROM recipes')->fetchAll() as $r) {
+                $recipeTitles[(string) $r['slug']] = (string) $r['title'];
+            }
+        } catch (Throwable) {
+        }
+
+        $iStmt = $this->db->prepare(
+            'SELECT oi.*, (SELECT pi.image_path FROM product_images pi WHERE pi.product_id = oi.product_id ORDER BY pi.sort_order ASC LIMIT 1) AS image
+             FROM order_items oi WHERE oi.order_id = ? ORDER BY oi.id ASC'
+        );
+        $iStmt->execute([$orderId]);
+        $items = $iStmt->fetchAll();
+        foreach ($items as &$it) {
+            $it['image'] = (string) ($it['image'] ?: 'images/logo.jpg');
+            $rg = trim((string) ($it['recipe_group_id'] ?? ''));
+            $it['recipe_title'] = $rg !== '' ? ($recipeTitles[$rg] ?? ('Combo ' . $rg)) : '';
+        }
+        unset($it);
+        $order['items'] = $items;
+
+        $cStmt = $this->db->prepare('SELECT * FROM order_cancel_requests WHERE order_id = ? ORDER BY id DESC LIMIT 1');
+        $cStmt->execute([$orderId]);
+        $order['cancel_request'] = $cStmt->fetch() ?: null;
+
+        $order['payment_transactions'] = [];
+        if ($this->tableExists('payment_transactions')) {
+            $txStmt = $this->db->prepare('SELECT id, gateway, external_tx_id, amount, description, paid_at, created_at FROM payment_transactions WHERE order_id = ? ORDER BY id DESC');
+            $txStmt->execute([$orderId]);
+            $order['payment_transactions'] = $txStmt->fetchAll();
+        }
+
+        $order['status_logs'] = [];
+        if ($this->tableExists('order_status_logs')) {
+            $logStmt = $this->db->prepare('SELECT * FROM order_status_logs WHERE order_id = ? ORDER BY id DESC');
+            $logStmt->execute([$orderId]);
+            $order['status_logs'] = $logStmt->fetchAll();
+        }
+
+        return $order;
+    }
+
+    private function restoreOrderStockInTx(int $orderId): void
+    {
+        $itemsStmt = $this->db->prepare('SELECT product_id, option_index, quantity FROM order_items WHERE order_id = ?');
+        $itemsStmt->execute([$orderId]);
+        foreach ($itemsStmt->fetchAll() as $it) {
+            if (!empty($it['product_id'])) {
+                $variant = $this->db->prepare('UPDATE product_variants SET stock_qty = stock_qty + ? WHERE product_id = ? AND option_index = ?');
+                $variant->execute([(int) $it['quantity'], (int) $it['product_id'], (int) $it['option_index']]);
+                if ($variant->rowCount() > 0) {
+                    $this->db->prepare("UPDATE products SET stock_status = 'in_stock' WHERE id = ? AND stock_status = 'out_of_stock'")
+                        ->execute([(int) $it['product_id']]);
+                }
+            }
+        }
+    }
+
+    public function updateOrderStatus(int $orderId, string $newStatus, ?array $actor = null, string $note = ''): array
     {
         $allowedTransitions = [
             'pending' => ['preparing', 'cancelled'],
@@ -762,7 +922,7 @@ class OrderModel extends Model
             'completed' => [],
             'cancelled' => [],
         ];
-        if (!array_key_exists($newStatus, ['pending' => true, 'preparing' => true, 'shipping' => true, 'completed' => true, 'cancelled' => true])) {
+        if (!array_key_exists($newStatus, $allowedTransitions)) {
             return ['ok' => false, 'message' => 'Trạng thái đơn hàng không hợp lệ.'];
         }
 
@@ -779,7 +939,7 @@ class OrderModel extends Model
             $currentStatus = (string) $order['status'];
             if ($newStatus === $currentStatus) {
                 $this->db->commit();
-                return ['ok' => true, 'status' => $newStatus, 'message' => 'Đơn hàng đã ở trạng thái này.'];
+                return ['ok' => true, 'status' => $newStatus, 'payment_status' => $order['payment_status'], 'message' => 'Đơn hàng đã ở trạng thái này.'];
             }
             if (!in_array($newStatus, $allowedTransitions[$currentStatus] ?? [], true)) {
                 $this->db->rollBack();
@@ -787,29 +947,22 @@ class OrderModel extends Model
             }
 
             if ($newStatus === 'cancelled' && $currentStatus !== 'cancelled') {
-                $itemsStmt = $this->db->prepare('SELECT product_id, option_index, quantity FROM order_items WHERE order_id = ?');
-                $itemsStmt->execute([$orderId]);
-                foreach ($itemsStmt->fetchAll() as $it) {
-                    if ($it['product_id']) {
-                        $this->db->prepare('UPDATE product_variants SET stock_qty = stock_qty + ? WHERE product_id = ? AND option_index = ?')
-                            ->execute([(int) $it['quantity'], (int) $it['product_id'], (int) $it['option_index']]);
-                    }
-                }
+                $this->restoreOrderStockInTx($orderId);
             }
 
-            $payStatus = $order['payment_status'];
-            if ($newStatus === 'completed' && $payStatus !== 'paid') {
-                $payStatus = 'paid';
-            }
-
-            $this->db->prepare('UPDATE orders SET status = ?, payment_status = ? WHERE id = ?')->execute([$newStatus, $payStatus, $orderId]);
+            // Không tự động gán payment_status = paid khi hoàn tất giao hàng;
+            // trạng thái thanh toán được xác nhận độc lập qua giao dịch hoặc xác nhận thu tiền.
+            $this->db->prepare('UPDATE orders SET status = ? WHERE id = ?')->execute([$newStatus, $orderId]);
+            $this->recordOrderLog($orderId, $currentStatus, $newStatus, $note !== '' ? $note : 'Cập nhật trạng thái đơn hàng', $actor);
             $this->db->commit();
         } catch (Throwable $e) {
-            $this->db->rollBack();
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             return ['ok' => false, 'message' => $e->getMessage()];
         }
 
-        return ['ok' => true, 'status' => $newStatus, 'message' => 'Đã cập nhật trạng thái đơn hàng thành công.'];
+        return ['ok' => true, 'status' => $newStatus, 'payment_status' => $order['payment_status'] ?? 'unpaid', 'message' => 'Đã cập nhật trạng thái đơn hàng thành công.'];
     }
 
     private function ensurePaymentTransactionsTable(): void
@@ -880,14 +1033,28 @@ class OrderModel extends Model
         return $stmt->fetchAll();
     }
 
-    public function markOrderPaid(int $orderId, ?array $txRecord = null): array
+    public static function canManuallyConfirmPayment(array $order): bool
+    {
+        if ($order['status'] === 'cancelled' || $order['payment_status'] === 'paid') {
+            return false;
+        }
+        return match ($order['payment_method']) {
+            'cod' => in_array($order['status'], ['shipping', 'completed'], true),
+            'vietqr' => $order['payment_status'] === 'pending_verify',
+            default => false,
+        };
+    }
+
+    public function markOrderPaid(int $orderId, ?array $txRecord = null, ?array $actor = null): array
     {
         if ($orderId <= 0) {
             return ['ok' => false, 'message' => 'Mã đơn hàng không hợp lệ.'];
         }
 
-        $this->ensurePaymentTransactionsTable();
         $extId = $txRecord !== null ? trim((string) ($txRecord['external_tx_id'] ?? '')) : '';
+        if ($extId !== '' && !$this->tableExists('payment_transactions')) {
+            $this->ensurePaymentTransactionsTable();
+        }
 
         $startedTx = false;
         if (!$this->db->inTransaction()) {
@@ -896,7 +1063,7 @@ class OrderModel extends Model
         }
 
         try {
-            $check = $this->db->prepare('SELECT id, order_code, total_amount, payment_status FROM orders WHERE id = ?' . $this->forUpdateSuffix());
+            $check = $this->db->prepare('SELECT id, order_code, total_amount, status, payment_method, payment_status FROM orders WHERE id = ?' . $this->forUpdateSuffix());
             $check->execute([$orderId]);
             $order = $check->fetch();
             if (!$order) {
@@ -904,6 +1071,19 @@ class OrderModel extends Model
                     $this->db->rollBack();
                 }
                 return ['ok' => false, 'message' => 'Không tìm thấy đơn hàng.'];
+            }
+
+            if ($order['status'] === 'cancelled') {
+                if ($startedTx) {
+                    $this->db->rollBack();
+                }
+                return ['ok' => false, 'message' => 'Không thể xác nhận đã thu tiền cho đơn hàng đã hủy.'];
+            }
+            if ($extId === '' && $order['payment_status'] !== 'paid' && !self::canManuallyConfirmPayment($order)) {
+                if ($startedTx) {
+                    $this->db->rollBack();
+                }
+                return ['ok' => false, 'message' => 'Đơn hàng chưa đủ điều kiện xác nhận thu tiền thủ công.'];
             }
 
             if ($extId !== '') {
@@ -949,6 +1129,13 @@ class OrderModel extends Model
             }
 
             $this->db->prepare("UPDATE orders SET payment_status = 'paid' WHERE id = ?")->execute([$orderId]);
+            $this->recordOrderLog(
+                $orderId,
+                (string) $order['status'],
+                (string) $order['status'],
+                $extId !== '' ? ('Xác nhận thanh toán tự động (' . $extId . ')') : 'Xác nhận đã thu tiền đơn hàng',
+                $actor
+            );
             if ($startedTx) {
                 $this->db->commit();
             }
@@ -991,19 +1178,73 @@ class OrderModel extends Model
         return ['ok' => true, 'message' => 'Đã gửi yêu cầu hủy đơn tới nhân viên BakeMate.'];
     }
 
-    public function handleCancelRequest(int $requestId, string $decision, string $adminNote = ''): array
+    public function handleCancelRequest(int $requestId, string $decision, string $adminNote = '', ?array $actor = null): array
     {
-        $stmt = $this->db->prepare('SELECT * FROM order_cancel_requests WHERE id = ? LIMIT 1');
-        $stmt->execute([$requestId]);
-        $req = $stmt->fetch();
-        if (!$req) {
-            return ['ok' => false, 'message' => 'Không tìm thấy yêu cầu hủy đơn.'];
+        if (!in_array($decision, ['approve', 'reject'], true)) {
+            return ['ok' => false, 'message' => 'Quyết định xử lý yêu cầu hủy không hợp lệ.'];
         }
-        $status = $decision === 'approve' ? 'approved' : 'rejected';
-        $this->db->prepare('UPDATE order_cancel_requests SET status = ?, admin_note = ? WHERE id = ?')->execute([$status, $adminNote, $requestId]);
-        if ($status === 'approved') {
-            $this->updateOrderStatus((int) $req['order_id'], 'cancelled');
+        $cleanNote = trim($adminNote);
+        if ($decision === 'reject' && $cleanNote === '') {
+            return ['ok' => false, 'message' => 'Vui lòng nhập lý do từ chối yêu cầu hủy đơn trước khi xác nhận.'];
         }
-        return ['ok' => true, 'message' => $status === 'approved' ? 'Đã duyệt hủy đơn và hoàn tồn kho.' : 'Đã từ chối yêu cầu hủy đơn.'];
+
+        $this->db->beginTransaction();
+        try {
+            $stmt = $this->db->prepare('SELECT * FROM order_cancel_requests WHERE id = ?' . $this->forUpdateSuffix());
+            $stmt->execute([$requestId]);
+            $req = $stmt->fetch();
+            if (!$req) {
+                $this->db->rollBack();
+                return ['ok' => false, 'message' => 'Không tìm thấy yêu cầu hủy đơn.'];
+            }
+            if ((string) $req['status'] !== 'pending') {
+                $this->db->rollBack();
+                return ['ok' => false, 'message' => 'Yêu cầu hủy đơn này đã được xử lý trước đó, không thể thao tác lặp lại.'];
+            }
+
+            $orderId = (int) $req['order_id'];
+            $ordStmt = $this->db->prepare('SELECT * FROM orders WHERE id = ?' . $this->forUpdateSuffix());
+            $ordStmt->execute([$orderId]);
+            $order = $ordStmt->fetch();
+            if (!$order) {
+                $this->db->rollBack();
+                return ['ok' => false, 'message' => 'Không tìm thấy đơn hàng liên quan.'];
+            }
+
+            $status = $decision === 'approve' ? 'approved' : 'rejected';
+            $prevOrderStatus = (string) $order['status'];
+
+            if ($status === 'approved') {
+                if (in_array($prevOrderStatus, ['shipping', 'completed'], true)) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'message' => 'Đơn hàng đang giao hoặc đã hoàn tất nên không thể duyệt hủy.'];
+                }
+                if ($prevOrderStatus !== 'cancelled') {
+                    $this->restoreOrderStockInTx($orderId);
+                    $this->db->prepare("UPDATE orders SET status = 'cancelled' WHERE id = ?")->execute([$orderId]);
+                }
+            }
+
+            $this->db->prepare('UPDATE order_cancel_requests SET status = ?, admin_note = ? WHERE id = ?')
+                ->execute([$status, $cleanNote !== '' ? $cleanNote : null, $requestId]);
+
+            $logNote = $status === 'approved'
+                ? ('Duyệt yêu cầu hủy #' . $requestId . ($prevOrderStatus !== 'cancelled' ? ' và hoàn tồn kho' : ' (đơn đã hủy trước đó)') . ($cleanNote !== '' ? ': ' . $cleanNote : ''))
+                : ('Từ chối yêu cầu hủy #' . $requestId . ': ' . $cleanNote);
+            $this->recordOrderLog($orderId, $prevOrderStatus, $status === 'approved' ? 'cancelled' : $prevOrderStatus, $logNote, $actor);
+            $this->db->commit();
+
+            return [
+                'ok' => true,
+                'message' => $status === 'approved'
+                    ? ($prevOrderStatus !== 'cancelled' ? 'Đã duyệt yêu cầu hủy đơn và hoàn tồn kho.' : 'Đã cập nhật duyệt yêu cầu hủy (đơn đã hủy trước đó).')
+                    : 'Đã từ chối yêu cầu hủy đơn.',
+            ];
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            return ['ok' => false, 'message' => $e->getMessage()];
+        }
     }
 }

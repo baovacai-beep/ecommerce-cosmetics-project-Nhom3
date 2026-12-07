@@ -31,7 +31,6 @@ $title = isset($pageTitle) ? (string) $pageTitle : 'BakeMate - Làm bánh chuẩ
           'id' => (int) Rbac::currentUser()['id'],
           'full_name' => (string) Rbac::currentUser()['full_name'],
           'role' => (string) Rbac::currentUser()['role'],
-          'is_super_admin' => !empty(Rbac::currentUser()['is_super_admin']),
       ] : null, JSON_UNESCAPED_UNICODE) ?>
     };
   </script>

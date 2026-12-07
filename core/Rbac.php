@@ -72,7 +72,6 @@ class Rbac
             'email' => (string) ($user['email'] ?? ''),
             'phone' => (string) ($user['phone'] ?? ''),
             'role' => (string) ($user['role'] ?? 'customer'),
-            'is_super_admin' => (bool) ($user['is_super_admin'] ?? false),
             'token_version' => (int) ($user['token_version'] ?? 1),
             'ip' => self::normalizeIp($_SERVER['REMOTE_ADDR'] ?? ''),
             'ua' => self::normalizeUa($_SERVER['HTTP_USER_AGENT'] ?? ''),
@@ -113,7 +112,7 @@ class Rbac
         // Kiểm tra token_version & trạng thái khóa từ DB
         try {
             $pdo = Database::getInstance();
-            $stmt = $pdo->prepare('SELECT id, full_name, email, phone, role, is_super_admin, token_version, lock_until FROM users WHERE id = ? LIMIT 1');
+            $stmt = $pdo->prepare('SELECT id, full_name, email, phone, role, token_version, lock_until FROM users WHERE id = ? LIMIT 1');
             $stmt->execute([$userId]);
             $row = $stmt->fetch();
             if (!$row) {
@@ -133,9 +132,11 @@ class Rbac
             $_SESSION[self::SESSION_KEY]['email'] = (string) $row['email'];
             $_SESSION[self::SESSION_KEY]['phone'] = (string) ($row['phone'] ?? '');
             $_SESSION[self::SESSION_KEY]['role'] = (string) $row['role'];
-            $_SESSION[self::SESSION_KEY]['is_super_admin'] = (bool) $row['is_super_admin'];
             return $_SESSION[self::SESSION_KEY];
         } catch (Throwable $e) {
+            if (in_array($sess['role'] ?? '', ['admin', 'staff'], true)) {
+                return null;
+            }
             return $sess;
         }
     }

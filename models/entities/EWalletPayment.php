@@ -59,8 +59,8 @@ class EWalletPayment extends AbstractPaymentMethod
         }
 
         return $this->buildPayResult(
-            'paid',
-            'Đã ghi nhận thanh toán ví điện tử ' . $this->provider . ' cho đơn hàng ' . $orderCode . '.',
+            'pending_verify',
+            'Ví điện tử ' . $this->provider . ' chưa được tích hợp để xác nhận thanh toán.',
             [
                 'order_code' => $orderCode,
                 'method' => $this->getMethodCode(),

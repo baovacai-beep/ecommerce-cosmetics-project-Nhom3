@@ -50,15 +50,13 @@ try {
         echo "[ACTIONS] " . implode(', ', $actions) . "\n";
     }
 
-    $rows = $pdo->query("SELECT id, email, role, is_super_admin, failed_attempts, lock_until, LENGTH(password_hash) AS hash_len FROM users WHERE email IN ('superadmin@bakemate.vn','admin@bakemate.vn','staff@bakemate.vn','khachhang@bakemate.vn') ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+    $rows = $pdo->query("SELECT id, email, role, failed_attempts, lock_until, LENGTH(password_hash) AS hash_len FROM users WHERE email IN ('superadmin@bakemate.vn','admin@bakemate.vn','staff@bakemate.vn','khachhang@bakemate.vn') ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as $r) {
-        $sa = !empty($r['is_super_admin']) ? ' (Super Admin)' : '';
         echo sprintf(
-            " - #%d %-24s | role=%-8s%s | hash_len=%d | fails=%d | unlocked\n",
+            " - #%d %-24s | role=%-8s | hash_len=%d | fails=%d | unlocked\n",
             (int) $r['id'],
             (string) $r['email'],
             (string) $r['role'],
-            $sa,
             (int) $r['hash_len'],
             (int) $r['failed_attempts']
         );

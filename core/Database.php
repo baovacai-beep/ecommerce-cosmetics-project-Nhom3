@@ -53,6 +53,7 @@ class Database
 
             $isLocalDev = ($cfg['mode'] ?? 'localhost') !== 'hosting';
             $requestedDriver = strtolower(trim((string) Env::get('DB_DRIVER', '')));
+            $mysqlOnly = $requestedDriver === 'mysql';
 
             if ($requestedDriver === 'sqlite' && $isLocalDev && extension_loaded('pdo_sqlite')) {
                 $connected = self::connectSqlite();
@@ -108,7 +109,7 @@ class Database
                     }
                 }
 
-                if ($connected === null && $unknownDb && $isLocalDev) {
+                if ($connected === null && $unknownDb && $isLocalDev && !$mysqlOnly) {
                     try {
                         $srv = DatabaseBootstrap::connectServer($cfg);
                         DatabaseBootstrap::importSchema($srv, (string) $cfg['dbname']);
@@ -129,7 +130,7 @@ class Database
             }
 
             // Fallback tự động sang SQLite cục bộ khi không bật XAMPP/MySQL trên máy thành viên
-            if ($connected === null && $isLocalDev && extension_loaded('pdo_sqlite')) {
+            if ($connected === null && $isLocalDev && !$mysqlOnly && extension_loaded('pdo_sqlite')) {
                 $connected = self::connectSqlite();
             }
 
@@ -139,7 +140,7 @@ class Database
 
             self::$instance = $connected;
 
-            if ($isLocalDev && !self::$localIntegrityChecked) {
+            if ($isLocalDev && !$mysqlOnly && !self::$localIntegrityChecked) {
                 self::$localIntegrityChecked = true;
                 DatabaseBootstrap::ensureLocalIntegrity(self::$instance, self::$config, false);
             }

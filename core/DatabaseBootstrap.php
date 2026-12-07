@@ -364,17 +364,15 @@ class DatabaseBootstrap
             $curHash = (string) ($existing['password_hash'] ?? '');
             $isCorruptHash = !str_starts_with($curHash, '$2y$') || strlen($curHash) !== 60;
             $isLegacySeedHash = in_array($curHash, self::LEGACY_BAD_HASHES, true);
-            $roleMismatch = (string) ($existing['role'] ?? '') !== $seed['role']
-                || (int) ($existing['is_super_admin'] ?? 0) !== $seed['is_super_admin'];
+            $roleMismatch = (string) ($existing['role'] ?? '') !== $seed['role'];
 
             if ($forceRepair || $isCorruptHash || $isLegacySeedHash || $roleMismatch) {
                 $upd = $pdo->prepare(
-                    'UPDATE users SET password_hash = ?, role = ?, is_super_admin = ?, failed_attempts = 0, lock_until = NULL, token_version = 1 WHERE id = ?'
+                    'UPDATE users SET password_hash = ?, role = ?, failed_attempts = 0, lock_until = NULL, token_version = 1 WHERE id = ?'
                 );
                 $upd->execute([
                     $seed['password_hash'],
                     $seed['role'],
-                    $seed['is_super_admin'],
                     (int) $existing['id'],
                 ]);
                 $actions[] = "repaired:{$email}";

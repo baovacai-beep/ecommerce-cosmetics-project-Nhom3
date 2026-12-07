@@ -204,19 +204,25 @@ class RecipeModel extends Model
         $tools = [];
         $estimatedToolsCost = 0;
         foreach ($rawTools as $tool) {
-            $prodId = (int) $tool['product_id'];
+            $prodId = !empty($tool['product_id']) ? (int) $tool['product_id'] : 0;
             $preferredOptionIndex = (int) ($tool['variant_option_index'] ?? 0);
-            $pStmt = $this->db->prepare(
-                "SELECT p.id, p.name, p.stock_status,
-                        (SELECT pi.image_path FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order ASC LIMIT 1) AS primary_image
-                 FROM products p WHERE p.id = ? AND p.is_hidden = 0 LIMIT 1"
-            );
-            $pStmt->execute([$prodId]);
-            $productInfo = $pStmt->fetch() ?: null;
+            $toolQty = max(1, (int) ($tool['quantity'] ?? 1));
+            $productInfo = null;
+            if ($prodId > 0) {
+                $pStmt = $this->db->prepare(
+                    "SELECT p.id, p.name, p.stock_status,
+                            (SELECT pi.image_path FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order ASC LIMIT 1) AS primary_image
+                     FROM products p WHERE p.id = ? AND p.is_hidden = 0 LIMIT 1"
+                );
+                $pStmt->execute([$prodId]);
+                $productInfo = $pStmt->fetch() ?: null;
+            }
 
             $variant = null;
             $availabilityNote = '';
-            if ($productInfo === null) {
+            if ($prodId <= 0) {
+                $availabilityNote = 'Dụng cụ chưa liên kết sản phẩm trong cửa hàng.';
+            } elseif ($productInfo === null) {
                 $availabilityNote = 'Dụng cụ liên kết không còn khả dụng.';
             } elseif ($productInfo['stock_status'] !== 'in_stock') {
                 $availabilityNote = $productInfo['stock_status'] === 'coming_soon'
@@ -235,10 +241,11 @@ class RecipeModel extends Model
                     return $priorityA <=> $priorityB;
                 });
 
-                $calc = $toolCalc->calculateRequiredPacks(1, $variants);
+                $eligibleVariants = array_filter($variants, static fn(array $item): bool => (int) $item['stock_qty'] >= $toolQty);
+                $calc = $toolCalc->calculateRequiredPacks(1, $eligibleVariants);
                 $variant = $calc['variant'];
                 if ($variant === null) {
-                    $availabilityNote = 'Không có quy cách dụng cụ nào còn hàng.';
+                    $availabilityNote = 'Không có quy cách dụng cụ nào đủ tồn kho.';
                 }
             }
 
@@ -246,13 +253,14 @@ class RecipeModel extends Model
                 && $productInfo['stock_status'] === 'in_stock'
                 && $variant !== null;
             if ($purchaseAvailable) {
-                $estimatedToolsCost += (int) $variant['price'];
+                $estimatedToolsCost += ((int) $variant['price']) * $toolQty;
             }
 
             $tools[] = [
                 'id' => (int) $tool['id'],
                 'name' => (string) $tool['name'],
                 'product_id' => $prodId,
+                'quantity' => $toolQty,
                 'product' => $productInfo,
                 'variant' => $variant,
                 'option_index' => $variant ? (int) $variant['option_index'] : $preferredOptionIndex,
@@ -313,6 +321,124 @@ class RecipeModel extends Model
         $_SESSION['bakemate_pantry'] = $sess;
     }
 
+    public function getAdminRecipesWithLinkHealth(): array
+    {
+        $recipes = $this->getAllRecipes([], true);
+        if (empty($recipes)) {
+            return [];
+        }
+
+        $prodMap = [];
+        foreach ($this->db->query('SELECT id, name, is_hidden, stock_status FROM products')->fetchAll() as $pr) {
+            $prodMap[(int) $pr['id']] = $pr;
+        }
+        $varStockMap = [];
+        foreach ($this->db->query('SELECT product_id, option_index, stock_qty FROM product_variants')->fetchAll() as $vr) {
+            $varStockMap[(int) $vr['product_id']][(int) $vr['option_index']] = (int) $vr['stock_qty'];
+        }
+
+        $ingByRec = [];
+        foreach ($this->db->query('SELECT * FROM recipe_ingredients ORDER BY recipe_id ASC, sort_order ASC')->fetchAll() as $ing) {
+            $ingByRec[(int) $ing['recipe_id']][] = $ing;
+        }
+        $toolByRec = [];
+        foreach ($this->db->query('SELECT * FROM recipe_tools ORDER BY recipe_id ASC, sort_order ASC')->fetchAll() as $tl) {
+            $toolByRec[(int) $tl['recipe_id']][] = $tl;
+        }
+        $stepCountMap = [];
+        foreach ($this->db->query('SELECT recipe_id, COUNT(*) AS cnt FROM recipe_steps GROUP BY recipe_id')->fetchAll() as $sc) {
+            $stepCountMap[(int) $sc['recipe_id']] = (int) $sc['cnt'];
+        }
+
+        foreach ($recipes as &$rc) {
+            $rid = (int) $rc['id'];
+            $ings = $ingByRec[$rid] ?? [];
+            $tls = $toolByRec[$rid] ?? [];
+            $warnings = [];
+            $linkedCount = 0;
+
+            if (empty($ings)) {
+                $warnings[] = 'Chưa khai báo nguyên liệu cho công thức.';
+            }
+
+            foreach ($ings as $ing) {
+                $ingName = (string) $ing['name'];
+                if ((float) ($ing['base_amount'] ?? 0) <= 0 || trim((string) ($ing['unit'] ?? '')) === '') {
+                    $warnings[] = "Nguyên liệu \"{$ingName}\" có định lượng hoặc đơn vị chưa hợp lệ.";
+                }
+                $pid = !empty($ing['product_id']) ? (int) $ing['product_id'] : 0;
+                $opt = (int) ($ing['variant_option_index'] ?? 0);
+                if ($pid <= 0) {
+                    $warnings[] = "Nguyên liệu \"{$ingName}\" chưa liên kết sản phẩm.";
+                    continue;
+                }
+                $linkedCount++;
+                $prod = $prodMap[$pid] ?? null;
+                if (!$prod || !empty($prod['is_hidden'])) {
+                    $warnings[] = "Sản phẩm liên kết cho \"{$ingName}\" đang bị ẩn hoặc không tồn tại.";
+                } elseif ((string) $prod['stock_status'] !== 'in_stock' || (($varStockMap[$pid][$opt] ?? 0) <= 0)) {
+                    $warnings[] = "Sản phẩm liên kết cho \"{$ingName}\" hiện hết hàng.";
+                }
+            }
+
+            foreach ($tls as $tl) {
+                $tlName = (string) $tl['name'];
+                $pid = !empty($tl['product_id']) ? (int) $tl['product_id'] : 0;
+                $opt = (int) ($tl['variant_option_index'] ?? 0);
+                if ($pid > 0) {
+                    $prod = $prodMap[$pid] ?? null;
+                    if (!$prod || !empty($prod['is_hidden'])) {
+                        $warnings[] = "Dụng cụ \"{$tlName}\" có sản phẩm liên kết đang bị ẩn.";
+                    } elseif ((string) $prod['stock_status'] !== 'in_stock' || (($varStockMap[$pid][$opt] ?? 0) <= 0)) {
+                        $warnings[] = "Dụng cụ \"{$tlName}\" hiện hết hàng.";
+                    }
+                }
+            }
+
+            $rc['ingredients_count'] = count($ings);
+            $rc['linked_ingredients_count'] = $linkedCount;
+            $rc['tools_count'] = count($tls);
+            $rc['steps_count'] = $stepCountMap[$rid] ?? 0;
+            $rc['link_warnings'] = $warnings;
+            $rc['prep_minutes'] = isset($rc['prep_minutes']) ? (int) $rc['prep_minutes'] : max(0, $this->extractTotalMinutes((string) ($rc['time_label'] ?? ''), (int) ($rc['bake_minutes'] ?? 30)) - (int) ($rc['bake_minutes'] ?? 30));
+        }
+        unset($rc);
+
+        return $recipes;
+    }
+
+    public function getRecipeForAdminEdit(int $id): ?array
+    {
+        $stmt = $this->db->prepare('SELECT * FROM recipes WHERE id = ? LIMIT 1');
+        $stmt->execute([$id]);
+        $recipe = $stmt->fetch();
+        if (!$recipe) {
+            return null;
+        }
+
+        $stepsStmt = $this->db->prepare('SELECT instruction FROM recipe_steps WHERE recipe_id = ? ORDER BY step_order ASC');
+        $stepsStmt->execute([$id]);
+        $recipe['steps'] = array_column($stepsStmt->fetchAll(), 'instruction');
+
+        $tipsStmt = $this->db->prepare('SELECT tip_text FROM recipe_tips WHERE recipe_id = ? ORDER BY tip_order ASC');
+        $tipsStmt->execute([$id]);
+        $recipe['tips'] = array_column($tipsStmt->fetchAll(), 'tip_text');
+
+        $ingStmt = $this->db->prepare('SELECT * FROM recipe_ingredients WHERE recipe_id = ? ORDER BY sort_order ASC');
+        $ingStmt->execute([$id]);
+        $recipe['ingredients'] = $ingStmt->fetchAll();
+
+        $toolStmt = $this->db->prepare('SELECT * FROM recipe_tools WHERE recipe_id = ? ORDER BY sort_order ASC');
+        $toolStmt->execute([$id]);
+        $recipe['tools'] = $toolStmt->fetchAll();
+
+        $recipe['prep_minutes'] = isset($recipe['prep_minutes'])
+            ? (int) $recipe['prep_minutes']
+            : max(0, $this->extractTotalMinutes((string) ($recipe['time_label'] ?? ''), (int) ($recipe['bake_minutes'] ?? 30)) - (int) ($recipe['bake_minutes'] ?? 30));
+
+        return $recipe;
+    }
+
     public function saveAdminRecipe(array $data): array
     {
         $id = (int) ($data['id'] ?? 0);
@@ -323,51 +449,266 @@ class RecipeModel extends Model
         $subtitle = trim((string) ($data['subtitle'] ?? ''));
         $category = trim((string) ($data['category'] ?? 'Bánh ngọt')) ?: 'Bánh ngọt';
         $difficulty = trim((string) ($data['difficulty'] ?? 'Dễ')) ?: 'Dễ';
-        $bakeMinutes = max(5, (int) ($data['bake_minutes'] ?? 30));
-        $timeLabel = trim((string) ($data['time_label'] ?? ($bakeMinutes . ' phút')));
-        $servingsUnit = trim((string) ($data['servings_unit'] ?? 'khẩu phần'));
-        $author = trim((string) ($data['author'] ?? 'BakeMate Studio'));
+        $prepMinutes = max(0, (int) ($data['prep_minutes'] ?? 15));
+        $bakeMinutes = max(1, (int) ($data['bake_minutes'] ?? 30));
+        $totalMins = $prepMinutes + $bakeMinutes;
+        $timeLabel = trim((string) ($data['time_label'] ?? ''));
+        if ($timeLabel === '') {
+            $timeLabel = $totalMins . ' phút';
+        }
+        $servingsUnit = trim((string) ($data['servings_unit'] ?? 'khẩu phần')) ?: 'khẩu phần';
+        $yieldLabel = trim((string) ($data['yield_label'] ?? ($servings . ' ' . $servingsUnit)));
+        $author = trim((string) ($data['author'] ?? 'BakeMate Studio')) ?: 'BakeMate Studio';
         $imagePath = trim((string) ($data['image_path'] ?? 'images/about-baking.jpg')) ?: 'images/about-baking.jpg';
         $isPublished = !empty($data['is_published']) ? 1 : 0;
         $tagsJson = json_encode([$category], JSON_UNESCAPED_UNICODE);
 
-        $steps = array_values(array_filter(array_map('trim', explode("\n", (string) ($data['steps_text'] ?? '')))));
+        // Steps: hỗ trợ mảng `steps` hoặc chuỗi `steps_text`
+        $steps = [];
+        if (isset($data['steps']) && is_array($data['steps'])) {
+            foreach ($data['steps'] as $st) {
+                $clean = trim((string) $st);
+                if ($clean !== '') {
+                    $steps[] = $clean;
+                }
+            }
+        } else {
+            $steps = array_values(array_filter(array_map('trim', explode("\n", (string) ($data['steps_text'] ?? '')))));
+        }
+
+        // Tips: hỗ trợ mảng `tips` hoặc chuỗi `tips_text`
+        $tips = [];
+        if (isset($data['tips']) && is_array($data['tips'])) {
+            foreach ($data['tips'] as $tp) {
+                $clean = trim((string) $tp);
+                if ($clean !== '') {
+                    $tips[] = $clean;
+                }
+            }
+        } elseif (isset($data['tips_text'])) {
+            $tips = array_values(array_filter(array_map('trim', explode("\n", (string) $data['tips_text']))));
+        }
+
+        // Ingredients
+        $hasIngredientsPayload = array_key_exists('ingredients', $data) && is_array($data['ingredients']);
+        $cleanIngredients = [];
+        if ($hasIngredientsPayload) {
+            foreach ($data['ingredients'] as $ing) {
+                if (!is_array($ing)) {
+                    continue;
+                }
+                $ingName = trim((string) ($ing['name'] ?? ''));
+                $baseAmt = (float) ($ing['base_amount'] ?? 0);
+                $unit = trim((string) ($ing['unit'] ?? ''));
+                if ($ingName === '' && $baseAmt <= 0) {
+                    continue;
+                }
+                if ($ingName === '' || $baseAmt <= 0 || $unit === '') {
+                    throw new InvalidArgumentException('Mỗi nguyên liệu phải có tên, định lượng > 0 và đơn vị hợp lệ.');
+                }
+                $prodId = !empty($ing['product_id']) ? (int) $ing['product_id'] : null;
+                $optIdx = max(0, (int) ($ing['variant_option_index'] ?? 0));
+                $pkgAmt = (float) ($ing['package_amount'] ?? 0);
+                if ($prodId !== null && $pkgAmt <= 0) {
+                    $vStmt = $this->db->prepare('SELECT unit_amount FROM product_variants WHERE product_id = ? AND option_index = ? LIMIT 1');
+                    $vStmt->execute([$prodId, $optIdx]);
+                    $pkgAmt = (float) ($vStmt->fetchColumn() ?: 0);
+                }
+                $cleanIngredients[] = [
+                    'id' => (int) ($ing['id'] ?? 0),
+                    'name' => mb_substr($ingName, 0, 180, 'UTF-8'),
+                    'base_amount' => round($baseAmt, 2),
+                    'unit' => mb_substr($unit, 0, 40, 'UTF-8'),
+                    'product_id' => $prodId,
+                    'variant_option_index' => $optIdx,
+                    'package_amount' => round(max(0.0, $pkgAmt), 2),
+                    'note' => trim((string) ($ing['note'] ?? '')) ?: ($prodId === null ? 'Chưa liên kết sản phẩm' : null),
+                ];
+            }
+        }
+
+        // Tools
+        $hasToolsPayload = array_key_exists('tools', $data) && is_array($data['tools']);
+        $cleanTools = [];
+        if ($hasToolsPayload) {
+            foreach ($data['tools'] as $tl) {
+                if (!is_array($tl)) {
+                    continue;
+                }
+                $tlName = trim((string) ($tl['name'] ?? ''));
+                if ($tlName === '') {
+                    continue;
+                }
+                $prodId = !empty($tl['product_id']) ? (int) $tl['product_id'] : null;
+                $optIdx = max(0, (int) ($tl['variant_option_index'] ?? 0));
+                $qty = max(1, (int) ($tl['quantity'] ?? 1));
+                $cleanTools[] = [
+                    'name' => mb_substr($tlName, 0, 180, 'UTF-8'),
+                    'product_id' => $prodId,
+                    'variant_option_index' => $optIdx,
+                    'quantity' => $qty,
+                    'description' => trim((string) ($tl['description'] ?? '')) ?: null,
+                ];
+            }
+        }
+
+        $hasPrepCol = $this->columnExists('recipes', 'prep_minutes');
+        $hasToolQtyCol = $this->columnExists('recipe_tools', 'quantity');
+        if (!$hasToolQtyCol) {
+            foreach ($cleanTools as $tool) {
+                if ($tool['product_id'] === null || $tool['quantity'] !== 1) {
+                    throw new InvalidArgumentException('Schema hiện tại chỉ hỗ trợ dụng cụ đã liên kết với số lượng 1.');
+                }
+            }
+        }
 
         $this->db->beginTransaction();
         try {
             if ($id > 0) {
-                $this->db->prepare(
-                    'UPDATE recipes SET title = ?, subtitle = ?, category = ?, tags_json = ?, bake_minutes = ?, time_label = ?,
-                     difficulty = ?, default_servings = ?, servings_unit = ?, image_path = ?, author = ?, is_published = ? WHERE id = ?'
-                )->execute([$title, $subtitle, $category, $tagsJson, $bakeMinutes, $timeLabel, $difficulty, $servings, $servingsUnit, $imagePath, $author, $isPublished, $id]);
+                $existingRecipe = $this->db->prepare('SELECT category, tags_json FROM recipes WHERE id = ?' . $this->forUpdateSuffix());
+                $existingRecipe->execute([$id]);
+                $existing = $existingRecipe->fetch();
+                if (!$existing) {
+                    throw new InvalidArgumentException('Không tìm thấy công thức cần chỉnh sửa.');
+                }
+                $existingTags = json_decode((string) $existing['tags_json'], true);
+                if (is_array($existingTags)) {
+                    $tags = array_filter($existingTags, static fn($tag): bool => $tag !== $existing['category']);
+                    $tagsJson = json_encode(array_values(array_unique([$category, ...$tags])), JSON_UNESCAPED_UNICODE);
+                }
+                if ($hasPrepCol) {
+                    $this->db->prepare(
+                        'UPDATE recipes SET title = ?, subtitle = ?, category = ?, tags_json = ?, bake_minutes = ?, prep_minutes = ?, time_label = ?,
+                         difficulty = ?, default_servings = ?, servings_unit = ?, yield_label = ?, image_path = ?, author = ?, is_published = ? WHERE id = ?'
+                    )->execute([$title, $subtitle, $category, $tagsJson, $bakeMinutes, $prepMinutes, $timeLabel, $difficulty, $servings, $servingsUnit, $yieldLabel, $imagePath, $author, $isPublished, $id]);
+                } else {
+                    $this->db->prepare(
+                        'UPDATE recipes SET title = ?, subtitle = ?, category = ?, tags_json = ?, bake_minutes = ?, time_label = ?,
+                         difficulty = ?, default_servings = ?, servings_unit = ?, yield_label = ?, image_path = ?, author = ?, is_published = ? WHERE id = ?'
+                    )->execute([$title, $subtitle, $category, $tagsJson, $bakeMinutes, $timeLabel, $difficulty, $servings, $servingsUnit, $yieldLabel, $imagePath, $author, $isPublished, $id]);
+                }
 
-                if (!empty($steps)) {
+                if (array_key_exists('steps', $data) || array_key_exists('steps_text', $data)) {
                     $this->db->prepare('DELETE FROM recipe_steps WHERE recipe_id = ?')->execute([$id]);
                     $sStmt = $this->db->prepare('INSERT INTO recipe_steps (recipe_id, step_order, instruction) VALUES (?, ?, ?)');
                     foreach ($steps as $idx => $st) {
                         $sStmt->execute([$id, $idx + 1, $st]);
                     }
                 }
+                if (array_key_exists('tips', $data) || array_key_exists('tips_text', $data)) {
+                    $this->db->prepare('DELETE FROM recipe_tips WHERE recipe_id = ?')->execute([$id]);
+                    $tStmt = $this->db->prepare('INSERT INTO recipe_tips (recipe_id, tip_order, tip_text) VALUES (?, ?, ?)');
+                    foreach ($tips as $idx => $tp) {
+                        $tStmt->execute([$id, $idx + 1, $tp]);
+                    }
+                }
             } else {
                 $slug = 'recipe-' . preg_replace('/[^a-z0-9]+/', '-', ProductModel::normalizeSearch($title)) . '-' . time();
                 $code = 'RECIPE NO. ' . str_pad((string) random_int(10, 99), 2, '0', STR_PAD_LEFT);
-                $this->db->prepare(
-                    'INSERT INTO recipes (slug, code, title, subtitle, category, tags_json, bake_minutes, time_label, difficulty, default_servings, servings_unit, image_path, author, is_published)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-                )->execute([trim($slug, '-'), $code, $title, $subtitle, $category, $tagsJson, $bakeMinutes, $timeLabel, $difficulty, $servings, $servingsUnit, $imagePath, $author, $isPublished]);
+                if ($hasPrepCol) {
+                    $this->db->prepare(
+                        'INSERT INTO recipes (slug, code, title, subtitle, category, tags_json, bake_minutes, prep_minutes, time_label, difficulty, default_servings, servings_unit, yield_label, image_path, author, is_published)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    )->execute([trim($slug, '-'), $code, $title, $subtitle, $category, $tagsJson, $bakeMinutes, $prepMinutes, $timeLabel, $difficulty, $servings, $servingsUnit, $yieldLabel, $imagePath, $author, $isPublished]);
+                } else {
+                    $this->db->prepare(
+                        'INSERT INTO recipes (slug, code, title, subtitle, category, tags_json, bake_minutes, time_label, difficulty, default_servings, servings_unit, yield_label, image_path, author, is_published)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    )->execute([trim($slug, '-'), $code, $title, $subtitle, $category, $tagsJson, $bakeMinutes, $timeLabel, $difficulty, $servings, $servingsUnit, $yieldLabel, $imagePath, $author, $isPublished]);
+                }
                 $id = (int) $this->db->lastInsertId();
 
                 $sStmt = $this->db->prepare('INSERT INTO recipe_steps (recipe_id, step_order, instruction) VALUES (?, ?, ?)');
                 foreach ($steps as $idx => $st) {
                     $sStmt->execute([$id, $idx + 1, $st]);
                 }
+                $tStmt = $this->db->prepare('INSERT INTO recipe_tips (recipe_id, tip_order, tip_text) VALUES (?, ?, ?)');
+                foreach ($tips as $idx => $tp) {
+                    $tStmt->execute([$id, $idx + 1, $tp]);
+                }
             }
+
+            if ($hasIngredientsPayload) {
+                $ingredientIds = $this->db->prepare('SELECT id FROM recipe_ingredients WHERE recipe_id = ?');
+                $ingredientIds->execute([$id]);
+                $remaining = array_fill_keys($ingredientIds->fetchAll(PDO::FETCH_COLUMN), true);
+                $ingIns = $this->db->prepare(
+                    'INSERT INTO recipe_ingredients (sort_order, name, base_amount, unit, product_id, variant_option_index, package_amount, note, recipe_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                );
+                $ingUpdate = $this->db->prepare(
+                    'UPDATE recipe_ingredients SET sort_order = ?, name = ?, base_amount = ?, unit = ?,
+                    product_id = ?, variant_option_index = ?, package_amount = ?, note = ? WHERE recipe_id = ? AND id = ?'
+                );
+                foreach ($cleanIngredients as $idx => $ci) {
+                    $fields = [
+                        $idx + 1,
+                        $ci['name'],
+                        $ci['base_amount'],
+                        $ci['unit'],
+                        $ci['product_id'],
+                        $ci['variant_option_index'],
+                        $ci['package_amount'],
+                        $ci['note'],
+                        $id,
+                    ];
+                    if ($ci['id'] === 0) {
+                        $ingIns->execute($fields);
+                    } elseif (isset($remaining[$ci['id']])) {
+                        $ingUpdate->execute([...$fields, $ci['id']]);
+                        unset($remaining[$ci['id']]);
+                    } else {
+                        throw new InvalidArgumentException('Nguyên liệu đã thay đổi. Hãy tải lại công thức và lưu lại.');
+                    }
+                }
+                $deleteIngredient = $this->db->prepare('DELETE FROM recipe_ingredients WHERE recipe_id = ? AND id = ?');
+                foreach (array_keys($remaining) as $ingredientId) {
+                    $deleteIngredient->execute([$id, $ingredientId]);
+                }
+            }
+
+            if ($hasToolsPayload) {
+                $this->db->prepare('DELETE FROM recipe_tools WHERE recipe_id = ?')->execute([$id]);
+                foreach ($cleanTools as $idx => $ct) {
+                    if ($hasToolQtyCol) {
+                        $this->db->prepare(
+                            'INSERT INTO recipe_tools (recipe_id, sort_order, name, product_id, quantity, variant_option_index, description)
+                             VALUES (?, ?, ?, ?, ?, ?, ?)'
+                        )->execute([$id, $idx + 1, $ct['name'], $ct['product_id'], $ct['quantity'], $ct['variant_option_index'], $ct['description']]);
+                    } else {
+                        $this->db->prepare(
+                            'INSERT INTO recipe_tools (recipe_id, sort_order, name, product_id, variant_option_index, description)
+                             VALUES (?, ?, ?, ?, ?, ?)'
+                        )->execute([$id, $idx + 1, $ct['name'], $ct['product_id'], $ct['variant_option_index'], $ct['description']]);
+                    }
+                }
+            }
+
             $this->db->commit();
         } catch (Throwable $e) {
-            $this->db->rollBack();
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             throw $e;
         }
         return ['ok' => true, 'id' => $id, 'message' => 'Đã lưu công thức thành công!'];
+    }
+
+    public function toggleRecipeVisibility(int $id): array
+    {
+        $stmt = $this->db->prepare('SELECT is_published FROM recipes WHERE id = ? LIMIT 1');
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            return ['ok' => false, 'message' => 'Không tìm thấy công thức.'];
+        }
+        $next = !empty($row['is_published']) ? 0 : 1;
+        $this->db->prepare('UPDATE recipes SET is_published = ? WHERE id = ?')->execute([$next, $id]);
+        return [
+            'ok' => true,
+            'is_published' => (bool) $next,
+            'message' => $next ? 'Đã hiển thị công thức trên cửa hàng.' : 'Đã ẩn công thức khỏi cửa hàng.',
+        ];
     }
 
     public function deleteRecipe(int $id): bool
