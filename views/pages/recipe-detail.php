@@ -188,6 +188,7 @@ declare(strict_types=1);
         <?php foreach ($recipe['tools'] as $tl):
           $toolImg = !empty($tl['product']['primary_image']) ? (string) $tl['product']['primary_image'] : (string) $recipe['image_path'];
           $toolStockQty = (int) ($tl['stock_qty'] ?? 0);
+          $toolQuantity = (int) ($tl['quantity'] ?? 1);
           $toolInStock = !empty($tl['purchase_available']) && !empty($tl['variant']) && $toolStockQty > 0;
         ?>
           <div class="recipe-tool-card recipe-tool-card--with-action">
@@ -197,7 +198,7 @@ declare(strict_types=1);
                        class="js-combo-tool-check"
                        data-product-id="<?= (int) $tl['product_id'] ?>"
                        data-option-index="<?= (int) $tl['option_index'] ?>"
-                       data-qty="1"
+                       data-qty="<?= $toolQuantity ?>"
                        data-price="<?= (int) $tl['variant']['price'] ?>"
                        checked
                        aria-label="Chọn dụng cụ <?= App::e($tl['name']) ?>"
@@ -219,7 +220,7 @@ declare(strict_types=1);
               <?php if ($toolInStock): ?>
                 <div class="recipe-tool-card__price-row">
                   <strong class="recipe-tool-card__price"><?= App::e(App::formatCurrency((int) $tl['variant']['price'])) ?></strong>
-                  <span class="recipe-tool-card__stock-pill">Còn hàng (Kho: <?= $toolStockQty ?>)</span>
+                  <span class="recipe-tool-card__stock-pill">Cần <?= $toolQuantity ?> · Kho <?= $toolStockQty ?></span>
                 </div>
                 <button
                   type="button"

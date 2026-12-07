@@ -72,6 +72,9 @@ class RecipeController extends Controller
             ? (int) trim($rawServings)
             : null;
         $recipe = $idOrSlug !== '' ? $recipeModel->getRecipeDetail($idOrSlug, $servings, $uid) : null;
+        if ($recipe && empty($recipe['is_published']) && ($user['role'] ?? '') !== 'admin') {
+            $recipe = null;
+        }
 
         $relatedRecipes = [];
         if ($recipe) {
@@ -134,7 +137,7 @@ class RecipeController extends Controller
         $recipeModel = $this->model('RecipeModel');
         $user = Rbac::currentUser();
         $recipe = $recipeModel->getRecipeDetail($idOrSlug, $servings, $user ? (int) $user['id'] : null);
-        if (!$recipe) {
+        if (!$recipe || (empty($recipe['is_published']) && ($user['role'] ?? '') !== 'admin')) {
             $this->jsonResponse('error', 404, [], 'Không tìm thấy công thức.');
         }
 

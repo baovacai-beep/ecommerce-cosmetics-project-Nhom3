@@ -163,15 +163,13 @@ $initStreet = (string) ($defaultAddr['street_address'] ?? '');
             <label class="payment-option">
               <input type="radio" name="payment_method" value="ewallet">
               <span>
-                <strong>Cổng thanh toán &amp; Ví điện tử (VNPAY Sandbox / MoMo / ZaloPay)</strong>
-                <small>Chọn Cổng VNPAY để xác thực giao dịch Sandbox hoặc ví điện tử liên kết.</small>
+                <strong>Cổng thanh toán VNPAY Sandbox</strong>
+                <small>Trạng thái thanh toán được cập nhật sau khi nhận kết quả xác thực từ VNPAY.</small>
               </span>
             </label>
             <div id="co-ewallet-wrap" hidden style="padding:8px 0 0 26px;">
               <select name="ewallet_provider" class="form-input" style="max-width:240px;">
-                <option value="MoMo">Ví MoMo</option>
                 <option value="VNPAY">Cổng VNPAY-QR</option>
-                <option value="ZaloPay">Ví ZaloPay</option>
               </select>
             </div>
           </div>

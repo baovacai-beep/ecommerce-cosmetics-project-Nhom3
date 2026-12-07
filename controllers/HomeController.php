@@ -72,9 +72,16 @@ class HomeController extends Controller
         $recipeModel = $this->model('RecipeModel');
         $idOrSlug = trim((string) ($_GET['id'] ?? $_GET['slug'] ?? ''));
         $post = $idOrSlug !== '' ? $contentModel->getBlogPost($idOrSlug) : null;
+        $isAdmin = Rbac::currentRole() === 'admin';
+        if ($post && empty($post['is_published']) && !$isAdmin) {
+            $post = null;
+        }
         $relatedRecipe = ($post && !empty($post['recipe_slug']))
             ? $recipeModel->getRecipeDetail((string) $post['recipe_slug'])
             : null;
+        if ($relatedRecipe && empty($relatedRecipe['is_published']) && !$isAdmin) {
+            $relatedRecipe = null;
+        }
         $allPosts = $contentModel->getBlogPosts();
         $relatedSlugs = is_array($post['content']['related_slugs'] ?? null)
             ? $post['content']['related_slugs']

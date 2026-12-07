@@ -71,29 +71,78 @@ class ContentModel extends Model
     {
         $id = (int) ($data['id'] ?? 0);
         $title = trim((string) ($data['title'] ?? ''));
-        $category = trim((string) ($data['category'] ?? 'Bí quyết làm bánh'));
+        $category = trim((string) ($data['category'] ?? 'Kiến thức làm bánh')) ?: 'Kiến thức làm bánh';
         $excerpt = trim((string) ($data['excerpt'] ?? ''));
-        $author = trim((string) ($data['author'] ?? 'BakeMate Studio'));
-        $readTime = trim((string) ($data['read_time'] ?? '5 phút đọc'));
-        $diff = trim((string) ($data['difficulty'] ?? 'Dễ'));
+        if (mb_strlen($title, 'UTF-8') < 4 || mb_strlen($excerpt, 'UTF-8') < 10) {
+            return ['ok' => false, 'message' => 'Tiêu đề (tối thiểu 4 ký tự) và tóm tắt (tối thiểu 10 ký tự) không được để trống.'];
+        }
+        $author = trim((string) ($data['author'] ?? 'BakeMate Studio')) ?: 'BakeMate Studio';
+        $readTime = trim((string) ($data['read_time'] ?? '5 phút đọc')) ?: '5 phút đọc';
+        $diff = trim((string) ($data['difficulty'] ?? 'Dễ')) ?: 'Dễ';
         $image = trim((string) ($data['image_path'] ?? 'images/about-baking.jpg')) ?: 'images/about-baking.jpg';
         $recipeSlug = trim((string) ($data['recipe_slug'] ?? '')) ?: null;
+        $isPublished = !isset($data['is_published']) || !empty($data['is_published']) ? 1 : 0;
         $steps = array_values(array_filter(array_map('trim', explode("\n", (string) ($data['steps_text'] ?? '')))));
         $stepsJson = json_encode($steps, JSON_UNESCAPED_UNICODE);
 
         if ($id > 0) {
+            $contentClause = '';
+            $contentValues = [];
+            if (isset($data['editorial_text'])) {
+                $current = $this->getBlogPost($id);
+                $text = json_decode((string) $data['editorial_text'], true);
+                if (!is_array($text) || !is_array($current['content'] ?? null)) {
+                    return ['ok' => false, 'message' => 'Không đọc được nội dung có cấu trúc của bài viết.'];
+                }
+                $content = $current['content'];
+                foreach ($text as $path => $value) {
+                    if (!is_string($value) || !preg_match(
+                        '/^(?:hero_caption|yield_note|intro_title|mistakes_title|(?:intro_paragraphs|tips|conclusion)\.\d+|prep_groups\.\d+\.(?:label|items\.\d+)|step_blocks\.\d+\.(?:title|caption|video_label|paragraphs\.\d+)|mistakes\.\d+\.(?:label|desc))$/D',
+                        (string) $path
+                    )) {
+                        return ['ok' => false, 'message' => 'Trường nội dung bài viết không hợp lệ.'];
+                    }
+                    $field = &$content;
+                    foreach (explode('.', $path) as $segment) {
+                        if (!is_array($field) || !array_key_exists($segment, $field)) {
+                            return ['ok' => false, 'message' => 'Nội dung bài viết đã thay đổi. Hãy mở lại trình sửa.'];
+                        }
+                        $field = &$field[$segment];
+                    }
+                    if (!is_string($field)) {
+                        return ['ok' => false, 'message' => 'Trường nội dung bài viết không phải văn bản.'];
+                    }
+                    $field = trim($value);
+                    unset($field);
+                }
+                $contentClause = ', content_json = ?';
+                $contentValues[] = json_encode($content, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            }
             $this->db->prepare(
-                'UPDATE blog_posts SET title = ?, category = ?, excerpt = ?, author = ?, read_time = ?, difficulty = ?, image_path = ?, recipe_slug = ?, steps_json = ? WHERE id = ?'
-            )->execute([$title, $category, $excerpt, $author, $readTime, $diff, $image, $recipeSlug, $stepsJson, $id]);
+                'UPDATE blog_posts SET title = ?, category = ?, excerpt = ?, author = ?, read_time = ?, difficulty = ?, image_path = ?, recipe_slug = ?, steps_json = ?, is_published = ?' . $contentClause . ' WHERE id = ?'
+            )->execute([$title, $category, $excerpt, $author, $readTime, $diff, $image, $recipeSlug, $stepsJson, $isPublished, ...$contentValues, $id]);
         } else {
             $slug = 'post-' . preg_replace('/[^a-z0-9]+/', '-', ProductModel::normalizeSearch($title)) . '-' . time();
             $this->db->prepare(
                 'INSERT INTO blog_posts (slug, recipe_slug, title, category, read_time, difficulty, author, published_at_label, image_path, keywords_text, excerpt, steps_json, is_published)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)'
-            )->execute([trim($slug, '-'), $recipeSlug, $title, $category, $readTime, $diff, $author, date('d/m/Y'), $image, $category, $excerpt, $stepsJson]);
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            )->execute([trim($slug, '-'), $recipeSlug, $title, $category, $readTime, $diff, $author, date('d/m/Y'), $image, $category, $excerpt, $stepsJson, $isPublished]);
             $id = (int) $this->db->lastInsertId();
         }
         return ['ok' => true, 'id' => $id, 'message' => 'Đã lưu bài viết Blog thành công!'];
+    }
+
+    public function toggleBlogVisibility(int $id): array
+    {
+        $stmt = $this->db->prepare('SELECT is_published FROM blog_posts WHERE id = ? LIMIT 1');
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            return ['ok' => false, 'message' => 'Không tìm thấy bài viết.'];
+        }
+        $next = !empty($row['is_published']) ? 0 : 1;
+        $this->db->prepare('UPDATE blog_posts SET is_published = ? WHERE id = ?')->execute([$next, $id]);
+        return ['ok' => true, 'is_published' => (bool) $next, 'message' => $next ? 'Đã hiển thị bài viết.' : 'Đã ẩn bài viết.'];
     }
 
     public function getWishlistIds(?int $userId): array
@@ -192,15 +241,32 @@ class ContentModel extends Model
 
     public function getAllContacts(): array
     {
+        if ($this->columnExists('contacts', 'handled_by')) {
+            return $this->db->query(
+                'SELECT c.*, u.full_name AS handled_by_name
+                 FROM contacts c
+                 LEFT JOIN users u ON u.id = c.handled_by
+                 ORDER BY c.id DESC'
+            )->fetchAll();
+        }
         return $this->db->query('SELECT * FROM contacts ORDER BY id DESC')->fetchAll();
     }
 
-    public function updateContact(int $id, string $status, string $reply = ''): bool
+    public function updateContact(int $id, string $status, string $reply = '', ?int $actorId = null): bool
     {
         $allowed = ['new', 'in_progress', 'resolved'];
-        $cleanStatus = in_array($status, $allowed, true) ? $status : 'in_progress';
-        $stmt = $this->db->prepare('UPDATE contacts SET status = ?, staff_reply = ? WHERE id = ?');
-        return $stmt->execute([$cleanStatus, trim($reply) ?: null, $id]);
+        if ($id <= 0 || !in_array($status, $allowed, true)) {
+            return false;
+        }
+        $cleanReply = trim($reply) ?: null;
+        if ($this->columnExists('contacts', 'handled_by') && $this->columnExists('contacts', 'handled_at')) {
+            $stmt = $this->db->prepare('UPDATE contacts SET status = ?, staff_reply = ?, handled_by = ?, handled_at = ? WHERE id = ?');
+            $stmt->execute([$status, $cleanReply, $actorId, date('Y-m-d H:i:s'), $id]);
+        } else {
+            $stmt = $this->db->prepare('UPDATE contacts SET status = ?, staff_reply = ? WHERE id = ?');
+            $stmt->execute([$status, $cleanReply, $id]);
+        }
+        return $stmt->rowCount() > 0;
     }
 
     public function getAllCoupons(): array
@@ -210,35 +276,54 @@ class ContentModel extends Model
 
     public function saveCoupon(array $data): array
     {
+        $id = (int) ($data['id'] ?? 0);
         $code = strtoupper(trim((string) ($data['code'] ?? '')));
-        if ($code === '') {
-            return ['ok' => false, 'message' => 'Mã voucher không được để trống.'];
+        if ($code === '' || !preg_match('/^[A-Z0-9_-]{3,40}$/', $code)) {
+            return ['ok' => false, 'message' => 'Mã voucher phải gồm 3–40 ký tự chữ/số không dấu cách.'];
         }
         $scope = ($data['discount_scope'] ?? '') === 'shipping' ? 'shipping' : 'product';
         $type = ($data['discount_type'] ?? '') === 'fixed' ? 'fixed' : 'percent';
-        $val = max(1, (int) ($data['discount_value'] ?? 10));
+        $val = (int) ($data['discount_value'] ?? 0);
+        if ($val <= 0 || ($type === 'percent' && $val > 100)) {
+            return ['ok' => false, 'message' => $type === 'percent' ? 'Giá trị giảm theo % phải từ 1 đến 100.' : 'Giá trị giảm phải lớn hơn 0 đ.'];
+        }
         $minSub = max(0, (int) ($data['min_subtotal'] ?? 0));
         $limit = max(1, (int) ($data['usage_limit'] ?? 100));
-        $desc = trim((string) ($data['description'] ?? 'Ưu đãi thành viên BakeMate'));
+        $isActive = !isset($data['is_active']) || !empty($data['is_active']) ? 1 : 0;
+        $rawExpired = trim((string) ($data['expired_at'] ?? ''));
+        $expiredAt = null;
+        if ($rawExpired !== '') {
+            $ts = strtotime(str_replace('T', ' ', $rawExpired));
+            if ($ts === false) {
+                return ['ok' => false, 'message' => 'Thời hạn hiệu lực voucher không hợp lệ.'];
+            }
+            $expiredAt = date('Y-m-d H:i:s', $ts);
+        }
+        $desc = trim((string) ($data['description'] ?? 'Ưu đãi thành viên BakeMate')) ?: 'Ưu đãi thành viên BakeMate';
 
-        $exists = $this->db->prepare('SELECT id FROM coupons WHERE code = ? LIMIT 1');
-        $exists->execute([$code]);
-        $eid = (int) $exists->fetchColumn();
-        if ($eid > 0) {
+        $dupStmt = $this->db->prepare('SELECT id FROM coupons WHERE code = ? AND id <> ? LIMIT 1');
+        $dupStmt->execute([$code, $id]);
+        if ($dupStmt->fetch()) {
+            return ['ok' => false, 'message' => "Mã voucher {$code} đã tồn tại trên hệ thống."];
+        }
+
+        if ($id > 0) {
             $this->db->prepare(
-                'UPDATE coupons SET discount_scope = ?, discount_type = ?, discount_value = ?, min_subtotal = ?, usage_limit = ?, description = ?, is_active = 1 WHERE id = ?'
-            )->execute([$scope, $type, $val, $minSub, $limit, $desc, $eid]);
+                'UPDATE coupons SET code = ?, discount_scope = ?, discount_type = ?, discount_value = ?, min_subtotal = ?, usage_limit = ?, is_active = ?, expired_at = ?, description = ? WHERE id = ?'
+            )->execute([$code, $scope, $type, $val, $minSub, $limit, $isActive, $expiredAt, $desc, $id]);
         } else {
             $this->db->prepare(
-                'INSERT INTO coupons (code, discount_scope, discount_type, discount_value, min_subtotal, usage_limit, is_active, description) VALUES (?, ?, ?, ?, ?, ?, 1, ?)'
-            )->execute([$code, $scope, $type, $val, $minSub, $limit, $desc]);
+                'INSERT INTO coupons (code, discount_scope, discount_type, discount_value, min_subtotal, usage_limit, is_active, expired_at, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            )->execute([$code, $scope, $type, $val, $minSub, $limit, $isActive, $expiredAt, $desc]);
         }
         return ['ok' => true, 'message' => "Đã lưu mã ưu đãi {$code} thành công!"];
     }
 
     public function toggleCoupon(int $id): bool
     {
-        return $this->db->prepare('UPDATE coupons SET is_active = 1 - is_active WHERE id = ?')->execute([$id]);
+        $stmt = $this->db->prepare('UPDATE coupons SET is_active = 1 - is_active WHERE id = ?');
+        $stmt->execute([$id]);
+        return $stmt->rowCount() > 0;
     }
 
     public function getAllReviews(): array
@@ -250,25 +335,105 @@ class ContentModel extends Model
 
     public function setReviewStatus(int $id, string $status): bool
     {
-        $clean = $status === 'hidden' ? 'hidden' : 'approved';
-        return $this->db->prepare('UPDATE product_reviews SET status = ? WHERE id = ?')->execute([$clean, $id]);
+        if ($id <= 0 || !in_array($status, ['hidden', 'approved'], true)) {
+            return false;
+        }
+        $stmt = $this->db->prepare('UPDATE product_reviews SET status = ? WHERE id = ?');
+        $stmt->execute([$status, $id]);
+        return $stmt->rowCount() > 0;
     }
 
-    public function getDashboardStats(): array
+    public function getDashboardStats(string $range = 'all', ?string $dateFrom = null, ?string $dateTo = null): array
     {
-        $row = $this->db->query(
-            "SELECT
-                (SELECT COUNT(*) FROM orders) AS total_orders,
-                (SELECT COUNT(*) FROM orders WHERE status = 'pending') AS pending_orders,
-                (SELECT COALESCE(SUM(total_amount), 0) FROM orders WHERE status <> 'cancelled') AS total_revenue,
-                (SELECT COUNT(*) FROM products WHERE is_hidden = 0) AS active_products,
-                (SELECT COUNT(*) FROM product_variants WHERE stock_qty <= 10) AS low_stock_variants,
-                (SELECT COUNT(*) FROM recipes WHERE is_published = 1) AS total_recipes,
-                (SELECT COUNT(*) FROM users) AS total_users,
-                (SELECT COUNT(*) FROM contacts WHERE status = 'new') AS new_contacts"
-        )->fetch();
+        $whereOrder = '1=1';
+        $params = [];
 
-        return $row ?: [];
+        $todayStart = date('Y-m-d 00:00:00');
+        $todayEnd = date('Y-m-d 23:59:59');
+
+        if ($range === 'today') {
+            $whereOrder = 'created_at >= ? AND created_at <= ?';
+            $params = [$todayStart, $todayEnd];
+        } elseif ($range === '7d') {
+            $whereOrder = 'created_at >= ?';
+            $params = [date('Y-m-d 00:00:00', strtotime('-6 days'))];
+        } elseif ($range === '30d') {
+            $whereOrder = 'created_at >= ?';
+            $params = [date('Y-m-d 00:00:00', strtotime('-29 days'))];
+        } elseif ($range === 'custom' && $dateFrom && $dateTo && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) {
+            $whereOrder = 'created_at >= ? AND created_at <= ?';
+            $params = [$dateFrom . ' 00:00:00', $dateTo . ' 23:59:59'];
+        }
+
+        $ordStmt = $this->db->prepare(
+            "SELECT
+                COUNT(*) AS total_orders,
+                COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_orders,
+                COALESCE(SUM(CASE WHEN status = 'preparing' THEN 1 ELSE 0 END), 0) AS preparing_orders,
+                COALESCE(SUM(CASE WHEN status <> 'cancelled' AND payment_status = 'paid' THEN 1 ELSE 0 END), 0) AS paid_orders_count,
+                COALESCE(SUM(CASE WHEN status <> 'cancelled' AND payment_status = 'paid' THEN total_amount ELSE 0 END), 0) AS paid_revenue
+             FROM orders
+             WHERE {$whereOrder}"
+        );
+        $ordStmt->execute($params);
+        $ordStats = $ordStmt->fetch() ?: [];
+
+        $curStats = $this->db->query(
+            "SELECT
+                (SELECT COUNT(*) FROM products WHERE is_hidden = 0) AS active_products,
+                (SELECT COUNT(*) FROM product_variants WHERE stock_qty BETWEEN 1 AND 10) AS low_stock_variants,
+                (SELECT COUNT(*) FROM recipes WHERE is_published = 1) AS total_recipes,
+                (SELECT COUNT(*) FROM users WHERE role = 'customer') AS total_customers,
+                (SELECT COUNT(*) FROM contacts WHERE status = 'new') AS new_contacts,
+                (SELECT COUNT(*) FROM order_cancel_requests WHERE status = 'pending') AS pending_cancel_requests"
+        )->fetch() ?: [];
+
+        $seriesSql = $this->isMysql()
+            ? "SELECT DATE(created_at) AS day_key,
+                      COALESCE(SUM(CASE WHEN status <> 'cancelled' AND payment_status = 'paid' THEN total_amount ELSE 0 END), 0) AS revenue,
+                      COUNT(*) AS orders_count
+               FROM orders
+               WHERE {$whereOrder}
+               GROUP BY DATE(created_at)
+               ORDER BY day_key ASC"
+            : "SELECT substr(created_at, 1, 10) AS day_key,
+                      COALESCE(SUM(CASE WHEN status <> 'cancelled' AND payment_status = 'paid' THEN total_amount ELSE 0 END), 0) AS revenue,
+                      COUNT(*) AS orders_count
+               FROM orders
+               WHERE {$whereOrder}
+               GROUP BY substr(created_at, 1, 10)
+               ORDER BY day_key ASC";
+        $sStmt = $this->db->prepare($seriesSql);
+        $sStmt->execute($params);
+        $revenueSeries = $sStmt->fetchAll();
+
+        $recentStmt = $this->db->prepare(
+            "SELECT id, order_code, customer_name, customer_phone, total_amount, payment_method, payment_status, status, created_at
+             FROM orders
+             WHERE {$whereOrder}
+             ORDER BY id DESC LIMIT 8"
+        );
+        $recentStmt->execute($params);
+        $recentOrders = $recentStmt->fetchAll();
+
+        return [
+            'range' => $range,
+            'total_orders' => (int) ($ordStats['total_orders'] ?? 0),
+            'pending_orders' => (int) ($ordStats['pending_orders'] ?? 0),
+            'preparing_orders' => (int) ($ordStats['preparing_orders'] ?? 0),
+            'paid_orders_count' => (int) ($ordStats['paid_orders_count'] ?? 0),
+            'paid_revenue' => (int) ($ordStats['paid_revenue'] ?? 0),
+            'total_revenue' => (int) ($ordStats['paid_revenue'] ?? 0),
+            'active_products' => (int) ($curStats['active_products'] ?? 0),
+            'low_stock_variants' => (int) ($curStats['low_stock_variants'] ?? 0),
+            'total_recipes' => (int) ($curStats['total_recipes'] ?? 0),
+            'total_customers' => (int) ($curStats['total_customers'] ?? 0),
+            'total_users' => (int) ($curStats['total_customers'] ?? 0),
+            'new_contacts' => (int) ($curStats['new_contacts'] ?? 0),
+            'pending_cancel_requests' => (int) ($curStats['pending_cancel_requests'] ?? 0),
+            'revenue_series' => $revenueSeries,
+            'recent_orders' => $recentOrders,
+        ];
     }
 
     public function ensureSiteSettingsTable(): void
@@ -310,7 +475,9 @@ class ContentModel extends Model
         ];
 
         try {
-            $this->ensureSiteSettingsTable();
+            if (!$this->tableExists('site_settings')) {
+                return $defaults;
+            }
             $rows = $this->db->query(
                 "SELECT setting_key, setting_value, updated_at FROM site_settings WHERE setting_key LIKE 'chatbot_%'"
             )->fetchAll();
@@ -380,8 +547,17 @@ class ContentModel extends Model
             ? 'INSERT INTO site_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = CURRENT_TIMESTAMP'
             : 'INSERT INTO site_settings (setting_key, setting_value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = CURRENT_TIMESTAMP';
         $stmt = $this->db->prepare($sql);
-        foreach ($pairs as $k => $v) {
-            $stmt->execute([$k, $v]);
+        $this->db->beginTransaction();
+        try {
+            foreach ($pairs as $k => $v) {
+                $stmt->execute([$k, $v]);
+            }
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $error;
         }
 
         return $this->getChatbotSettings();
