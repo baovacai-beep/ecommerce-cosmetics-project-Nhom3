@@ -37,30 +37,14 @@ if (strlen($rawBody) > 16384) {
     chatOut(413, ['error' => 'Dữ liệu yêu cầu vượt quá giới hạn cho phép (16KB).']);
 }
 
-// Kiểm tra Same-Origin khi trình duyệt gửi kèm Origin
-$originHeader = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
-if ($originHeader !== '') {
-    $parsedOrigin = parse_url($originHeader);
-    $originHost = strtolower((string) ($parsedOrigin['host'] ?? ''));
-    $originPort = isset($parsedOrigin['port']) ? (int) $parsedOrigin['port'] : null;
-
-    $rawHost = trim((string) ($_SERVER['HTTP_HOST'] ?? ''));
-    $parsedServer = parse_url('http://' . $rawHost);
-    $serverHost = strtolower((string) ($parsedServer['host'] ?? ''));
-    $serverPort = isset($parsedServer['port']) ? (int) $parsedServer['port'] : null;
-
-    $defaultOriginPort = strtolower((string) ($parsedOrigin['scheme'] ?? '')) === 'https' ? 443 : 80;
-    $isHttps = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
-    $defaultServerPort = $isHttps ? 443 : 80;
-
-    if (
-        $originHost === ''
-        || $serverHost === ''
-        || $originHost !== $serverHost
-        || ($originPort ?? $defaultOriginPort) !== ($serverPort ?? $defaultServerPort)
-    ) {
-        chatOut(403, ['error' => 'Nguồn yêu cầu không hợp lệ (Origin mismatch).']);
-    }
+// Kiểm tra cấu hình Origin & Same-Origin nghiêm ngặt (fail-closed cả khi thiếu APP_URL ở production hoặc thiếu/sai Origin)
+$canonicalOrigin = App::canonicalOrigin();
+if (!$canonicalOrigin['valid']) {
+    chatOut(503, ['error' => 'Dịch vụ Chatbot tạm thời chưa sẵn sàng do thiếu cấu hình URL triển khai hợp lệ.']);
+}
+$originHeader = isset($_SERVER['HTTP_ORIGIN']) ? (string) $_SERVER['HTTP_ORIGIN'] : null;
+if (!App::verifySameOriginHeader($originHeader)) {
+    chatOut(403, ['error' => 'Nguồn yêu cầu không hợp lệ (Origin mismatch).']);
 }
 
 if (!Csrf::verifyRequest()) {

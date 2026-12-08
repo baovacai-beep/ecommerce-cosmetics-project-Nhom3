@@ -30,13 +30,18 @@
   #cb-input:focus{border-color:var(--cta)}
   #cb-send{padding:0 16px;border:0;border-radius:999px;background:var(--cta);color:#4a2e19;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;transition:background-color .18s ease,transform .15s ease}
   #cb-send:hover{background:#d97706;color:#fff}
-  #cb-send:disabled{opacity:.55;cursor:default}`;
+  #cb-send:disabled{opacity:.55;cursor:default}
+  @media (max-width:768px){
+    #cb-toggle{bottom:14px;right:12px;width:44px;height:44px;padding:0;justify-content:center;gap:0;box-shadow:0 8px 20px rgba(74,46,25,.26)}
+    #cb-toggle span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+    #cb-panel{right:12px;bottom:68px;width:calc(100vw - 24px);height:min(480px,calc(100vh - 96px))}
+  }`;
 
   const root = document.createElement("div");
   root.id = "cb-root";
   root.innerHTML = `
     <style>${css}</style>
-    <button type="button" id="cb-toggle" aria-expanded="false" aria-controls="cb-panel">
+    <button type="button" id="cb-toggle" aria-label="Hỏi làm bánh" title="Hỏi làm bánh" aria-expanded="false" aria-controls="cb-panel">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
       </svg>
