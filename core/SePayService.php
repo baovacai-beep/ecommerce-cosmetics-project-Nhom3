@@ -44,26 +44,42 @@ class SePayService
                 continue;
             }
             // Hỗ trợ cả v1 (amount_in / transaction_content) và webhook/v2 (transferAmount / content)
-            $amtIn = 0;
-            if (isset($tx['transferAmount'])) {
+            // Từ chối nghiêm ngặt số tiền thập phân, ký pháp khoa học, tràn số hoặc sai kiểu trước khi ép kiểu.
+            $rawAmt = null;
+            if (array_key_exists('transferAmount', $tx)) {
                 if (($tx['transferType'] ?? 'in') !== 'in') {
                     continue;
                 }
-                $amtIn = (int) round((float) $tx['transferAmount']);
-            } elseif (isset($tx['amount_in'])) {
-                $amtIn = (int) round((float) $tx['amount_in']);
-            } elseif (isset($tx['amount'])) {
-                $amtIn = (int) round((float) $tx['amount']);
+                $rawAmt = $tx['transferAmount'];
+            } elseif (array_key_exists('amount_in', $tx)) {
+                $rawAmt = $tx['amount_in'];
+            } elseif (array_key_exists('amount', $tx)) {
+                $rawAmt = $tx['amount'];
             }
 
-            if ($amtIn <= 0) {
+            $amtIn = Model::parseStrictVndAmount($rawAmt, false);
+            if ($amtIn === null) {
                 continue;
             }
 
-            $rawId = trim((string) ($tx['id'] ?? $tx['reference_number'] ?? $tx['referenceCode'] ?? ''));
-            $tid = $rawId !== '' ? ('SEPAY-' . $rawId) : '';
-            $desc = trim((string) ($tx['transaction_content'] ?? $tx['content'] ?? $tx['description'] ?? ''));
-            $when = trim((string) ($tx['transaction_date'] ?? $tx['transactionDate'] ?? date('Y-m-d H:i:s')));
+            $rawIdCandidate = $tx['id'] ?? $tx['reference_number'] ?? $tx['referenceCode'] ?? null;
+            if (!is_scalar($rawIdCandidate) || is_bool($rawIdCandidate)) {
+                continue;
+            }
+            $rawId = trim((string) $rawIdCandidate);
+            if ($rawId === '' || $rawId === '0') {
+                continue;
+            }
+            $tid = 'SEPAY-' . $rawId;
+            $desc = is_scalar($tx['transaction_content'] ?? $tx['content'] ?? $tx['description'] ?? '')
+                ? trim((string) ($tx['transaction_content'] ?? $tx['content'] ?? $tx['description'] ?? ''))
+                : '';
+            $when = is_scalar($tx['transaction_date'] ?? $tx['transactionDate'] ?? '')
+                ? trim((string) ($tx['transaction_date'] ?? $tx['transactionDate'] ?? ''))
+                : '';
+            if ($when === '') {
+                $when = date('Y-m-d H:i:s');
+            }
 
             $out[] = [
                 'tid' => $tid,

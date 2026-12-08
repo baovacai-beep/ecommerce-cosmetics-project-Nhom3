@@ -397,7 +397,7 @@ $linkableProducts = array_map(static function (array $p): array {
                     <strong><?= App::e($o['customer_name']) ?></strong>
                     <div style="font-size:12px;color:#8c6f5a;"><?= App::e($o['customer_phone']) ?> · <?= App::e($o['province']) ?></div>
                   </td>
-                  <td><strong><?= App::e(App::formatCurrency((int) $o['total_amount'])) ?></strong></td>
+                  <td style="white-space:nowrap;"><strong><?= App::e(App::formatCurrency((int) $o['total_amount'])) ?></strong></td>
                   <td>
                     <div style="font-size:12px;color:#6f5440;margin-bottom:3px;"><?= App::e($pmLabel) ?></div>
                     <span class="bm-badge bm-badge--<?= $pInfo['color'] ?>"><?= App::e($pInfo['label']) ?></span>
@@ -652,8 +652,8 @@ $linkableProducts = array_map(static function (array $p): array {
                     data-search="<?= App::e(mb_strtolower($cp['code'] . ' ' . $cp['description'], 'UTF-8')) ?>">
                   <td><strong><?= App::e($cp['code']) ?></strong><div style="font-size:12px;color:#8c6f5a;"><?= App::e($cp['description']) ?></div></td>
                   <td><?= App::e($scopeTxt) ?> (<?= $cp['discount_type'] === 'percent' ? 'Theo %' : 'Cố định' ?>)</td>
-                  <td><strong><?= App::e($typeTxt) ?></strong></td>
-                  <td><?= App::e(App::formatCurrency((int) $cp['min_subtotal'])) ?></td>
+                  <td style="white-space:nowrap;"><strong><?= App::e($typeTxt) ?></strong></td>
+                  <td style="white-space:nowrap;"><?= App::e(App::formatCurrency((int) $cp['min_subtotal'])) ?></td>
                   <td><?= (int) $cp['used_count'] ?> / <?= (int) $cp['usage_limit'] ?></td>
                   <td><?= !empty($cp['expired_at']) ? App::e(date('d/m/Y H:i', strtotime((string) $cp['expired_at']))) : 'Không giới hạn' ?></td>
                   <td><span class="bm-badge bm-badge--<?= $cBadge[1] ?>"><?= App::e($cBadge[0]) ?></span></td>
@@ -894,7 +894,7 @@ $linkableProducts = array_map(static function (array $p): array {
                     data-search="<?= App::e(mb_strtolower($rv['product_name'] . ' ' . $rv['reviewer_name'] . ' ' . $rv['comment'], 'UTF-8')) ?>">
                   <td><strong><?= App::e($rv['product_name']) ?></strong></td>
                   <td><?= App::e($rv['reviewer_name']) ?></td>
-                  <td><strong><?= App::e($rv['rating']) ?> / 5 ★</strong></td>
+                  <td style="white-space:nowrap;"><strong><?= App::e($rv['rating']) ?> / 5 ★</strong></td>
                   <td style="max-width:280px;"><?= App::e(mb_strimwidth((string) $rv['comment'], 0, 80, '...', 'UTF-8')) ?></td>
                   <td><?= App::e(date('d/m/Y H:i', strtotime((string) $rv['created_at']))) ?></td>
                   <td><span class="bm-badge bm-badge--<?= $rv['status'] === 'approved' ? 'green' : 'gray' ?>"><?= $rv['status'] === 'approved' ? 'Đang hiển thị' : 'Đã ẩn' ?></span></td>
@@ -1014,7 +1014,7 @@ $linkableProducts = array_map(static function (array $p): array {
                     'auto' => ['title' => 'Tự động (Khuyên dùng)', 'desc' => 'Ưu tiên Hugging Face trước; tự động chuyển sang nhà cung cấp dự phòng khi cần.'],
                     'huggingface' => ['title' => 'Chỉ Hugging Face', 'desc' => 'Gọi Hugging Face Inference; quay về kho dữ liệu nội bộ nếu lỗi.'],
                     'gemini' => ['title' => 'Chỉ Google Gemini', 'desc' => 'Sử dụng trực tiếp mô hình Gemini đã cấu hình bên dưới.'],
-                    'local' => ['title' => 'Chỉ dữ liệu nội bộ', 'desc' => 'Không gọi API bên ngoài, tra cứu trực tiếp công thức &amp; sản phẩm BakeMate.'],
+                    'local' => ['title' => 'Chỉ dữ liệu nội bộ', 'desc' => 'Không gọi API bên ngoài, tra cứu trực tiếp công thức & sản phẩm BakeMate.'],
                 ];
               ?>
               <?php foreach ($providerOptions as $pval => $pinfo): ?>

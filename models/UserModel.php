@@ -385,7 +385,7 @@ class UserModel extends Model
         $q = trim((string) ($filters['q'] ?? ''));
         if ($q !== '') {
             $kw = '%' . $q . '%';
-            $where .= ' AND (COALESCE(email, "") LIKE ? OR detail LIKE ? OR COALESCE(ip_address, "") LIKE ?)';
+            $where .= " AND (COALESCE(email, '') LIKE ? OR detail LIKE ? OR COALESCE(ip_address, '') LIKE ?)";
             $params[] = $kw;
             $params[] = $kw;
             $params[] = $kw;

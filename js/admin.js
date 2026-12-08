@@ -134,9 +134,7 @@
     const rolePill = document.getElementById("admin-role-pill");
     const welcomeMeta = document.getElementById("admin-welcome-meta");
     if (rolePill) {
-      rolePill.textContent = currentAdmin.isSuperAdmin
-        ? "Super Admin · Toàn quyền hệ thống"
-        : "Quản trị viên (Admin)";
+      rolePill.textContent = "Quản trị viên (Admin)";
     }
     if (welcomeMeta) {
       welcomeMeta.textContent = `Xin chào ${currentAdmin.fullName} (${currentAdmin.email}) — Phiên quản trị đang hoạt động.`;
@@ -552,7 +550,7 @@
     const createAdminForm = document.getElementById("admin-create-admin-form");
 
     if (superAdminBox) {
-      superAdminBox.hidden = !currentAdmin.isSuperAdmin;
+      superAdminBox.hidden = currentAdmin.role !== "admin";
     }
 
     function renderUsersAndLogs() {
@@ -566,10 +564,10 @@
           usersTbody.innerHTML = users
             .map((u) => {
               const isLocked = Number(u.lockUntil || 0) > Date.now();
-              const roleBadge = u.isSuperAdmin
-                ? `<span class="account-role-pill is-admin">Super Admin</span>`
-                : u.role === "admin"
+              const roleBadge = u.role === "admin"
                 ? `<span class="account-role-pill is-admin">Admin</span>`
+                : u.role === "staff"
+                ? `<span class="account-role-pill">Staff</span>`
                 : `<span class="account-role-pill">Customer</span>`;
               const statusHtml = isLocked
                 ? `<span style="color:#dc2626;font-weight:700;">Khóa tạm (sai &gt; 5 lần)</span>`

@@ -248,10 +248,10 @@ class AdminController extends Controller
             'stock_qty' => (int) ($src['stock_qty'] ?? 0),
             'stock_status' => (string) ($src['stock_status'] ?? 'in_stock'),
             'description' => (string) ($src['description'] ?? ''),
-            'is_perishable' => !empty($src['is_perishable']) && (string) $src['is_perishable'] !== '0',
-            'is_new' => !empty($src['is_new']) && (string) $src['is_new'] !== '0',
-            'is_featured' => !empty($src['is_featured']) && (string) $src['is_featured'] !== '0',
-            'is_hidden' => !empty($src['is_hidden']) && (string) $src['is_hidden'] !== '0',
+            'is_perishable' => Model::parseBoolFlag($src['is_perishable'] ?? false, false),
+            'is_new' => Model::parseBoolFlag($src['is_new'] ?? false, false),
+            'is_featured' => Model::parseBoolFlag($src['is_featured'] ?? false, false),
+            'is_hidden' => Model::parseBoolFlag($src['is_hidden'] ?? false, false),
             'image_path' => trim((string) ($src['image_path'] ?? '')),
             'uploaded_images' => $uploadedImages,
         ];
@@ -268,6 +268,9 @@ class AdminController extends Controller
             $this->jsonResponse('success', 200, $res, $res['message']);
         } catch (InvalidArgumentException $e) {
             $this->jsonResponse('error', 422, [], $e->getMessage());
+        } catch (Throwable $e) {
+            error_log('AdminController::ajaxSaveProduct failed [' . get_class($e) . ' code=' . (string) $e->getCode() . ']');
+            $this->jsonResponse('error', 500, [], 'Không thể lưu sản phẩm lúc này. Vui lòng thử lại sau.');
         }
     }
 
@@ -396,6 +399,9 @@ class AdminController extends Controller
             $this->jsonResponse('success', 200, $res, $res['message']);
         } catch (InvalidArgumentException $e) {
             $this->jsonResponse('error', 422, [], $e->getMessage());
+        } catch (Throwable $e) {
+            error_log('AdminController::ajaxSaveRecipe failed [' . get_class($e) . ' code=' . (string) $e->getCode() . ']');
+            $this->jsonResponse('error', 500, [], 'Không thể lưu công thức lúc này. Vui lòng thử lại sau.');
         }
     }
 
@@ -525,6 +531,10 @@ class AdminController extends Controller
         }
         if ($password !== $confirmPassword) {
             $this->jsonResponse('error', 422, [], 'Mật khẩu xác nhận không trùng khớp.');
+        }
+
+        if (!in_array($role, ['admin', 'staff'], true)) {
+            $this->jsonResponse('error', 422, [], 'Vai trò không hợp lệ. Chỉ được cấp quyền Admin hoặc Staff.');
         }
 
         $res = $this->model('UserModel')->createPrivilegedAccount($fullName, $email, $phone, $password, $role, (int) $actor['id']);

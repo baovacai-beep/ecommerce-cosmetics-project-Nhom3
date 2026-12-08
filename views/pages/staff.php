@@ -71,7 +71,7 @@ $newContactCount = (int) ($staffStats['new_contacts'] ?? 0);
       <button type="button" class="bm-side-link js-staff-tab-btn" data-tab="stock" data-title="Sản phẩm &amp; Tồn kho" aria-current="false">
         <span class="bm-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></span>
         <span class="bm-side-label">Sản phẩm &amp; Tồn kho</span>
-        <?php if ($lowStockCount > 0): ?><span class="bm-nav-count"><?= $lowStockCount ?></span><?php endif; ?>
+        <span class="bm-nav-count" id="staff-nav-low-stock"<?= $lowStockCount > 0 ? '' : ' hidden' ?>><?= $lowStockCount ?></span>
       </button>
       <button type="button" class="bm-side-link js-staff-tab-btn" data-tab="contacts" data-title="Hỗ trợ khách hàng" aria-current="false">
         <span class="bm-side-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
@@ -129,7 +129,7 @@ $newContactCount = (int) ($staffStats['new_contacts'] ?? 0);
         </button>
         <button type="button" class="bm-kpi is-clickable js-staff-goto" data-target="stock" data-stock-level="low">
           <div class="bm-kpi-head"><span class="bm-kpi-label">Biến thể sắp hết (&le;10)</span><span class="bm-kpi-symbol"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span></div>
-          <strong style="color:#b45309;"><?= $lowStockCount ?></strong>
+          <strong id="staff-kpi-low-stock" style="color:#b45309;"><?= $lowStockCount ?></strong>
           <small>Nhấn để cập nhật tồn kho</small>
         </button>
         <button type="button" class="bm-kpi is-clickable js-staff-goto" data-target="contacts" data-contact-status="new">
@@ -171,6 +171,7 @@ $newContactCount = (int) ($staffStats['new_contacts'] ?? 0);
             <h2 class="bm-card-title">Cảnh báo tồn kho (&le; 10)</h2>
             <button type="button" class="btn btn--outline btn--sm js-staff-goto" data-target="stock" data-stock-level="low">Mở kho biến thể →</button>
           </div>
+          <div id="staff-overview-low-stock-wrap">
           <?php if (empty($lowStockList)): ?>
               <div class="bm-empty-state">Không có biến thể nào còn từ 1 đến 10 sản phẩm.</div>
           <?php else: ?>
@@ -200,6 +201,7 @@ $newContactCount = (int) ($staffStats['new_contacts'] ?? 0);
               </table>
             </div>
           <?php endif; ?>
+          </div>
         </div>
       </div>
     </section>

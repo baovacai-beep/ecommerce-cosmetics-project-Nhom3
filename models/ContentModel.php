@@ -81,15 +81,26 @@ class ContentModel extends Model
         $diff = trim((string) ($data['difficulty'] ?? 'Dễ')) ?: 'Dễ';
         $image = trim((string) ($data['image_path'] ?? 'images/about-baking.jpg')) ?: 'images/about-baking.jpg';
         $recipeSlug = trim((string) ($data['recipe_slug'] ?? '')) ?: null;
-        $isPublished = !isset($data['is_published']) || !empty($data['is_published']) ? 1 : 0;
+        if (array_key_exists('is_published', $data)) {
+            $parsedPub = Model::parseBoolFlagStrict($data['is_published']);
+            if ($parsedPub === null) {
+                return ['ok' => false, 'message' => 'Trạng thái hiển thị bài viết không hợp lệ.'];
+            }
+            $isPublished = $parsedPub ? 1 : 0;
+        } else {
+            $isPublished = 1;
+        }
         $steps = array_values(array_filter(array_map('trim', explode("\n", (string) ($data['steps_text'] ?? '')))));
         $stepsJson = json_encode($steps, JSON_UNESCAPED_UNICODE);
 
         if ($id > 0) {
+            $current = $this->getBlogPost($id);
+            if (!$current) {
+                return ['ok' => false, 'message' => 'Không tìm thấy bài viết cần chỉnh sửa.'];
+            }
             $contentClause = '';
             $contentValues = [];
             if (isset($data['editorial_text'])) {
-                $current = $this->getBlogPost($id);
                 $text = json_decode((string) $data['editorial_text'], true);
                 if (!is_array($text) || !is_array($current['content'] ?? null)) {
                     return ['ok' => false, 'message' => 'Không đọc được nội dung có cấu trúc của bài viết.'];
@@ -122,7 +133,7 @@ class ContentModel extends Model
                 'UPDATE blog_posts SET title = ?, category = ?, excerpt = ?, author = ?, read_time = ?, difficulty = ?, image_path = ?, recipe_slug = ?, steps_json = ?, is_published = ?' . $contentClause . ' WHERE id = ?'
             )->execute([$title, $category, $excerpt, $author, $readTime, $diff, $image, $recipeSlug, $stepsJson, $isPublished, ...$contentValues, $id]);
         } else {
-            $slug = 'post-' . preg_replace('/[^a-z0-9]+/', '-', ProductModel::normalizeSearch($title)) . '-' . time();
+            $slug = 'post-' . preg_replace('/[^a-z0-9]+/', '-', ProductModel::normalizeSearch($title)) . '-' . time() . '-' . bin2hex(random_bytes(3));
             $this->db->prepare(
                 'INSERT INTO blog_posts (slug, recipe_slug, title, category, read_time, difficulty, author, published_at_label, image_path, keywords_text, excerpt, steps_json, is_published)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -258,6 +269,11 @@ class ContentModel extends Model
         if ($id <= 0 || !in_array($status, $allowed, true)) {
             return false;
         }
+        $existsStmt = $this->db->prepare('SELECT id FROM contacts WHERE id = ? LIMIT 1');
+        $existsStmt->execute([$id]);
+        if (!$existsStmt->fetch()) {
+            return false;
+        }
         $cleanReply = trim($reply) ?: null;
         if ($this->columnExists('contacts', 'handled_by') && $this->columnExists('contacts', 'handled_at')) {
             $stmt = $this->db->prepare('UPDATE contacts SET status = ?, staff_reply = ?, handled_by = ?, handled_at = ? WHERE id = ?');
@@ -266,7 +282,7 @@ class ContentModel extends Model
             $stmt = $this->db->prepare('UPDATE contacts SET status = ?, staff_reply = ? WHERE id = ?');
             $stmt->execute([$status, $cleanReply, $id]);
         }
-        return $stmt->rowCount() > 0;
+        return true;
     }
 
     public function getAllCoupons(): array
@@ -289,7 +305,15 @@ class ContentModel extends Model
         }
         $minSub = max(0, (int) ($data['min_subtotal'] ?? 0));
         $limit = max(1, (int) ($data['usage_limit'] ?? 100));
-        $isActive = !isset($data['is_active']) || !empty($data['is_active']) ? 1 : 0;
+        if (array_key_exists('is_active', $data)) {
+            $parsedActive = Model::parseBoolFlagStrict($data['is_active']);
+            if ($parsedActive === null) {
+                return ['ok' => false, 'message' => 'Trạng thái kích hoạt mã ưu đãi không hợp lệ.'];
+            }
+            $isActive = $parsedActive ? 1 : 0;
+        } else {
+            $isActive = 1;
+        }
         $rawExpired = trim((string) ($data['expired_at'] ?? ''));
         $expiredAt = null;
         if ($rawExpired !== '') {
@@ -308,6 +332,16 @@ class ContentModel extends Model
         }
 
         if ($id > 0) {
+            $curStmt = $this->db->prepare('SELECT id, used_count FROM coupons WHERE id = ? LIMIT 1');
+            $curStmt->execute([$id]);
+            $existing = $curStmt->fetch();
+            if (!$existing) {
+                return ['ok' => false, 'message' => 'Không tìm thấy mã ưu đãi cần chỉnh sửa.'];
+            }
+            $usedCount = (int) ($existing['used_count'] ?? 0);
+            if ($limit < $usedCount) {
+                return ['ok' => false, 'message' => "Giới hạn lượt dùng không thể nhỏ hơn số lượt đã sử dụng ({$usedCount})."];
+            }
             $this->db->prepare(
                 'UPDATE coupons SET code = ?, discount_scope = ?, discount_type = ?, discount_value = ?, min_subtotal = ?, usage_limit = ?, is_active = ?, expired_at = ?, description = ? WHERE id = ?'
             )->execute([$code, $scope, $type, $val, $minSub, $limit, $isActive, $expiredAt, $desc, $id]);
@@ -338,9 +372,36 @@ class ContentModel extends Model
         if ($id <= 0 || !in_array($status, ['hidden', 'approved'], true)) {
             return false;
         }
-        $stmt = $this->db->prepare('UPDATE product_reviews SET status = ? WHERE id = ?');
-        $stmt->execute([$status, $id]);
-        return $stmt->rowCount() > 0;
+        $this->db->beginTransaction();
+        try {
+            $sel = $this->db->prepare('SELECT product_id FROM product_reviews WHERE id = ? LIMIT 1');
+            $sel->execute([$id]);
+            $productId = $sel->fetchColumn();
+            if ($productId === false) {
+                $this->db->rollBack();
+                return false;
+            }
+            // Khóa dòng sản phẩm cha trước để tuần tự hóa tính lại rating_avg khi có nhiều phiên duyệt đồng thời trên InnoDB.
+            $lockProd = $this->db->prepare('SELECT id FROM products WHERE id = ?' . $this->forUpdateSuffix());
+            $lockProd->execute([(int) $productId]);
+
+            $this->db->prepare('UPDATE product_reviews SET status = ? WHERE id = ?')->execute([$status, $id]);
+
+            $avgStmt = $this->db->prepare("SELECT AVG(rating) AS avg_r FROM product_reviews WHERE product_id = ? AND status = 'approved'" . $this->forUpdateSuffix());
+            $avgStmt->execute([(int) $productId]);
+            $avg = $avgStmt->fetchColumn();
+            $nextRating = ($avg !== false && $avg !== null) ? round((float) $avg, 2) : 0;
+            $this->db->prepare('UPDATE products SET rating_avg = ? WHERE id = ?')->execute([$nextRating, (int) $productId]);
+
+            $this->db->commit();
+            return true;
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('ContentModel::setReviewStatus failed [' . get_class($e) . ' code=' . (string) $e->getCode() . ']');
+            return false;
+        }
     }
 
     public function getDashboardStats(string $range = 'all', ?string $dateFrom = null, ?string $dateTo = null): array
@@ -516,13 +577,12 @@ class ContentModel extends Model
     public function saveChatbotSettings(array $input): array
     {
         $this->ensureSiteSettingsTable();
-        $enabled = !empty($input['enabled']) && (string) $input['enabled'] !== '0' && (string) $input['enabled'] !== 'false';
+        $enabled = Model::parseBoolFlag($input['enabled'] ?? false, false);
         $provider = strtolower(trim((string) ($input['provider'] ?? 'auto')));
         if (!in_array($provider, ['auto', 'huggingface', 'gemini', 'local'], true)) {
             $provider = 'auto';
         }
-        $fallbackToGemini = !isset($input['fallback_to_gemini'])
-            || (!empty($input['fallback_to_gemini']) && (string) $input['fallback_to_gemini'] !== '0' && (string) $input['fallback_to_gemini'] !== 'false');
+        $fallbackToGemini = Model::parseBoolFlag($input['fallback_to_gemini'] ?? true, true);
 
         $hfModel = trim((string) ($input['hf_model'] ?? ''));
         if ($hfModel === '') {

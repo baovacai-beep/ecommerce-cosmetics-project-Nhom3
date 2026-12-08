@@ -28,6 +28,14 @@ class VnPayService
         return $cfg['tmn_code'] !== '' && $cfg['hash_secret'] !== '';
     }
 
+    public static function isLocalSandboxAllowed(): bool
+    {
+        if (self::isConfigured()) {
+            return false;
+        }
+        return class_exists('App') && App::isLocalDemoMode();
+    }
+
     private static function localDevSecret(): string
     {
         $cfg = self::getConfig();
@@ -121,7 +129,7 @@ class VnPayService
             return ['valid_sig' => false, 'success' => false, 'message' => 'Thiếu chữ ký hoặc mã giao dịch VNPay.'];
         }
 
-        $isLocalDev = ($vnpParams['vnp_SandboxMode'] ?? '') === 'local_dev' && !self::isConfigured();
+        $isLocalDev = ($vnpParams['vnp_SandboxMode'] ?? '') === 'local_dev' && self::isLocalSandboxAllowed();
         $secret = $isLocalDev ? self::localDevSecret() : self::getConfig()['hash_secret'];
         if ($secret === '') {
             return ['valid_sig' => false, 'success' => false, 'message' => 'Chưa cấu hình VNPAY_HASH_SECRET để xác thực chữ ký.'];
@@ -132,6 +140,21 @@ class VnPayService
             return ['valid_sig' => false, 'success' => false, 'message' => 'Chữ ký bảo mật VNPay không hợp lệ (Invalid Signature).'];
         }
 
+        $rawVnpAmt = trim((string) ($vnpParams['vnp_Amount'] ?? ''));
+        $vndAmount = null;
+        if (preg_match('/^\d+$/D', $rawVnpAmt) === 1) {
+            if ($rawVnpAmt === '0') {
+                $vndAmount = 0;
+            } elseif (strlen($rawVnpAmt) >= 3 && str_ends_with($rawVnpAmt, '00')) {
+                $vndStr = ltrim(substr($rawVnpAmt, 0, -2), '0');
+                $vndStr = $vndStr === '' ? '0' : $vndStr;
+                $validated = filter_var($vndStr, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 4294967295]]);
+                if ($validated !== false) {
+                    $vndAmount = (int) $validated;
+                }
+            }
+        }
+
         $respCode = (string) ($vnpParams['vnp_ResponseCode'] ?? '');
         $txStatus = (string) ($vnpParams['vnp_TransactionStatus'] ?? $respCode);
         $isSuccess = ($respCode === '00' && $txStatus === '00');
@@ -139,9 +162,10 @@ class VnPayService
         return [
             'valid_sig' => true,
             'success' => $isSuccess,
+            'is_local_sandbox' => $isLocalDev,
             'order_code' => (string) ($vnpParams['vnp_TxnRef'] ?? ''),
-            'amount' => (int) (((int) ($vnpParams['vnp_Amount'] ?? 0)) / 100),
-            'transaction_no' => (string) ($vnpParams['vnp_TransactionNo'] ?? ''),
+            'amount' => $vndAmount,
+            'transaction_no' => trim((string) ($vnpParams['vnp_TransactionNo'] ?? '')),
             'response_code' => $respCode,
             'bank_code' => (string) ($vnpParams['vnp_BankCode'] ?? ''),
             'pay_date' => (string) ($vnpParams['vnp_PayDate'] ?? ''),

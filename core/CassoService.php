@@ -213,13 +213,17 @@ class CassoService
                 continue;
             }
 
-            $amt = (int) ($tx['amount'] ?? 0);
-            if ($amt <= 0 || $amt < $expectedAmount) {
+            $amt = Model::parseStrictVndAmount($tx['amount'] ?? null, false);
+            if ($amt === null || $amt < $expectedAmount) {
                 continue;
             }
 
-            $txId = trim((string) ($tx['tid'] ?? $tx['id'] ?? ''));
-            if ($txId !== '' && isset($usedLookup[$txId])) {
+            $rawTid = $tx['tid'] ?? $tx['id'] ?? null;
+            if (!is_scalar($rawTid) || is_bool($rawTid)) {
+                continue;
+            }
+            $txId = trim((string) $rawTid);
+            if ($txId === '' || $txId === '0' || isset($usedLookup[$txId])) {
                 continue;
             }
 
@@ -239,7 +243,7 @@ class CassoService
 
             if ($matched) {
                 return [
-                    'transaction_id' => $txId !== '' ? $txId : ('CASSO-' . md5($rawDesc . '|' . $amt . '|' . ($tx['when'] ?? ''))),
+                    'transaction_id' => $txId,
                     'amount' => $amt,
                     'description' => (string) ($tx['description'] ?? ''),
                     'when' => (string) ($tx['when'] ?? ''),
@@ -282,7 +286,10 @@ class CassoService
             $records = array_values(array_filter($data, 'is_array'));
         }
 
-        return array_values(array_filter($records, static fn(array $tx): bool => (int) ($tx['amount'] ?? 0) > 0));
+        return array_values(array_filter(
+            $records,
+            static fn(array $tx): bool => Model::parseStrictVndAmount($tx['amount'] ?? null, false) !== null
+        ));
     }
 
     public static function verifyTransfer(string $orderCode, int $expectedAmount, array $options = []): array
@@ -308,6 +315,13 @@ class CassoService
         }
 
         if ($cfg['api_key'] === '' || !function_exists('curl_init')) {
+            if (!class_exists('App') || !App::isLocalDemoMode()) {
+                return [
+                    'verified' => false,
+                    'mode' => 'not_configured',
+                    'message' => 'Chưa cấu hình cổng đối soát chuyển khoản tự động (chỉ bật mô phỏng khi BAKEMATE_LOCAL_DEMO=1 trên CSDL demo cô lập).',
+                ];
+            }
             return [
                 'verified' => true,
                 'mode' => 'simulation_fallback',
@@ -317,7 +331,7 @@ class CassoService
                     'description' => VietQrBankService::buildTransferMemo($orderCode),
                     'when' => date('Y-m-d H:i:s'),
                 ],
-                'message' => 'Đã xác nhận thanh toán theo chế độ mô phỏng đồ án (chưa cấu hình CASSO_API_KEY).',
+                'message' => 'Đã xác nhận thanh toán theo chế độ DEMO cục bộ (BAKEMATE_LOCAL_DEMO=1, không phải giao dịch ngân hàng thật).',
             ];
         }
 
