@@ -5,17 +5,15 @@ require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'core' . DIRECTORY_SEPARAT
 
 class StaffController extends Controller
 {
-    public function index(): void
+    private function requireGetJson(): void
     {
-        $orderModel = $this->model('OrderModel');
-        $productModel = $this->model('ProductModel');
-        $contentModel = $this->model('ContentModel');
+        if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
+            $this->jsonResponse('error', 405, [], 'Phương thức HTTP không được hỗ trợ.');
+        }
+    }
 
-        $orders = $orderModel->getFilteredOrders();
-        $variants = $productModel->getAllVariantsForStaff();
-        $contacts = $contentModel->getAllContacts();
-        $filterMeta = $productModel->getFilterMetadata();
-
+    private function buildStaffStats(array $orders, array $variants, array $contacts): array
+    {
         $pendingCount = 0;
         $preparingCount = 0;
         foreach ($orders as $o) {
@@ -27,7 +25,7 @@ class StaffController extends Controller
         }
         $lowStockCount = 0;
         foreach ($variants as $v) {
-            if ((int) $v['stock_qty'] > 0 && (int) $v['stock_qty'] <= 10) {
+            if ((int) ($v['stock_qty'] ?? 0) > 0 && (int) ($v['stock_qty'] ?? 0) <= 10) {
                 $lowStockCount++;
             }
         }
@@ -38,6 +36,78 @@ class StaffController extends Controller
             }
         }
 
+        return [
+            'pending_orders' => $pendingCount,
+            'preparing_orders' => $preparingCount,
+            'low_stock_variants' => $lowStockCount,
+            'new_contacts' => $newContactCount,
+        ];
+    }
+
+    private function loadStaffSnapshot(): array
+    {
+        $orders = $this->model('OrderModel')->getFilteredOrders();
+        $variants = $this->model('ProductModel')->getAllVariantsForStaff();
+        $contacts = $this->model('ContentModel')->getAllContacts();
+        $stats = $this->buildStaffStats($orders, $variants, $contacts);
+
+        $pendingOrders = [];
+        foreach ($orders as $o) {
+            if (in_array((string) ($o['status'] ?? ''), ['pending', 'preparing'], true)) {
+                $pendingOrders[] = [
+                    'id' => (int) $o['id'],
+                    'order_code' => (string) $o['order_code'],
+                    'customer_name' => (string) $o['customer_name'],
+                    'customer_phone' => (string) $o['customer_phone'],
+                    'status' => (string) $o['status'],
+                ];
+                if (count($pendingOrders) >= 8) {
+                    break;
+                }
+            }
+        }
+
+        $lowStock = [];
+        $variantStocks = [];
+        foreach ($variants as $v) {
+            $qty = (int) ($v['stock_qty'] ?? 0);
+            $variantStocks[] = [
+                'product_id' => (int) $v['product_id'],
+                'option_index' => (int) $v['option_index'],
+                'stock_qty' => $qty,
+                'stock_status' => (string) ($v['stock_status'] ?? 'in_stock'),
+            ];
+            if ($qty > 0 && $qty <= 10 && count($lowStock) < 8) {
+                $lowStock[] = [
+                    'product_id' => (int) $v['product_id'],
+                    'option_index' => (int) $v['option_index'],
+                    'product_name' => (string) $v['product_name'],
+                    'short_label' => (string) $v['short_label'],
+                    'sku_display' => (string) $v['sku_display'],
+                    'stock_qty' => $qty,
+                ];
+            }
+        }
+
+        return [
+            'stats' => $stats,
+            'pending_orders' => $pendingOrders,
+            'low_stock' => $lowStock,
+            'variant_stocks' => $variantStocks,
+        ];
+    }
+
+    public function index(): void
+    {
+        $orderModel = $this->model('OrderModel');
+        $productModel = $this->model('ProductModel');
+        $contentModel = $this->model('ContentModel');
+
+        $orders = $orderModel->getFilteredOrders();
+        $variants = $productModel->getAllVariantsForStaff();
+        $contacts = $contentModel->getAllContacts();
+        $filterMeta = $productModel->getFilterMetadata();
+
         $this->view('pages/staff', [
             'pageTitle' => 'Bàn làm việc Nhân viên | BakeMate',
             'activeNav' => 'staff',
@@ -45,18 +115,21 @@ class StaffController extends Controller
             'variants' => $variants,
             'categories' => $filterMeta['categories'] ?? [],
             'contacts' => $contacts,
-            'staffStats' => [
-                'pending_orders' => $pendingCount,
-                'preparing_orders' => $preparingCount,
-                'low_stock_variants' => $lowStockCount,
-                'new_contacts' => $newContactCount,
-            ],
+            'staffStats' => $this->buildStaffStats($orders, $variants, $contacts),
         ]);
+    }
+
+    public function ajaxStats(): void
+    {
+        Rbac::requireRolesJson(['staff', 'admin']);
+        $this->requireGetJson();
+        $this->jsonResponse('success', 200, $this->loadStaffSnapshot(), 'OK');
     }
 
     public function ajaxOrderDetail(): void
     {
         Rbac::requireRolesJson(['staff', 'admin']);
+        $this->requireGetJson();
         $orderId = (int) ($_GET['order_id'] ?? 0);
         if ($orderId <= 0) {
             $this->jsonResponse('error', 400, [], 'Mã đơn hàng không hợp lệ.');
@@ -73,14 +146,26 @@ class StaffController extends Controller
         $actor = Rbac::requireRolesJson(['staff', 'admin']);
         $this->requirePostJson();
         $in = $this->jsonInput();
+        $orderId = (int) ($in['order_id'] ?? 0);
+        if ($orderId <= 0) {
+            $this->jsonResponse('error', 422, [], 'Mã đơn hàng không hợp lệ.');
+        }
         $res = $this->model('OrderModel')->updateOrderStatus(
-            (int) ($in['order_id'] ?? 0),
+            $orderId,
             trim((string) ($in['status'] ?? '')),
             $actor,
             trim((string) ($in['note'] ?? ''))
         );
         if (empty($res['ok'])) {
             $this->jsonResponse('error', 422, [], $res['message']);
+        }
+        $snapshot = $this->loadStaffSnapshot();
+        $res['order_id'] = $orderId;
+        $res['stats'] = $snapshot['stats'];
+        $res['pending_orders'] = $snapshot['pending_orders'];
+        if (($res['status'] ?? '') === 'cancelled') {
+            $res['low_stock'] = $snapshot['low_stock'];
+            $res['variant_stocks'] = $snapshot['variant_stocks'];
         }
         $this->jsonResponse('success', 200, $res, $res['message']);
     }
@@ -90,11 +175,34 @@ class StaffController extends Controller
         $actor = Rbac::requireRolesJson(['staff', 'admin']);
         $this->requirePostJson();
         $in = $this->jsonInput();
-        $res = $this->model('OrderModel')->markOrderPaid((int) ($in['order_id'] ?? 0), null, $actor);
+        $orderId = (int) ($in['order_id'] ?? 0);
+        if ($orderId <= 0) {
+            $this->jsonResponse('error', 422, [], 'Mã đơn hàng không hợp lệ.');
+        }
+        $res = $this->model('OrderModel')->markOrderPaid($orderId, null, $actor);
         if (empty($res['ok'])) {
             $this->jsonResponse('error', 422, [], $res['message']);
         }
-        $this->jsonResponse('success', 200, [], $res['message']);
+        $snapshot = $this->loadStaffSnapshot();
+        $this->jsonResponse('success', 200, [
+            'order_id' => $orderId,
+            'payment_status' => 'paid',
+            'can_manual_confirm' => false,
+            'stats' => $snapshot['stats'],
+        ], $res['message']);
+    }
+
+    public function ajaxStockHistory(): void
+    {
+        Rbac::requireRolesJson(['staff', 'admin']);
+        $this->requireGetJson();
+        $productId = filter_var($_GET['product_id'] ?? null, FILTER_VALIDATE_INT);
+        $optionIndex = filter_var($_GET['option_index'] ?? null, FILTER_VALIDATE_INT);
+        if ($productId === false || $productId <= 0 || $optionIndex === false || $optionIndex < 0 || $optionIndex > 255) {
+            $this->jsonResponse('error', 422, [], 'Thông tin biến thể không hợp lệ.');
+        }
+        $history = $this->model('ProductModel')->getStockHistory($productId, $optionIndex);
+        $this->jsonResponse('success', 200, ['history' => $history], 'OK');
     }
 
     public function ajaxUpdateStock(): void
@@ -104,17 +212,27 @@ class StaffController extends Controller
         $in = $this->jsonInput();
 
         $productId = (int) ($in['product_id'] ?? 0);
-        $optionIndex = filter_var($in['option_index'] ?? null, FILTER_VALIDATE_INT);
-        $stockQty = filter_var($in['stock_qty'] ?? null, FILTER_VALIDATE_INT);
-        $expectedQty = array_key_exists('expected_qty', $in) ? filter_var($in['expected_qty'], FILTER_VALIDATE_INT) : null;
-        if ($optionIndex === false || $optionIndex < 0) {
-            $this->jsonResponse('error', 422, [], 'Thiếu thông tin biến thể (option_index) cần cập nhật tồn kho.');
+        $rawOption = $in['option_index'] ?? null;
+        $rawStock = $in['stock_qty'] ?? null;
+        $hasExpected = array_key_exists('expected_qty', $in);
+        $rawExpected = $hasExpected ? $in['expected_qty'] : null;
+
+        $optionIndex = is_bool($rawOption) ? false : filter_var($rawOption, FILTER_VALIDATE_INT);
+        $stockQty = is_bool($rawStock) ? false : filter_var($rawStock, FILTER_VALIDATE_INT);
+        $expectedQty = $hasExpected
+            ? (is_bool($rawExpected) ? false : filter_var($rawExpected, FILTER_VALIDATE_INT))
+            : null;
+        if ($productId <= 0 || $optionIndex === false || $optionIndex < 0 || $optionIndex > 255) {
+            $this->jsonResponse('error', 422, [], 'Thiếu thông tin biến thể cần cập nhật tồn kho.');
         }
-        if ($stockQty === false || $stockQty < 0 || $expectedQty === false) {
-            $this->jsonResponse('error', 422, [], 'Số lượng tồn kho mới phải là số nguyên không âm.');
+        if ($stockQty === false || $stockQty < 0 || $stockQty > 4294967295 || $expectedQty === false || ($expectedQty !== null && $expectedQty < 0)) {
+            $this->jsonResponse('error', 422, [], 'Số lượng tồn kho mới phải là số nguyên không âm trong giới hạn cho phép.');
         }
 
         $note = trim((string) ($in['note'] ?? ''));
+        if (mb_strlen($note, 'UTF-8') > 500) {
+            $this->jsonResponse('error', 422, [], 'Ghi chú điều chỉnh tồn kho tối đa 500 ký tự.');
+        }
 
         $res = $this->model('ProductModel')->updateVariantStock(
             $productId,
@@ -128,6 +246,9 @@ class StaffController extends Controller
         if (empty($res['ok'])) {
             $this->jsonResponse('error', 422, [], $res['message']);
         }
+        $snapshot = $this->loadStaffSnapshot();
+        $res['stats'] = $snapshot['stats'];
+        $res['low_stock'] = $snapshot['low_stock'];
         $this->jsonResponse('success', 200, $res, $res['message']);
     }
 
@@ -136,12 +257,34 @@ class StaffController extends Controller
         $actor = Rbac::requireRolesJson(['staff', 'admin']);
         $this->requirePostJson();
         $in = $this->jsonInput();
-        $ok = $this->model('ContentModel')->updateContact(
-            (int) ($in['contact_id'] ?? 0),
-            trim((string) ($in['status'] ?? 'resolved')),
-            trim((string) ($in['reply'] ?? '')),
+        $contactId = (int) ($in['contact_id'] ?? 0);
+        $status = trim((string) ($in['status'] ?? 'resolved'));
+        $reply = trim((string) ($in['reply'] ?? ''));
+        if ($contactId <= 0) {
+            $this->jsonResponse('error', 422, [], 'Mã yêu cầu hỗ trợ không hợp lệ.');
+        }
+        if (!in_array($status, ['new', 'in_progress', 'resolved'], true)) {
+            $this->jsonResponse('error', 422, [], 'Trạng thái xử lý liên hệ không hợp lệ.');
+        }
+        if (mb_strlen($reply, 'UTF-8') > 2000) {
+            $this->jsonResponse('error', 422, [], 'Nội dung phản hồi tối đa 2000 ký tự.');
+        }
+
+        $contentModel = $this->model('ContentModel');
+        $ok = $contentModel->updateContact(
+            $contactId,
+            $status,
+            $reply,
             (int) $actor['id']
         );
-        $this->jsonResponse($ok ? 'success' : 'error', $ok ? 200 : 400, [], $ok ? 'Đã lưu phản hồi hỗ trợ trong hệ thống.' : 'Không thể cập nhật liên hệ.');
+        if (!$ok) {
+            $this->jsonResponse('error', 404, [], 'Không tìm thấy yêu cầu hỗ trợ cần cập nhật.');
+        }
+        $contact = $contentModel->getContactById($contactId);
+        $snapshot = $this->loadStaffSnapshot();
+        $this->jsonResponse('success', 200, [
+            'contact' => $contact,
+            'stats' => $snapshot['stats'],
+        ], 'Đã lưu phản hồi hỗ trợ trong hệ thống.');
     }
 }

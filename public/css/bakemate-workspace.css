@@ -1214,6 +1214,54 @@ body.bm-workspace-body .admin-notice-topbar {
   }
 }
 
+.bm-side-link:focus-visible,
+.bm-kpi.is-clickable:focus-visible,
+.bm-ws-modal__close:focus-visible,
+.bm-page-btn:focus-visible,
+.bm-sidebar-toggle:focus-visible {
+  outline: 2px solid var(--bm-gold);
+  outline-offset: 2px;
+}
+
+.bm-cancel-pending-note {
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--bm-amber);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .bm-table-tools {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .bm-filter-search,
+  .bm-table-tools > .form-input,
+  .bm-table-tools > .btn {
+    width: 100%;
+    max-width: none;
+    flex: 1 1 auto;
+  }
+  .bm-workspace-topline {
+    align-items: flex-start;
+  }
+  .bm-workspace-topline-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .bm-admin-workspace .php-card {
+    padding: 14px;
+  }
+  .bm-ws-modal-backdrop {
+    padding: 10px;
+  }
+  .bm-ws-modal__head,
+  .bm-ws-modal__body,
+  .bm-ws-modal__foot {
+    padding-inline: 14px;
+  }
+}
+
 @media (max-width: 560px) {
   .bm-workspace-kpis {
     grid-template-columns: minmax(0, 1fr);

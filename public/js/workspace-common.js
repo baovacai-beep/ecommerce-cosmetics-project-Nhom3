@@ -60,7 +60,7 @@
     }
     const n = Number(qty || 0);
     if (n <= 0 || stockStatus === "out_of_stock") {
-      return badge("Hết hàng", "red");
+      return badge(`Hết hàng (${Math.max(0, n)})`, "red");
     }
     if (n <= 10) {
       return badge(`Sắp hết (${n})`, "amber");
@@ -103,11 +103,44 @@
     form.addEventListener("change", () => markFormDirty(form, true));
   }
 
+  const modalOpenerMap = new WeakMap();
+  const FOCUSABLE_SELECTOR = [
+    'a[href]:not([tabindex="-1"])',
+    'button:not([disabled]):not([tabindex="-1"])',
+    'input:not([disabled]):not([type="hidden"]):not([tabindex="-1"])',
+    'select:not([disabled]):not([tabindex="-1"])',
+    'textarea:not([disabled]):not([tabindex="-1"])',
+    '[tabindex]:not([tabindex="-1"])',
+  ].join(", ");
+
+  function getFocusableInside(container) {
+    if (!container) return [];
+    return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+      (node) => !node.closest("[hidden]") && node.offsetParent !== null
+    );
+  }
+
   function openModal(id) {
     const el = document.getElementById(id);
     if (!el) return null;
+    if (document.activeElement instanceof HTMLElement && !el.contains(document.activeElement)) {
+      modalOpenerMap.set(el, document.activeElement);
+    }
     el.hidden = false;
     document.body.style.overflow = "hidden";
+    const dialog = el.querySelector('[role="dialog"]') || el;
+    if (dialog && !dialog.hasAttribute("tabindex")) {
+      dialog.setAttribute("tabindex", "-1");
+    }
+    window.requestAnimationFrame(() => {
+      if (el.hidden) return;
+      const focusables = getFocusableInside(dialog);
+      const firstInput = focusables.find((n) => n.matches("input, select, textarea"));
+      const target = firstInput || focusables[0] || dialog;
+      if (target && typeof target.focus === "function") {
+        target.focus({ preventScroll: true });
+      }
+    });
     return el;
   }
 
@@ -131,6 +164,11 @@
     const anyOpen = document.querySelector(".bm-ws-modal-backdrop:not([hidden])");
     if (!anyOpen) {
       document.body.style.overflow = "";
+      const opener = modalOpenerMap.get(el);
+      modalOpenerMap.delete(el);
+      if (opener && opener.isConnected && typeof opener.focus === "function") {
+        opener.focus({ preventScroll: true });
+      }
     }
     return true;
   }
@@ -148,11 +186,39 @@
         btn.addEventListener("click", () => closeModal(backdrop.id, false));
       });
     });
+    if (document.body.dataset.bmModalKeysBound) return;
+    document.body.dataset.bmModalKeysBound = "1";
     document.addEventListener("keydown", (e) => {
+      const confirmation = document.getElementById("bm-confirm-modal");
+      if (confirmation && confirmation.hidden === false) return;
+      const openModals = Array.from(document.querySelectorAll(".bm-ws-modal-backdrop:not([hidden])"));
+      const top = openModals[openModals.length - 1];
+      if (!top) return;
+
       if (e.key === "Escape") {
-        const openModals = Array.from(document.querySelectorAll(".bm-ws-modal-backdrop:not([hidden])"));
-        const top = openModals[openModals.length - 1];
-        if (top) closeModal(top.id, false);
+        e.preventDefault();
+        closeModal(top.id, false);
+        return;
+      }
+      if (e.key === "Tab") {
+        const dialog = top.querySelector('[role="dialog"]') || top;
+        const focusables = getFocusableInside(dialog);
+        if (!focusables.length) {
+          e.preventDefault();
+          dialog.focus({ preventScroll: true });
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !dialog.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !dialog.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     });
   }
