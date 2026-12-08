@@ -11472,3 +11472,157 @@ textarea:focus-visible {
     flex-direction: column;
   }
 }
+
+/* Hộp thư & Hội thoại hỗ trợ khách hàng (tách biệt với AI Chatbot Hỏi làm bánh) */
+.support-ticket-list {
+  display: grid;
+  gap: 12px;
+}
+
+.support-ticket-card {
+  border: 1px solid #eadbc6;
+  border-radius: 12px;
+  padding: 14px;
+  background: #fffdf9;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.support-ticket-card__meta {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.support-ticket-card__title {
+  color: #70452b;
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0 0 4px;
+}
+
+.support-ticket-card__preview {
+  color: #5c402d;
+  font-size: 13.5px;
+  margin: 6px 0 0;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.support-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.support-status-pill--new {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.support-status-pill--in_progress {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.support-status-pill--resolved {
+  background: #ecfdf5;
+  color: #15803d;
+}
+
+.cust-support-chat {
+  border: 1px solid #eadbc6;
+  border-radius: 12px;
+  background: #faf6f0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cust-support-chat__messages {
+  max-height: 330px;
+  min-height: 180px;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cust-chat-msg {
+  display: flex;
+  flex-direction: column;
+  max-width: 82%;
+}
+
+.cust-chat-msg--staff {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.cust-chat-msg--customer {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.cust-chat-msg__meta {
+  font-size: 11.5px;
+  color: #8c6f5a;
+  margin-bottom: 3px;
+}
+
+.cust-chat-msg__bubble {
+  padding: 9px 13px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cust-chat-msg--staff .cust-chat-msg__bubble {
+  background: #ffffff;
+  color: #4a2e19;
+  border: 1px solid #eadbc6;
+  border-bottom-left-radius: 4px;
+}
+
+.cust-chat-msg--customer .cust-chat-msg__bubble {
+  background: #70452b;
+  color: #ffffff;
+  border-bottom-right-radius: 4px;
+}
+
+.cust-support-chat__compose {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #ffffff;
+  border-top: 1px solid #eadbc6;
+  align-items: flex-end;
+}
+
+.cust-support-chat__compose textarea {
+  flex: 1 1 auto;
+  min-height: 44px;
+  max-height: 110px;
+  resize: vertical;
+}
+
+@media (max-width: 640px) {
+  .cust-chat-msg {
+    max-width: 92%;
+  }
+  .cust-support-chat__compose {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

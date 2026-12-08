@@ -287,6 +287,8 @@ class DatabaseBootstrap
             $sqlitePdo->exec('CREATE INDEX IF NOT EXISTS idx_otp_email ON otp_tokens(email)');
             $sqlitePdo->exec('CREATE INDEX IF NOT EXISTS idx_rfav_recipe ON recipe_favorites(recipe_id)');
             $sqlitePdo->exec('CREATE INDEX IF NOT EXISTS idx_rrev_recipe_status ON recipe_reviews(recipe_id, status)');
+            $sqlitePdo->exec('CREATE INDEX IF NOT EXISTS idx_cmsg_contact_id ON contact_messages(contact_id, id)');
+            $sqlitePdo->exec('CREATE INDEX IF NOT EXISTS idx_cmsg_sender_user ON contact_messages(sender_user_id)');
             $sqlitePdo->commit();
         } catch (Throwable $e) {
             if ($sqlitePdo->inTransaction()) {

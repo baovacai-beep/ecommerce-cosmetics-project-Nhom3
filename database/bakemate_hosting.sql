@@ -6,7 +6,7 @@
 -- Note: Khong chua CREATE DATABASE / USE va khong chua Stored Procedure DEFINER
 --       giup import tuong thich 100% tren phpMyAdmin / cPanel Shared Hosting.
 -- Specification:
---   - 33 Normalized Tables (3NF - Third Normal Form)
+--   - 34 Normalized Tables (3NF - Third Normal Form)
 --   - Full Seed Data: 23 Products, 8 Recipes, 8 Blog Posts, 4 Seed Users, 2 Coupons
 -- ============================================================================
 
@@ -42,6 +42,7 @@ DROP TABLE IF EXISTS brands;
 DROP TABLE IF EXISTS subcategories;
 DROP TABLE IF EXISTS categories;
 DROP TABLE IF EXISTS blog_posts;
+DROP TABLE IF EXISTS contact_messages;
 DROP TABLE IF EXISTS contacts;
 DROP TABLE IF EXISTS security_logs;
 DROP TABLE IF EXISTS otp_tokens;
@@ -462,6 +463,20 @@ CREATE TABLE contacts (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_cnt_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_cnt_handler FOREIGN KEY (handled_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE contact_messages (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    contact_id INT UNSIGNED NOT NULL,
+    sender_user_id INT UNSIGNED NULL,
+    sender_role ENUM('customer', 'staff', 'admin') NOT NULL,
+    sender_name VARCHAR(120) NOT NULL,
+    message TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_cmsg_contact_id (contact_id, id),
+    INDEX idx_cmsg_sender_user (sender_user_id),
+    CONSTRAINT fk_cmsg_contact FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_cmsg_sender FOREIGN KEY (sender_user_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE order_status_logs (

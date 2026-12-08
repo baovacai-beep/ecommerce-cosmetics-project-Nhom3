@@ -27,7 +27,11 @@
     let recipePreviewId = 0;
     let recipeEdit = {};
     let blogEdit = {};
-    let productImages = [];
+    let galleryItems = [];
+    const MAX_PRODUCT_IMAGES = 8;
+    const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+    const MAX_BATCH_BYTES = 6 * 1024 * 1024;
+    const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
     const expandedProducts = new Set();
     const saving = new Set();
 
@@ -373,23 +377,84 @@
       ]));
     }
 
+    function clearGalleryItems() {
+      for (const item of galleryItems) {
+        if (item.type === "new" && item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      }
+      galleryItems = [];
+    }
+
+    function addPendingFiles(fileList) {
+      const files = [...(fileList || [])];
+      if (!files.length) return;
+      let pendingBytes = galleryItems.reduce((sum, it) => sum + (it.type === "new" ? (it.file?.size || 0) : 0), 0);
+      const errors = [];
+      let added = 0;
+
+      for (const file of files) {
+        if (galleryItems.length >= MAX_PRODUCT_IMAGES) {
+          errors.push(`Mỗi sản phẩm lưu tối đa ${MAX_PRODUCT_IMAGES} hình ảnh.`);
+          break;
+        }
+        if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+          errors.push(`“${file.name}” không phải ảnh JPG, PNG hoặc WEBP.`);
+          continue;
+        }
+        if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
+          errors.push(`“${file.name}” vượt quá giới hạn 3MB/ảnh.`);
+          continue;
+        }
+        if (pendingBytes + file.size > MAX_BATCH_BYTES) {
+          errors.push(`Tổng dung lượng ảnh mới trong một lần tải không được vượt quá 6MB.`);
+          break;
+        }
+        pendingBytes += file.size;
+        galleryItems.push({ type: "new", file, previewUrl: URL.createObjectURL(file) });
+        added++;
+      }
+
+      $("ap-files").value = "";
+      if (added > 0) {
+        ws.markFormDirty($("admin-prod-form"), true);
+      }
+      renderImages();
+      if (errors.length) {
+        app.showToast(errors[0], "error");
+      }
+    }
+
     function renderImages() {
       const thumbnails = $("ap-existing-images");
-      thumbnails.innerHTML = productImages.map((path, index) => `
-        <div class="bm-img-thumb"><img src="${esc(app.assetUrl(path))}" alt="Ảnh sản phẩm ${index + 1}">
-        <button type="button" data-remove-image="${index}" aria-label="Bỏ ảnh ${index + 1}">×</button></div>`).join("");
-      for (const file of $("ap-files").files) {
-        const thumb = document.createElement("div");
-        thumb.className = "bm-img-thumb";
-        const image = new Image();
-        const url = URL.createObjectURL(file);
-        image.alt = file.name;
-        image.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
-        image.addEventListener("error", () => URL.revokeObjectURL(url), { once: true });
-        image.src = url;
-        thumb.append(image);
-        thumbnails.append(thumb);
+      if (!galleryItems.length) {
+        thumbnails.innerHTML = `<div style="font-size:12.5px;color:#8c6f5a;">Chưa có hình ảnh nào. Hãy tải ảnh lên bên dưới (ảnh đầu tiên sẽ là ảnh đại diện).</div>`;
+        return;
       }
+      thumbnails.innerHTML = galleryItems.map((item, index) => {
+        const src = item.type === "existing" ? app.assetUrl(item.path) : item.previewUrl;
+        const label = item.type === "new" ? `Mới: ${item.file.name}` : `Ảnh sản phẩm ${index + 1}`;
+        const isMain = index === 0;
+        return `
+          <div class="bm-img-thumb bm-img-thumb--card ${isMain ? "is-main" : ""}" data-gallery-idx="${index}">
+            <div class="bm-img-thumb__media">
+              <img src="${esc(src)}" alt="${esc(label)}">
+              ${isMain ? '<span class="bm-img-thumb__badge">Ảnh đại diện</span>' : ""}
+              ${item.type === "new" ? '<span class="bm-img-thumb__new">Mới</span>' : ""}
+            </div>
+            <div class="bm-img-thumb__controls">
+              <button type="button" class="bm-img-ctrl-btn" data-gallery-action="left" data-gallery-idx="${index}" ${index === 0 ? "disabled" : ""} title="Chuyển sang trái" aria-label="Chuyển ảnh ${index + 1} sang trái">&larr;</button>
+              <button type="button" class="bm-img-ctrl-btn" data-gallery-action="right" data-gallery-idx="${index}" ${index === galleryItems.length - 1 ? "disabled" : ""} title="Chuyển sang phải" aria-label="Chuyển ảnh ${index + 1} sang phải">&rarr;</button>
+              ${!isMain ? `<button type="button" class="bm-img-ctrl-btn bm-img-ctrl-btn--main" data-gallery-action="main" data-gallery-idx="${index}" title="Chọn làm ảnh đại diện">Ảnh chính</button>` : ""}
+              <button type="button" class="bm-img-ctrl-btn bm-img-ctrl-btn--del" data-gallery-action="remove" data-gallery-idx="${index}" aria-label="Bỏ ảnh ${index + 1}" title="Xóa ảnh">&times;</button>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    function addProductSpec(spec = {}) {
+      editorRow($("ap-specs-list"), `<div class="bm-form-grid">
+          ${field("spec_key", "Tên thông số / mục *", spec.spec_key ?? "", 'required maxlength="120" placeholder="VD: Hướng dẫn sử dụng, Bảo quản..."')}
+          ${field("spec_value", "Nội dung chi tiết *", spec.spec_value ?? "", 'required maxlength="500" placeholder="VD: Bảo quản nơi khô ráo, thoáng mát..."')}
+        </div><div class="bm-actions-cell">${removeRow}</div>`);
     }
 
     function addVariant(variant = {}) {
@@ -418,14 +483,28 @@
     function openProduct(product = {}) {
       const form = $("admin-prod-form");
       setFormFields(form, product);
+      if (!product.id) {
+        $("ap-unit-label").value = "gói";
+      } else if (!Object.hasOwn(product, "unit_label") || !product.unit_label) {
+        $("ap-unit-label").value = "sản phẩm";
+      }
       setText("admin-prod-modal-title", product.id ? "Chỉnh sửa sản phẩm" : "Thêm sản phẩm mới");
+      const openStockBtn = $("btn-ap-open-stock-table");
+      if (openStockBtn) openStockBtn.hidden = !product.id;
+
+      const specsList = $("ap-specs-list");
+      specsList.replaceChildren();
+      (product.specs || []).forEach(addProductSpec);
+
       const list = $("ap-variants-list");
       list.replaceChildren();
       list.dataset.nextIndex = "0";
       const variants = product.variants || [];
       variants.forEach(addVariant);
       if (!variants.length) addVariant();
-      productImages = [...(product.images || [])];
+
+      clearGalleryItems();
+      galleryItems = (product.images || []).filter(Boolean).map((path) => ({ type: "existing", path }));
       renderImages();
       openForm("admin-product-modal", form);
     }
@@ -612,20 +691,278 @@
       ws.openModal(id);
     }
 
+    let activeAdminContactId = 0;
+    let adminChatGen = 0;
+    let adminServerCursorId = 0;
+    let activeAdminBaseContact = null;
+    let adminChatPollTimer = null;
+    let adminPollInFlight = false;
+    let adminPendingRefresh = false;
+    let adminSendInFlightGen = 0;
+    const adminChatMessages = new Map();
+    const ADMIN_CHAT_MAX_PAGES = 5;
+
+    function stopAdminChatPoll() {
+      if (adminChatPollTimer) {
+        clearInterval(adminChatPollTimer);
+        adminChatPollTimer = null;
+      }
+    }
+
+    function isCurrentAdminChat(reqContactId, reqGen) {
+      const modal = $("admin-contact-modal");
+      return reqContactId > 0 && reqContactId === activeAdminContactId && reqGen === adminChatGen && Boolean(modal && !modal.hidden);
+    }
+
+    function resetAdminChatState() {
+      adminChatGen++;
+      activeAdminContactId = 0;
+      adminServerCursorId = 0;
+      activeAdminBaseContact = null;
+      adminPollInFlight = false;
+      adminPendingRefresh = false;
+      adminSendInFlightGen = 0;
+      adminChatMessages.clear();
+      stopAdminChatPoll();
+      const sendBtn = $("acnt-chat-send-btn");
+      if (sendBtn) ws.setButtonLoading(sendBtn, false);
+    }
+
+    const adminContactModalEl = $("admin-contact-modal");
+    if (adminContactModalEl && typeof MutationObserver !== "undefined") {
+      new MutationObserver(() => {
+        if (adminContactModalEl.hidden && activeAdminContactId > 0) {
+          resetAdminChatState();
+        }
+      }).observe(adminContactModalEl, { attributes: true, attributeFilter: ["hidden"] });
+    }
+
+    function renderAdminChatBubble(item) {
+      const isCustomer = String(item.sender_role || "customer") === "customer";
+      const roleLabel = item.sender_role === "admin" ? "Quản trị viên" : (item.sender_role === "staff" ? "Nhân viên" : "Khách hàng");
+      return `
+        <div class="bm-chat-msg ${isCustomer ? "bm-chat-msg--left" : "bm-chat-msg--right"}" data-msg-id="${Number(item.id || 0)}">
+          <div class="bm-chat-msg__meta">
+            <strong>${esc(item.sender_name || roleLabel)}</strong>
+            <span>&middot; ${esc(roleLabel)}</span>
+            <span>&middot; ${esc(dateTime(item.created_at))}</span>
+          </div>
+          <div class="bm-chat-msg__bubble">${esc(item.message || "")}</div>
+        </div>
+      `;
+    }
+
+    function renderAdminChatOrdered(forceScroll = false) {
+      const box = $("acnt-chat-messages");
+      if (!box) return;
+      const wasNearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 80;
+      const ordered = [...adminChatMessages.values()].sort((a, b) => Number(a.id || 0) - Number(b.id || 0));
+      box.innerHTML = ordered.map(renderAdminChatBubble).join("");
+      if (forceScroll || wasNearBottom) {
+        box.scrollTop = box.scrollHeight;
+      }
+    }
+
+    function applyAdminContactHeader(contact) {
+      if (!contact) return;
+      activeAdminBaseContact = contact;
+      const handled = [contact.handled_by_name, contact.handled_at ? dateTime(contact.handled_at) : ""].filter(Boolean);
+      Object.entries({
+        "acnt-name": contact.full_name,
+        "acnt-email": contact.email,
+        "acnt-phone": contact.phone || "Không có",
+        "acnt-topic": contact.topic,
+        "acnt-time": dateTime(contact.created_at),
+        "acnt-handled": handled.length ? `Cập nhật bởi: ${handled.join(" · ")}` : "Chưa có nhân viên xử lý",
+      }).forEach(([id, text]) => setText(id, text || "—"));
+      const stInfo = ws.CONTACT_STATUS[contact.status] || { label: contact.status || "Mới tiếp nhận", color: "gray" };
+      const pillEl = $("acnt-status-pill");
+      if (pillEl) pillEl.innerHTML = ws.badge(stInfo.label, stInfo.color);
+      $("acnt-status").value = contact.status || "new";
+
+      const canChat = Boolean(contact.is_registered_customer ?? contact.user_id);
+      const guestNotice = $("acnt-guest-notice");
+      const chatInput = $("acnt-chat-input");
+      const chatSendBtn = $("acnt-chat-send-btn");
+      if (guestNotice) guestNotice.hidden = canChat;
+      if (chatInput) {
+        chatInput.disabled = !canChat;
+        chatInput.placeholder = canChat
+          ? "Nhập tin nhắn gửi trực tiếp cho khách hàng..."
+          : "Khách chưa đăng nhập — chỉ lưu ghi chú nội bộ bên dưới.";
+      }
+      if (chatSendBtn && adminSendInFlightGen !== adminChatGen) {
+        chatSendBtn.disabled = !canChat;
+      }
+    }
+
+    async function loadAdminContactThread(reqContactId, reqGen, incremental = false) {
+      const box = $("acnt-chat-messages");
+      const syncEl = $("acnt-chat-sync-state");
+      if (!box || !isCurrentAdminChat(reqContactId, reqGen)) {
+        if ($("admin-contact-modal")?.hidden) stopAdminChatPoll();
+        return;
+      }
+      if (incremental && document.visibilityState !== "visible") return;
+      if (adminPollInFlight) {
+        adminPendingRefresh = true;
+        return;
+      }
+      adminPollInFlight = true;
+      if (!incremental && adminChatMessages.size === 0) {
+        box.innerHTML = `<div class="bm-empty-state" style="padding:18px;">Đang tải lịch sử hội thoại...</div>`;
+      }
+      try {
+        let fetchAfter = incremental ? adminServerCursorId : 0;
+        let hasMore = false;
+        let pagesFetched = 0;
+        let addedAny = false;
+        let resetDone = false;
+
+        while (pagesFetched < ADMIN_CHAT_MAX_PAGES) {
+          const res = await get("ajaxContactThread", {
+            contact_id: reqContactId,
+            after_id: fetchAfter,
+          });
+          if (!isCurrentAdminChat(reqContactId, reqGen)) return;
+
+          const contact = res.contact || activeAdminBaseContact;
+          applyAdminContactHeader(contact);
+          if (!incremental && !resetDone) {
+            adminChatMessages.clear();
+            adminServerCursorId = 0;
+            resetDone = true;
+          }
+          if (!adminChatMessages.has(0) && contact) {
+            adminChatMessages.set(0, {
+              id: 0,
+              sender_role: "customer",
+              sender_name: contact.full_name || "Khách hàng",
+              message: contact.message || "",
+              created_at: contact.created_at || "",
+            });
+            addedAny = true;
+          }
+
+          const msgs = Array.isArray(res.messages) ? res.messages : [];
+          let pageMaxId = fetchAfter;
+          for (const m of msgs) {
+            const mid = Number(m.id || 0);
+            if (mid <= 0) continue;
+            if (!adminChatMessages.has(mid)) addedAny = true;
+            adminChatMessages.set(mid, m);
+            if (mid > pageMaxId) pageMaxId = mid;
+          }
+          if (pageMaxId > adminServerCursorId) {
+            adminServerCursorId = pageMaxId;
+          }
+          fetchAfter = adminServerCursorId;
+          hasMore = Boolean(res.has_more);
+          pagesFetched++;
+          if (!hasMore || msgs.length === 0) break;
+        }
+
+        if (!isCurrentAdminChat(reqContactId, reqGen)) return;
+        if (!incremental || addedAny) {
+          renderAdminChatOrdered(!incremental);
+        }
+        if (syncEl) {
+          syncEl.textContent = hasMore ? "Còn tin nhắn mới hơn — nhấn Làm mới để tải tiếp" : "Đã đồng bộ";
+        }
+      } catch (err) {
+        if (!isCurrentAdminChat(reqContactId, reqGen)) return;
+        if (!incremental && adminChatMessages.size === 0) {
+          box.innerHTML = `<div class="bm-empty-state" style="color:#b91c1c;">${esc(err.message || "Không thể tải hội thoại.")}</div>`;
+        }
+        if (syncEl) syncEl.textContent = "Lỗi tải dữ liệu";
+      } finally {
+        if (reqGen === adminChatGen) {
+          adminPollInFlight = false;
+          if (adminPendingRefresh && isCurrentAdminChat(reqContactId, reqGen)) {
+            adminPendingRefresh = false;
+            void loadAdminContactThread(reqContactId, reqGen, true);
+          }
+        }
+      }
+    }
+
     function openContact(contact) {
       const form = $("admin-contact-form");
       form.reset();
-      $("acnt-id").value = contact.id;
-      $("acnt-status").value = contact.status;
+      resetAdminChatState();
+      const nextContactId = Number(contact.id || 0);
+      const nextGen = ++adminChatGen;
+      activeAdminContactId = nextContactId;
+      $("acnt-id").value = String(nextContactId);
       $("acnt-reply").value = contact.staff_reply || "";
-      const handled = [contact.handled_by_name, contact.handled_at ? dateTime(contact.handled_at) : ""].filter(Boolean);
-      Object.entries({
-        "acnt-name": contact.full_name, "acnt-email": contact.email,
-        "acnt-phone": contact.phone, "acnt-topic": contact.topic,
-        "acnt-time": dateTime(contact.created_at), "acnt-handled": handled.join(" · "), "acnt-msg": contact.message,
-      }).forEach(([id, text]) => setText(id, text || "—"));
+      const chatInput = $("acnt-chat-input");
+      if (chatInput) chatInput.value = "";
+      applyAdminContactHeader(contact);
       openForm("admin-contact-modal", form);
+      void loadAdminContactThread(nextContactId, nextGen, false);
+      adminChatPollTimer = setInterval(() => {
+        if (!isCurrentAdminChat(nextContactId, nextGen)) {
+          stopAdminChatPoll();
+          return;
+        }
+        void loadAdminContactThread(nextContactId, nextGen, true);
+      }, 8000);
     }
+
+    $("acnt-refresh-btn")?.addEventListener("click", () => {
+      if (activeAdminContactId > 0) {
+        void loadAdminContactThread(activeAdminContactId, adminChatGen, adminServerCursorId > 0);
+      }
+    });
+
+    $("admin-contact-chat-form")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const reqContactId = activeAdminContactId;
+      const reqGen = adminChatGen;
+      if (!isCurrentAdminChat(reqContactId, reqGen) || adminSendInFlightGen === reqGen) return;
+      const input = $("acnt-chat-input");
+      const sendBtn = $("acnt-chat-send-btn");
+      const text = (input?.value || "").trim();
+      if (!text) {
+        app.showToast("Vui lòng nhập nội dung tin nhắn gửi cho khách hàng.", "error");
+        input?.focus();
+        return;
+      }
+      adminSendInFlightGen = reqGen;
+      ws.setButtonLoading(sendBtn, true, "Đang gửi...");
+      try {
+        const res = await app.postJson("admin", "ajaxSendContactMessage", {
+          contact_id: reqContactId,
+          message: text,
+        });
+        if (!isCurrentAdminChat(reqContactId, reqGen)) return;
+        const item = res.data?.message_item;
+        if (item && Number(item.id || 0) > 0) {
+          // Chỉ gộp hiển thị lạc quan, KHÔNG tự đẩy adminServerCursorId để tránh bỏ sót tin đến trước đó
+          adminChatMessages.set(Number(item.id), item);
+          renderAdminChatOrdered(true);
+        }
+        if (res.data?.contact) applyAdminContactHeader(res.data.contact);
+        if (input && input.value.trim() === text) input.value = "";
+        app.showToast(res.message || "Đã gửi tin nhắn cho khách hàng.", "success");
+        void loadAdminContactThread(reqContactId, reqGen, true);
+        void refreshPanel("contacts").catch(() => {});
+      } catch (err) {
+        if (isCurrentAdminChat(reqContactId, reqGen)) fail(err);
+      } finally {
+        if (reqGen === adminChatGen) {
+          adminSendInFlightGen = 0;
+          ws.setButtonLoading(sendBtn, false);
+        }
+      }
+    });
+
+    $("acnt-chat-input")?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        $("admin-contact-chat-form")?.requestSubmit();
+      }
+    });
 
     function chatbotSaved({ settings }) {
       const enabled = settings.enabled;
@@ -648,10 +985,28 @@
     saveForm("admin-prod-form", "ajaxSaveProduct", "products", (form) => {
       const variants = [...$("ap-variants-list").children].map(readRow);
       if (!variants.length) throw new Error("Cần ít nhất một biến thể.");
+      const specs = [...$("ap-specs-list").children].map(readRow).filter((sp) => (sp.spec_key || "").trim() || (sp.spec_value || "").trim());
       const payload = formData(form);
+      payload.delete("product_images[]");
+      const existingImages = [];
+      const imageOrder = [];
+      let newIdx = 0;
+      for (const item of galleryItems) {
+        if (item.type === "existing") {
+          existingImages.push(item.path);
+          imageOrder.push({ type: "existing", path: item.path });
+        } else if (item.type === "new" && item.file) {
+          payload.append("product_images[]", item.file);
+          imageOrder.push({ type: "new", index: newIdx++ });
+        }
+      }
       payload.set("variants_json", JSON.stringify(variants));
-      payload.set("existing_images_json", JSON.stringify(productImages));
+      payload.set("specs_json", JSON.stringify(specs));
+      payload.set("existing_images_json", JSON.stringify(existingImages));
+      payload.set("image_order_json", JSON.stringify(imageOrder));
       return payload;
+    }, () => {
+      clearGalleryItems();
     });
 
     saveForm("admin-coupon-form", "ajaxSaveCoupon", "coupons", (form) => {
@@ -678,7 +1033,9 @@
     });
     saveForm("admin-contact-form", "ajaxReplyContact", "contacts", () => ({
       contact_id: value("acnt-id"), status: value("acnt-status"), reply: value("acnt-reply"),
-    }));
+    }), () => {
+      resetAdminChatState();
+    });
     saveForm("admin-create-priv-form", "ajaxCreatePrivilegedUser", "users", (form) => {
       const payload = jsonFields(form);
       if (payload.password !== payload.confirm_password) {
@@ -699,7 +1056,7 @@
 
     document.addEventListener("change", async (event) => {
       const input = event.target;
-      if (input.id === "ap-files") renderImages();
+      if (input.id === "ap-files") addPendingFiles(input.files);
       if (input.matches(".js-admin-order-status")) {
         const next = input.value;
         const previous = input.options[0].value;
@@ -773,12 +1130,43 @@
       },
       "#btn-admin-new-prod": () => openProduct(),
       ".js-admin-edit-prod": (button) => openProduct(data(button, "prod")),
+      "#btn-ap-add-spec": () => {
+        addProductSpec();
+        ws.markFormDirty($("admin-prod-form"), true);
+      },
+      ".js-ap-preset-spec": (button) => {
+        addProductSpec({ spec_key: button.dataset.key || "", spec_value: "" });
+        ws.markFormDirty($("admin-prod-form"), true);
+      },
+      "#btn-ap-open-stock-table": async () => {
+        const pid = String(value("ap-id") || "");
+        if (!pid || pid === "0") return;
+        const closed = await ws.closeModal("admin-product-modal", false);
+        if (!closed) return;
+        expandedProducts.add(pid);
+        applyTable(tables.find((table) => table.panel === "products"));
+        const subRow = root.querySelector(`.js-admin-var-subrow[data-parent-prod="${pid}"]`);
+        subRow?.scrollIntoView({ behavior: "smooth", block: "center" });
+      },
       "#btn-ap-add-variant": () => {
         addVariant();
         ws.markFormDirty($("admin-prod-form"), true);
       },
-      "[data-remove-image]": (button) => {
-        productImages.splice(Number(button.dataset.removeImage), 1);
+      "[data-gallery-action]": (button) => {
+        const idx = Number(button.dataset.galleryIdx);
+        const action = button.dataset.galleryAction;
+        if (!Number.isInteger(idx) || idx < 0 || idx >= galleryItems.length) return;
+        if (action === "remove") {
+          const [removed] = galleryItems.splice(idx, 1);
+          if (removed?.type === "new" && removed.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+        } else if (action === "left" && idx > 0) {
+          [galleryItems[idx - 1], galleryItems[idx]] = [galleryItems[idx], galleryItems[idx - 1]];
+        } else if (action === "right" && idx < galleryItems.length - 1) {
+          [galleryItems[idx], galleryItems[idx + 1]] = [galleryItems[idx + 1], galleryItems[idx]];
+        } else if (action === "main" && idx > 0) {
+          const [chosen] = galleryItems.splice(idx, 1);
+          galleryItems.unshift(chosen);
+        }
         renderImages();
         ws.markFormDirty($("admin-prod-form"), true);
       },

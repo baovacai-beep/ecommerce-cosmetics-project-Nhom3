@@ -255,17 +255,28 @@ class ContentModel extends Model
         return (int) $this->db->lastInsertId();
     }
 
+    public function hasContactMessagesTable(): bool
+    {
+        return $this->tableExists('contact_messages');
+    }
+
     public function getAllContacts(): array
     {
+        $hasMsgTable = $this->hasContactMessagesTable();
+        $msgSub = $hasMsgTable
+            ? ', (SELECT COUNT(*) FROM contact_messages cm WHERE cm.contact_id = c.id) AS message_count,
+               (SELECT cm2.created_at FROM contact_messages cm2 WHERE cm2.contact_id = c.id ORDER BY cm2.id DESC LIMIT 1) AS last_message_at'
+            : ', 0 AS message_count, NULL AS last_message_at';
+
         if ($this->columnExists('contacts', 'handled_by')) {
             return $this->db->query(
-                'SELECT c.*, u.full_name AS handled_by_name
+                "SELECT c.*, u.full_name AS handled_by_name{$msgSub}
                  FROM contacts c
                  LEFT JOIN users u ON u.id = c.handled_by
-                 ORDER BY c.id DESC'
+                 ORDER BY c.updated_at DESC, c.id DESC"
             )->fetchAll();
         }
-        return $this->db->query('SELECT * FROM contacts ORDER BY id DESC')->fetchAll();
+        return $this->db->query("SELECT c.*{$msgSub} FROM contacts c ORDER BY c.id DESC")->fetchAll();
     }
 
     public function getContactById(int $id): ?array
@@ -273,20 +284,221 @@ class ContentModel extends Model
         if ($id <= 0) {
             return null;
         }
+        $hasMsgTable = $this->hasContactMessagesTable();
+        $msgSub = $hasMsgTable
+            ? ', (SELECT COUNT(*) FROM contact_messages cm WHERE cm.contact_id = c.id) AS message_count'
+            : ', 0 AS message_count';
+
         if ($this->columnExists('contacts', 'handled_by')) {
             $stmt = $this->db->prepare(
-                'SELECT c.*, u.full_name AS handled_by_name
+                "SELECT c.*, u.full_name AS handled_by_name{$msgSub}
                  FROM contacts c
                  LEFT JOIN users u ON u.id = c.handled_by
                  WHERE c.id = ?
-                 LIMIT 1'
+                 LIMIT 1"
             );
         } else {
-            $stmt = $this->db->prepare('SELECT * FROM contacts WHERE id = ? LIMIT 1');
+            $stmt = $this->db->prepare("SELECT c.*{$msgSub} FROM contacts c WHERE c.id = ? LIMIT 1");
         }
         $stmt->execute([$id]);
         $row = $stmt->fetch();
         return is_array($row) ? $row : null;
+    }
+
+    public function getContactsForUser(int $userId, int $limit = 30): array
+    {
+        if ($userId <= 0) {
+            return [];
+        }
+        $lim = max(1, min(50, $limit));
+        $hasMsgTable = $this->hasContactMessagesTable();
+        $msgCols = $hasMsgTable
+            ? ', (SELECT COUNT(*) FROM contact_messages cm WHERE cm.contact_id = c.id) AS message_count,
+               (SELECT cm2.message FROM contact_messages cm2 WHERE cm2.contact_id = c.id ORDER BY cm2.id DESC LIMIT 1) AS last_message_text,
+               (SELECT cm3.sender_role FROM contact_messages cm3 WHERE cm3.contact_id = c.id ORDER BY cm3.id DESC LIMIT 1) AS last_message_role,
+               (SELECT cm4.created_at FROM contact_messages cm4 WHERE cm4.contact_id = c.id ORDER BY cm4.id DESC LIMIT 1) AS last_message_at'
+            : ', 0 AS message_count, NULL AS last_message_text, NULL AS last_message_role, NULL AS last_message_at';
+
+        // Tuyệt đối KHÔNG truy vấn staff_reply / handled_by (ghi chú nội bộ) cho phía khách hàng
+        $stmt = $this->db->prepare(
+            "SELECT c.id, c.full_name, c.email, c.phone, c.topic, c.message, c.status, c.created_at, c.updated_at{$msgCols}
+             FROM contacts c
+             WHERE c.user_id = ?
+             ORDER BY c.updated_at DESC, c.id DESC
+             LIMIT {$lim}"
+        );
+        $stmt->execute([$userId]);
+        return $stmt->fetchAll();
+    }
+
+    public function getContactMessagesPage(int $contactId, int $afterId = 0, int $limit = 100): array
+    {
+        if ($contactId <= 0 || !$this->hasContactMessagesTable()) {
+            return ['messages' => [], 'has_more' => false];
+        }
+        $lim = max(1, min(100, $limit));
+        $fetchLim = $lim + 1;
+        $after = max(0, $afterId);
+        $stmt = $this->db->prepare(
+            "SELECT id, contact_id, sender_user_id, sender_role, sender_name, message, created_at
+             FROM contact_messages
+             WHERE contact_id = ? AND id > ?
+             ORDER BY id ASC
+             LIMIT {$fetchLim}"
+        );
+        $stmt->execute([$contactId, $after]);
+        $rows = $stmt->fetchAll();
+        $hasMore = count($rows) > $lim;
+        if ($hasMore) {
+            $rows = array_slice($rows, 0, $lim);
+        }
+        return ['messages' => $rows, 'has_more' => $hasMore];
+    }
+
+    public function getContactMessages(int $contactId, int $afterId = 0, int $limit = 100): array
+    {
+        return $this->getContactMessagesPage($contactId, $afterId, $limit)['messages'];
+    }
+
+    public function getContactThreadForStaff(int $contactId, int $afterId = 0, int $limit = 100): ?array
+    {
+        $contact = $this->getContactById($contactId);
+        if (!$contact) {
+            return null;
+        }
+        $contact['is_registered_customer'] = !empty($contact['user_id']);
+        $page = $this->getContactMessagesPage($contactId, $afterId, $limit);
+        return [
+            'contact' => $contact,
+            'messages' => $page['messages'],
+            'has_more' => $page['has_more'],
+            'chat_supported' => $this->hasContactMessagesTable(),
+        ];
+    }
+
+    public function getContactThreadForCustomer(int $contactId, int $userId, int $afterId = 0, int $limit = 100): ?array
+    {
+        if ($contactId <= 0 || $userId <= 0) {
+            return null;
+        }
+        // Tuyệt đối chỉ trả về hội thoại thuộc sở hữu user_id đang đăng nhập và KHÔNG lộ staff_reply nội bộ
+        $stmt = $this->db->prepare(
+            'SELECT id, full_name, email, phone, topic, message, status, created_at, updated_at
+             FROM contacts
+             WHERE id = ? AND user_id = ?
+             LIMIT 1'
+        );
+        $stmt->execute([$contactId, $userId]);
+        $contact = $stmt->fetch();
+        if (!is_array($contact)) {
+            return null;
+        }
+        $page = $this->getContactMessagesPage($contactId, $afterId, $limit);
+        return [
+            'contact' => $contact,
+            'messages' => $page['messages'],
+            'has_more' => $page['has_more'],
+            'chat_supported' => $this->hasContactMessagesTable(),
+        ];
+    }
+
+    public function addContactMessage(int $contactId, array $actor, string $message, bool $requireOwner = false): array
+    {
+        if ($contactId <= 0) {
+            return ['ok' => false, 'code' => 422, 'message' => 'Mã hội thoại hỗ trợ không hợp lệ.'];
+        }
+        if (!$this->hasContactMessagesTable()) {
+            return ['ok' => false, 'code' => 503, 'message' => 'Hệ thống chưa khởi tạo bảng hội thoại hỗ trợ (contact_messages).'];
+        }
+        $cleanMsg = trim($message);
+        if ($cleanMsg === '' || mb_strlen($cleanMsg, 'UTF-8') > 2000) {
+            return ['ok' => false, 'code' => 422, 'message' => 'Nội dung tin nhắn phải từ 1 đến 2.000 ký tự.'];
+        }
+
+        $actorId = (int) ($actor['id'] ?? 0);
+        $rawRole = strtolower(trim((string) ($actor['role'] ?? 'customer')));
+        $senderRole = in_array($rawRole, ['customer', 'staff', 'admin'], true) ? $rawRole : 'customer';
+        $senderName = mb_substr(trim((string) ($actor['full_name'] ?? '')) ?: 'Thành viên BakeMate', 0, 120, 'UTF-8');
+        if ($actorId <= 0) {
+            return ['ok' => false, 'code' => 401, 'message' => 'Phiên đăng nhập không hợp lệ.'];
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->beginTransaction();
+        try {
+            $cStmt = $this->db->prepare('SELECT id, user_id, status FROM contacts WHERE id = ? LIMIT 1' . $this->forUpdateSuffix());
+            $cStmt->execute([$contactId]);
+            $contact = $cStmt->fetch();
+            if (!is_array($contact)) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy yêu cầu hỗ trợ.'];
+            }
+
+            $ownerUserId = (int) ($contact['user_id'] ?? 0);
+            if ($requireOwner) {
+                if ($ownerUserId !== $actorId) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy hội thoại hỗ trợ thuộc tài khoản của bạn.'];
+                }
+            } else {
+                if ($ownerUserId <= 0) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'code' => 422, 'message' => 'Yêu cầu này do khách chưa đăng nhập gửi nên không có hộp thư trò chuyện trên web. Vui lòng liên hệ qua SĐT/Email và lưu ghi chú nội bộ.'];
+                }
+            }
+
+            $ins = $this->db->prepare(
+                'INSERT INTO contact_messages (contact_id, sender_user_id, sender_role, sender_name, message, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?)'
+            );
+            $ins->execute([$contactId, $actorId, $senderRole, $senderName, $cleanMsg, $now]);
+            $msgId = (int) $this->db->lastInsertId();
+
+            $curStatus = (string) ($contact['status'] ?? 'new');
+            $nextStatus = $curStatus;
+            if (!$requireOwner) {
+                if ($curStatus === 'new') {
+                    $nextStatus = 'in_progress';
+                }
+                if ($this->columnExists('contacts', 'handled_by') && $this->columnExists('contacts', 'handled_at')) {
+                    $this->db->prepare('UPDATE contacts SET status = ?, handled_by = ?, handled_at = ?, updated_at = ? WHERE id = ?')
+                        ->execute([$nextStatus, $actorId, $now, $now, $contactId]);
+                } else {
+                    $this->db->prepare('UPDATE contacts SET status = ?, updated_at = ? WHERE id = ?')
+                        ->execute([$nextStatus, $now, $contactId]);
+                }
+            } else {
+                if ($curStatus === 'resolved') {
+                    $nextStatus = 'in_progress';
+                }
+                $this->db->prepare('UPDATE contacts SET status = ?, updated_at = ? WHERE id = ?')
+                    ->execute([$nextStatus, $now, $contactId]);
+            }
+
+            $mStmt = $this->db->prepare('SELECT id, contact_id, sender_user_id, sender_role, sender_name, message, created_at FROM contact_messages WHERE id = ? LIMIT 1');
+            $mStmt->execute([$msgId]);
+            $msgRow = $mStmt->fetch() ?: [];
+
+            $this->db->commit();
+
+            $updatedContact = $requireOwner
+                ? ($this->getContactThreadForCustomer($contactId, $actorId, $msgId)['contact'] ?? null)
+                : $this->getContactById($contactId);
+
+            return [
+                'ok' => true,
+                'code' => 200,
+                'message_item' => $msgRow,
+                'contact' => $updatedContact,
+                'message' => 'Đã gửi tin nhắn thành công.',
+            ];
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('ContentModel::addContactMessage failed [' . get_class($e) . ' code=' . (string) $e->getCode() . ']');
+            return ['ok' => false, 'code' => 500, 'message' => 'Không thể gửi tin nhắn lúc này. Vui lòng thử lại sau.'];
+        }
     }
 
     public function updateContact(int $id, string $status, string $reply = '', ?int $actorId = null): bool
@@ -301,12 +513,13 @@ class ContentModel extends Model
             return false;
         }
         $cleanReply = trim($reply) ?: null;
+        $now = date('Y-m-d H:i:s');
         if ($this->columnExists('contacts', 'handled_by') && $this->columnExists('contacts', 'handled_at')) {
-            $stmt = $this->db->prepare('UPDATE contacts SET status = ?, staff_reply = ?, handled_by = ?, handled_at = ? WHERE id = ?');
-            $stmt->execute([$status, $cleanReply, $actorId, date('Y-m-d H:i:s'), $id]);
+            $stmt = $this->db->prepare('UPDATE contacts SET status = ?, staff_reply = ?, handled_by = ?, handled_at = ?, updated_at = ? WHERE id = ?');
+            $stmt->execute([$status, $cleanReply, $actorId, $now, $now, $id]);
         } else {
-            $stmt = $this->db->prepare('UPDATE contacts SET status = ?, staff_reply = ? WHERE id = ?');
-            $stmt->execute([$status, $cleanReply, $id]);
+            $stmt = $this->db->prepare('UPDATE contacts SET status = ?, staff_reply = ?, updated_at = ? WHERE id = ?');
+            $stmt->execute([$status, $cleanReply, $now, $id]);
         }
         return true;
     }

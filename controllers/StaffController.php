@@ -252,22 +252,93 @@ class StaffController extends Controller
         $this->jsonResponse('success', 200, $res, $res['message']);
     }
 
+    private function parseStrictPositiveInt(mixed $raw): ?int
+    {
+        if (is_bool($raw) || $raw === null) {
+            return null;
+        }
+        $val = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return $val !== false ? (int) $val : null;
+    }
+
+    private function enforceSupportChatRateLimit(): void
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+        $now = time();
+        $hits = array_values(array_filter(
+            (array) ($_SESSION['bakemate_staff_chat_hits'] ?? []),
+            static fn(mixed $ts): bool => is_int($ts) && ($now - $ts) < 60
+        ));
+        if (count($hits) >= 20) {
+            $this->jsonResponse('error', 429, [], 'Bạn gửi tin nhắn quá nhanh. Vui lòng chờ vài giây rồi thử lại.');
+        }
+        $hits[] = $now;
+        $_SESSION['bakemate_staff_chat_hits'] = $hits;
+    }
+
+    public function ajaxContactThread(): void
+    {
+        Rbac::requireRolesJson(['staff', 'admin']);
+        $this->requireGetJson();
+        $contactId = $this->parseStrictPositiveInt($_GET['contact_id'] ?? null);
+        if ($contactId === null) {
+            $this->jsonResponse('error', 422, [], 'Mã yêu cầu hỗ trợ không hợp lệ.');
+        }
+        $afterId = filter_var($_GET['after_id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        $afterId = $afterId !== false ? (int) $afterId : 0;
+
+        $thread = $this->model('ContentModel')->getContactThreadForStaff($contactId, $afterId, 100);
+        if ($thread === null) {
+            $this->jsonResponse('error', 404, [], 'Không tìm thấy yêu cầu hỗ trợ.');
+        }
+        $this->jsonResponse('success', 200, $thread, 'OK');
+    }
+
+    public function ajaxSendContactMessage(): void
+    {
+        $actor = Rbac::requireRolesJson(['staff', 'admin']);
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $contactId = $this->parseStrictPositiveInt($in['contact_id'] ?? null);
+        if ($contactId === null) {
+            $this->jsonResponse('error', 422, [], 'Mã yêu cầu hỗ trợ không hợp lệ.');
+        }
+        $message = trim((string) ($in['message'] ?? ''));
+        if ($message === '' || mb_strlen($message, 'UTF-8') > 2000) {
+            $this->jsonResponse('error', 422, [], 'Nội dung tin nhắn phải từ 1 đến 2.000 ký tự.');
+        }
+        $this->enforceSupportChatRateLimit();
+
+        $res = $this->model('ContentModel')->addContactMessage($contactId, $actor, $message, false);
+        if (empty($res['ok'])) {
+            $this->jsonResponse('error', (int) ($res['code'] ?? 422), [], (string) $res['message']);
+        }
+        $snapshot = $this->loadStaffSnapshot();
+        $this->jsonResponse('success', 200, [
+            'message_item' => $res['message_item'],
+            'contact' => $res['contact'],
+            'stats' => $snapshot['stats'],
+        ], 'Đã gửi tin nhắn hỗ trợ đến khách hàng.');
+    }
+
     public function ajaxReplyContact(): void
     {
         $actor = Rbac::requireRolesJson(['staff', 'admin']);
         $this->requirePostJson();
         $in = $this->jsonInput();
-        $contactId = (int) ($in['contact_id'] ?? 0);
+        $contactId = $this->parseStrictPositiveInt($in['contact_id'] ?? null);
         $status = trim((string) ($in['status'] ?? 'resolved'));
         $reply = trim((string) ($in['reply'] ?? ''));
-        if ($contactId <= 0) {
+        if ($contactId === null) {
             $this->jsonResponse('error', 422, [], 'Mã yêu cầu hỗ trợ không hợp lệ.');
         }
         if (!in_array($status, ['new', 'in_progress', 'resolved'], true)) {
             $this->jsonResponse('error', 422, [], 'Trạng thái xử lý liên hệ không hợp lệ.');
         }
         if (mb_strlen($reply, 'UTF-8') > 2000) {
-            $this->jsonResponse('error', 422, [], 'Nội dung phản hồi tối đa 2000 ký tự.');
+            $this->jsonResponse('error', 422, [], 'Ghi chú nội bộ tối đa 2.000 ký tự.');
         }
 
         $contentModel = $this->model('ContentModel');
@@ -285,6 +356,6 @@ class StaffController extends Controller
         $this->jsonResponse('success', 200, [
             'contact' => $contact,
             'stats' => $snapshot['stats'],
-        ], 'Đã lưu phản hồi hỗ trợ trong hệ thống.');
+        ], 'Đã lưu trạng thái xử lý và ghi chú nội bộ.');
     }
 }

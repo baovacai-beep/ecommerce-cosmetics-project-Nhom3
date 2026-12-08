@@ -857,7 +857,7 @@ class UserModel extends Model
             $stmt->execute([
                 $userId,
                 trim((string) ($data['recipient_name'] ?? '')),
-                preg_replace('/[\s.-]/', '', trim((string) ($data['phone'] ?? ''))) ?? '',
+                $this->normalizePhone((string) ($data['phone'] ?? '')),
                 $province,
                 $district,
                 trim((string) ($data['ward'] ?? '')),
@@ -873,6 +873,78 @@ class UserModel extends Model
 
             $this->db->commit();
             return $saved;
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    public function updateAddress(int $userId, int $addressId, array $data): ?array
+    {
+        if ($userId <= 0 || $addressId <= 0) {
+            return null;
+        }
+        $province = trim((string) ($data['province'] ?? ''));
+        $district = trim((string) ($data['district'] ?? ''));
+        $zoneType = ShippingService::resolveZone($province, $district);
+        $wantDefault = !empty($data['is_default']);
+
+        $this->db->beginTransaction();
+        try {
+            // Khóa dòng user và toàn bộ địa chỉ của user theo thứ tự id tăng dần đồng nhất với save/setDefault/delete
+            $this->db->prepare('SELECT id FROM users WHERE id = ?' . $this->forUpdateSuffix())->execute([$userId]);
+            $existingStmt = $this->db->prepare('SELECT id, is_default FROM user_addresses WHERE user_id = ? ORDER BY id ASC' . $this->forUpdateSuffix());
+            $existingStmt->execute([$userId]);
+            $existingRows = $existingStmt->fetchAll();
+
+            $targetRow = null;
+            $hasOtherDefault = false;
+            foreach ($existingRows as $er) {
+                if ((int) $er['id'] === $addressId) {
+                    $targetRow = $er;
+                } elseif (!empty($er['is_default'])) {
+                    $hasOtherDefault = true;
+                }
+            }
+            if ($targetRow === null) {
+                $this->db->rollBack();
+                return null;
+            }
+
+            $wasDefault = !empty($targetRow['is_default']);
+            // Luôn đảm bảo có đúng 1 địa chỉ mặc định nếu sổ địa chỉ không rỗng
+            $isDefault = ($wantDefault || ($wasDefault && !$hasOtherDefault) || !$hasOtherDefault) ? 1 : 0;
+
+            if ($isDefault === 1) {
+                $this->db->prepare('UPDATE user_addresses SET is_default = 0 WHERE user_id = ?')->execute([$userId]);
+            }
+
+            $stmt = $this->db->prepare(
+                'UPDATE user_addresses
+                 SET recipient_name = ?, phone = ?, province = ?, district = ?, ward = ?, street_address = ?, zone_type = ?, is_default = ?
+                 WHERE id = ? AND user_id = ?'
+            );
+            $stmt->execute([
+                trim((string) ($data['recipient_name'] ?? '')),
+                $this->normalizePhone((string) ($data['phone'] ?? '')),
+                $province,
+                $district,
+                trim((string) ($data['ward'] ?? '')),
+                trim((string) ($data['street_address'] ?? '')),
+                $zoneType,
+                $isDefault,
+                $addressId,
+                $userId,
+            ]);
+
+            $rowStmt = $this->db->prepare('SELECT * FROM user_addresses WHERE id = ? AND user_id = ? LIMIT 1');
+            $rowStmt->execute([$addressId, $userId]);
+            $updated = $rowStmt->fetch();
+
+            $this->db->commit();
+            return is_array($updated) ? $updated : null;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();

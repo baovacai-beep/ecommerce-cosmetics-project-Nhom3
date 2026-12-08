@@ -33,7 +33,10 @@ class ProductModel extends Model
         $brands = $this->db->query('SELECT * FROM brands ORDER BY name ASC')->fetchAll();
         $priceRange = $this->db->query(
             'SELECT COALESCE(MIN(v.price), 0) AS min_price, COALESCE(MAX(v.price), 200000) AS max_price
-             FROM product_variants v INNER JOIN products p ON p.id = v.product_id WHERE v.option_index = 0 AND p.is_hidden = 0'
+             FROM product_variants v
+             INNER JOIN products p ON p.id = v.product_id
+             WHERE v.id = (SELECT v2.id FROM product_variants v2 WHERE v2.product_id = p.id ORDER BY v2.is_default DESC, v2.option_index ASC LIMIT 1)
+               AND p.is_hidden = 0'
         )->fetch();
 
         return [
@@ -59,7 +62,9 @@ class ProductModel extends Model
             FROM products p
             INNER JOIN categories c ON c.id = p.category_id
             INNER JOIN brands b ON b.id = p.brand_id
-            LEFT JOIN product_variants v ON v.product_id = p.id AND v.option_index = 0
+            LEFT JOIN product_variants v ON v.id = (
+                SELECT v2.id FROM product_variants v2 WHERE v2.product_id = p.id ORDER BY v2.is_default DESC, v2.option_index ASC LIMIT 1
+            )
             WHERE 1=1
         ";
         $params = [];
@@ -239,7 +244,9 @@ class ProductModel extends Model
                     (SELECT pi.image_path FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order ASC LIMIT 1) AS primary_image
              FROM products p
              INNER JOIN categories c ON c.id = p.category_id
-             LEFT JOIN product_variants v ON v.product_id = p.id AND v.option_index = 0
+             LEFT JOIN product_variants v ON v.id = (
+                 SELECT v2.id FROM product_variants v2 WHERE v2.product_id = p.id ORDER BY v2.is_default DESC, v2.option_index ASC LIMIT 1
+             )
              WHERE p.category_id = ? AND p.id <> ? AND p.is_hidden = 0
              ORDER BY p.is_featured DESC, p.id ASC LIMIT 4'
         );
@@ -481,7 +488,9 @@ class ProductModel extends Model
              FROM products p
              INNER JOIN categories c ON c.id = p.category_id
              INNER JOIN brands b ON b.id = p.brand_id
-             LEFT JOIN product_variants v ON v.product_id = p.id AND v.option_index = 0
+             LEFT JOIN product_variants v ON v.id = (
+                 SELECT v2.id FROM product_variants v2 WHERE v2.product_id = p.id ORDER BY v2.is_default DESC, v2.option_index ASC LIMIT 1
+             )
              WHERE p.id IN ({$ph}) AND p.is_hidden = 0"
         );
         $stmt->execute($ids);
@@ -527,6 +536,15 @@ class ProductModel extends Model
             $imgMap[(int) $ir['product_id']][] = (string) $ir['image_path'];
         }
 
+        $specRows = $this->db->query('SELECT product_id, spec_key, spec_value, sort_order FROM product_specs ORDER BY product_id ASC, sort_order ASC, id ASC')->fetchAll();
+        $specMap = [];
+        foreach ($specRows as $sr) {
+            $specMap[(int) $sr['product_id']][] = [
+                'spec_key' => (string) $sr['spec_key'],
+                'spec_value' => (string) $sr['spec_value'],
+            ];
+        }
+
         // Các sản phẩm / biến thể đang được công thức hoặc đơn hàng tham chiếu
         $recipeRefMap = [];
         try {
@@ -563,12 +581,20 @@ class ProductModel extends Model
             }
             unset($v);
 
+            $defaultSku = null;
+            foreach ($vars as $dv) {
+                if (!empty($dv['is_default'])) {
+                    $defaultSku = $dv['sku_display'];
+                    break;
+                }
+            }
             $p['variants'] = $vars;
             $p['images'] = $imgMap[$pid] ?? [$p['primary_image'] ?: 'images/logo.jpg'];
+            $p['specs'] = $specMap[$pid] ?? [];
             $p['total_stock_qty'] = $totalStock;
             $p['min_variant_stock'] = $minStock ?? 0;
             $p['sku_list'] = implode(' ', $skus);
-            $p['default_sku'] = $vars[0]['sku_display'] ?? ('BM-' . str_pad((string) $pid, 3, '0', STR_PAD_LEFT) . '-0');
+            $p['default_sku'] = $defaultSku ?? ($vars[0]['sku_display'] ?? ('BM-' . str_pad((string) $pid, 3, '0', STR_PAD_LEFT) . '-0'));
             $p['has_recipe_link'] = !empty($recipeRefMap[$pid]);
         }
         unset($p);
@@ -756,7 +782,30 @@ class ProductModel extends Model
         $isFeatured = Model::parseBoolFlag($data['is_featured'] ?? false, false) ? 1 : 0;
         $isHidden = Model::parseBoolFlag($data['is_hidden'] ?? false, false) ? 1 : 0;
         $description = trim((string) ($data['description'] ?? ''));
-        $origin = trim((string) ($data['origin'] ?? 'Việt Nam')) ?: 'Việt Nam';
+        $origin = mb_substr(trim((string) ($data['origin'] ?? 'Việt Nam')) ?: 'Việt Nam', 0, 100, 'UTF-8');
+        $unitLabel = mb_substr(trim((string) ($data['unit_label'] ?? '')) ?: ($defaultVar['unit_type'] ?: 'sản phẩm'), 0, 40, 'UTF-8');
+
+        $cleanSpecs = null;
+        if (array_key_exists('specs', $data) && is_array($data['specs'])) {
+            $cleanSpecs = [];
+            foreach ($data['specs'] as $sp) {
+                if (!is_array($sp)) {
+                    continue;
+                }
+                $k = mb_substr(trim((string) ($sp['spec_key'] ?? '')), 0, 120, 'UTF-8');
+                $v = mb_substr(trim((string) ($sp['spec_value'] ?? '')), 0, 500, 'UTF-8');
+                if ($k === '' && $v === '') {
+                    continue;
+                }
+                if ($k === '' || $v === '') {
+                    throw new InvalidArgumentException('Mỗi dòng thông số / hướng dẫn phải có đầy đủ tiêu đề và nội dung.');
+                }
+                $cleanSpecs[] = ['spec_key' => $k, 'spec_value' => $v];
+                if (count($cleanSpecs) >= 20) {
+                    break;
+                }
+            }
+        }
 
         $this->db->beginTransaction();
         try {
@@ -778,12 +827,18 @@ class ProductModel extends Model
                 $this->db->prepare('INSERT INTO brands (name, slug) VALUES (?, ?)')->execute([$brandName, trim($slugBrand, '-')]);
                 $brandId = (int) $this->db->lastInsertId();
             }
+
+            $ownedExistingImages = [];
             if ($id > 0) {
                 $prodExists = $this->db->prepare('SELECT id FROM products WHERE id = ? LIMIT 1');
                 $prodExists->execute([$id]);
                 if (!$prodExists->fetch()) {
                     throw new InvalidArgumentException('Không tìm thấy sản phẩm cần chỉnh sửa.');
                 }
+
+                $ownedImgStmt = $this->db->prepare('SELECT image_path FROM product_images WHERE product_id = ? ORDER BY sort_order ASC');
+                $ownedImgStmt->execute([$id]);
+                $ownedExistingImages = array_values(array_map('strval', array_column($ownedImgStmt->fetchAll(), 'image_path')));
 
                 // Bảo vệ biến thể đã phát sinh đơn hàng hoặc đang liên kết công thức
                 $incoming = array_column($cleanVariants, null, 'option_index');
@@ -816,7 +871,7 @@ class ProductModel extends Model
                 }
 
                 $upd = $this->db->prepare(
-                    'UPDATE products SET name = ?, category_id = ?, brand_id = ?, packaging_label = ?, description = ?, origin = ?,
+                    'UPDATE products SET name = ?, category_id = ?, brand_id = ?, packaging_label = ?, description = ?, origin = ?, unit_label = ?,
                      is_perishable = ?, stock_status = ?, is_new = ?, on_sale = ?, is_featured = ?, is_hidden = ? WHERE id = ?'
                 );
                 $upd->execute([
@@ -826,6 +881,7 @@ class ProductModel extends Model
                     $defaultVar['short_label'],
                     $description,
                     $origin,
+                    $unitLabel,
                     $isPerishable,
                     $stockStatus,
                     $isNew,
@@ -837,8 +893,8 @@ class ProductModel extends Model
             } else {
                 $slug = preg_replace('/[^a-z0-9]+/', '-', self::normalizeSearch($prodEntity->getName())) . '-' . time() . '-' . bin2hex(random_bytes(3));
                 $ins = $this->db->prepare(
-                    'INSERT INTO products (slug, name, category_id, brand_id, packaging_label, description, origin, is_perishable, stock_status, is_new, on_sale, is_featured, is_hidden)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    'INSERT INTO products (slug, name, category_id, brand_id, packaging_label, description, origin, unit_label, is_perishable, stock_status, is_new, on_sale, is_featured, is_hidden)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
                 );
                 $ins->execute([
                     trim($slug, '-'),
@@ -848,6 +904,7 @@ class ProductModel extends Model
                     $defaultVar['short_label'],
                     $description,
                     $origin,
+                    $unitLabel,
                     $isPerishable,
                     $stockStatus,
                     $isNew,
@@ -856,6 +913,17 @@ class ProductModel extends Model
                     $isHidden,
                 ]);
                 $id = (int) $this->db->lastInsertId();
+            }
+
+            // Đồng bộ thông số & hướng dẫn sử dụng/bảo quản (nếu biểu mẫu có gửi lên)
+            if ($cleanSpecs !== null) {
+                $this->db->prepare('DELETE FROM product_specs WHERE product_id = ?')->execute([$id]);
+                if (!empty($cleanSpecs)) {
+                    $specIns = $this->db->prepare('INSERT INTO product_specs (product_id, spec_key, spec_value, sort_order) VALUES (?, ?, ?, ?)');
+                    foreach ($cleanSpecs as $spIdx => $spRow) {
+                        $specIns->execute([$id, $spRow['spec_key'], $spRow['spec_value'], $spIdx + 1]);
+                    }
+                }
             }
 
             // Đồng bộ biến thể: cập nhật biến thể trùng option_index, thêm mới nếu chưa có, xóa biến thể đã bỏ (đã kiểm tra an toàn ở trên)
@@ -901,29 +969,97 @@ class ProductModel extends Model
                 }
             }
 
-            // Quản lý danh sách hình ảnh
+            // Quản lý danh sách hình ảnh — từ chối (422) đường dẫn lạ hoặc cấu trúc bộ sưu tập không hợp lệ thay vì âm thầm loại bỏ
+            $allowedExistingLookup = array_fill_keys($ownedExistingImages, true);
+            $uploadedList = (!empty($data['uploaded_images']) && is_array($data['uploaded_images']))
+                ? array_values($data['uploaded_images'])
+                : [];
+            $hasExplicitOrder = array_key_exists('image_order', $data);
+            $hasExplicitExisting = array_key_exists('existing_images', $data);
+            $hasExplicitGallery = $hasExplicitOrder || $hasExplicitExisting;
             $finalImages = [];
-            if (isset($data['existing_images']) && is_array($data['existing_images'])) {
-                foreach ($data['existing_images'] as $imgP) {
-                    $cleanImg = trim((string) $imgP);
+
+            if ($hasExplicitOrder) {
+                if (!is_array($data['image_order'])) {
+                    throw new InvalidArgumentException('Dữ liệu thứ tự bộ sưu tập ảnh không hợp lệ.');
+                }
+                foreach ($data['image_order'] as $entry) {
+                    if (!is_array($entry)) {
+                        throw new InvalidArgumentException('Phần tử trong thứ tự bộ sưu tập ảnh không hợp lệ.');
+                    }
+                    $type = (string) ($entry['type'] ?? '');
+                    if ($type === 'existing') {
+                        if (!isset($entry['path']) || !is_string($entry['path'])) {
+                            throw new InvalidArgumentException('Đường dẫn ảnh hiện có trong bộ sưu tập không hợp lệ.');
+                        }
+                        $cand = trim($entry['path']);
+                        if ($cand === '' || !isset($allowedExistingLookup[$cand])) {
+                            throw new InvalidArgumentException('Đường dẫn ảnh không thuộc sản phẩm hiện tại hoặc không hợp lệ.');
+                        }
+                        $resolved = $cand;
+                    } elseif ($type === 'new') {
+                        $rawIdx = $entry['index'] ?? null;
+                        $nIdx = is_bool($rawIdx) ? false : filter_var($rawIdx, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+                        if ($nIdx === false || !isset($uploadedList[(int) $nIdx])) {
+                            throw new InvalidArgumentException('Chỉ số ảnh mới tải lên trong thứ tự bộ sưu tập không hợp lệ.');
+                        }
+                        $resolved = trim((string) $uploadedList[(int) $nIdx]);
+                    } else {
+                        throw new InvalidArgumentException('Loại mục trong thứ tự bộ sưu tập ảnh không hợp lệ.');
+                    }
+                    if ($resolved !== '' && !in_array($resolved, $finalImages, true)) {
+                        $finalImages[] = $resolved;
+                    }
+                }
+                foreach ($uploadedList as $upImg) {
+                    $cleanImg = trim((string) $upImg);
                     if ($cleanImg !== '' && !in_array($cleanImg, $finalImages, true)) {
                         $finalImages[] = $cleanImg;
                     }
                 }
-            }
-            if (!empty($data['uploaded_images']) && is_array($data['uploaded_images'])) {
-                foreach ($data['uploaded_images'] as $upImg) {
+            } else {
+                if ($hasExplicitExisting) {
+                    if (!is_array($data['existing_images'])) {
+                        throw new InvalidArgumentException('Dữ liệu danh sách ảnh hiện có không hợp lệ.');
+                    }
+                    foreach ($data['existing_images'] as $imgP) {
+                        if (!is_string($imgP)) {
+                            throw new InvalidArgumentException('Đường dẫn ảnh hiện có không hợp lệ.');
+                        }
+                        $cleanImg = trim($imgP);
+                        if ($cleanImg === '' || !isset($allowedExistingLookup[$cleanImg])) {
+                            throw new InvalidArgumentException('Đường dẫn ảnh không thuộc sản phẩm hiện tại hoặc không hợp lệ.');
+                        }
+                        if (!in_array($cleanImg, $finalImages, true)) {
+                            $finalImages[] = $cleanImg;
+                        }
+                    }
+                } elseif (!empty($ownedExistingImages)) {
+                    $finalImages = $ownedExistingImages;
+                }
+                foreach ($uploadedList as $upImg) {
                     $cleanImg = trim((string) $upImg);
                     if ($cleanImg !== '' && !in_array($cleanImg, $finalImages, true)) {
                         $finalImages[] = $cleanImg;
                     }
                 }
             }
+
             if (!empty($data['image_path'])) {
                 $cleanSingle = trim((string) $data['image_path']);
-                if ($cleanSingle !== '' && !in_array($cleanSingle, $finalImages, true)) {
-                    array_unshift($finalImages, $cleanSingle);
+                if ($cleanSingle !== '') {
+                    $allowedSingle = isset($allowedExistingLookup[$cleanSingle]) || ($cleanSingle === 'images/logo.jpg' && empty($ownedExistingImages));
+                    if (!$allowedSingle) {
+                        throw new InvalidArgumentException('Đường dẫn ảnh đại diện không thuộc sản phẩm hiện tại hoặc không hợp lệ.');
+                    }
+                    if (!in_array($cleanSingle, $finalImages, true)) {
+                        array_unshift($finalImages, $cleanSingle);
+                    }
                 }
+            }
+
+            if (count($finalImages) > 8) {
+                throw new InvalidArgumentException('Mỗi sản phẩm lưu tối đa 8 hình ảnh.');
             }
 
             if (!empty($finalImages)) {
@@ -932,7 +1068,7 @@ class ProductModel extends Model
                 foreach ($finalImages as $idxImg => $imgPath) {
                     $imgIns->execute([$id, $imgPath, $idxImg + 1]);
                 }
-            } elseif (isset($data['existing_images'])) {
+            } elseif ($hasExplicitGallery) {
                 $this->db->prepare('DELETE FROM product_images WHERE product_id = ?')->execute([$id]);
                 $this->db->prepare('INSERT INTO product_images (product_id, image_path, sort_order) VALUES (?, ?, 1)')->execute([$id, 'images/logo.jpg']);
             } else {
@@ -954,12 +1090,16 @@ class ProductModel extends Model
             throw $e;
         }
 
+        // Lưu ý an toàn: Không xóa vật lý tệp ảnh tải lên cũ ngay trong lúc sửa sản phẩm (tránh ảnh hưởng phiên đồng thời hoặc tham chiếu gián tiếp).
         $warnings = [];
-        if ($isHidden || $totalStock <= 0) {
-            $linkedRecipes = $this->getProductRecipeWarnings($id);
-            if (!empty($linkedRecipes)) {
-                $warnings[] = 'Lưu ý: Sản phẩm đang liên kết với công thức đang hiển thị (' . implode(', ', $linkedRecipes) . ').';
+        try {
+            if ($isHidden || $totalStock <= 0) {
+                $linkedRecipes = $this->getProductRecipeWarnings($id);
+                if (!empty($linkedRecipes)) {
+                    $warnings[] = 'Lưu ý: Sản phẩm đang liên kết với công thức đang hiển thị (' . implode(', ', $linkedRecipes) . ').';
+                }
             }
+        } catch (Throwable) {
         }
 
         return [

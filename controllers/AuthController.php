@@ -133,15 +133,20 @@ private function normalizeVnPhone(string $raw): string
         }
         $userModel = $this->model('UserModel');
         $recipeModel = $this->model('RecipeModel');
+        $contentModel = $this->model('ContentModel');
         $addresses = $userModel->getAddresses((int) $user['id']);
         $favoriteRecipes = $recipeModel->getFavoriteRecipes((int) $user['id']);
+        $myContacts = $contentModel->getContactsForUser((int) $user['id']);
 
         $this->view('pages/profile', [
             'pageTitle' => 'Hồ sơ tài khoản | BakeMate',
             'activeNav' => '',
             'profileUser' => $user,
             'addresses' => $addresses,
+            'addressesJson' => json_encode(array_values($addresses), JSON_UNESCAPED_UNICODE),
             'favoriteRecipes' => $favoriteRecipes,
+            'myContacts' => $myContacts,
+            'myContactsJson' => json_encode(array_values($myContacts), JSON_UNESCAPED_UNICODE),
             'locationsJson' => json_encode(ShippingService::VN_LOCATIONS, JSON_UNESCAPED_UNICODE),
         ]);
     }
@@ -488,6 +493,68 @@ private function normalizeVnPhone(string $raw): string
         return $val !== false ? (int) $val : null;
     }
 
+    private function validateAddressPayload(array $in, bool $defaultIfMissing = false): array
+    {
+        $name = trim((string) ($in['recipient_name'] ?? ''));
+        $phone = $this->normalizeVnPhone((string) ($in['phone'] ?? ''));
+        $province = trim((string) ($in['province'] ?? ''));
+        $district = trim((string) ($in['district'] ?? ''));
+        $ward = trim((string) ($in['ward'] ?? ''));
+        $street = trim((string) ($in['street_address'] ?? ''));
+
+        if (mb_strlen($name, 'UTF-8') < 2 || mb_strlen($name, 'UTF-8') > 120) {
+            $this->jsonResponse('error', 422, [], 'Họ và tên người nhận phải từ 2 đến 120 ký tự.');
+        }
+        if (!preg_match('/^(0[35789])[0-9]{8}$/', $phone)) {
+            $this->jsonResponse('error', 422, [], 'Số điện thoại nhận hàng phải gồm 10 chữ số hợp lệ tại Việt Nam.');
+        }
+        if (
+            $province === '' || mb_strlen($province, 'UTF-8') > 100
+            || $district === '' || mb_strlen($district, 'UTF-8') > 100
+            || $ward === '' || mb_strlen($ward, 'UTF-8') > 100
+        ) {
+            $this->jsonResponse('error', 422, [], 'Vui lòng chọn đầy đủ Tỉnh/Thành phố, Quận/Huyện và Phường/Xã.');
+        }
+        if (mb_strlen($street, 'UTF-8') < 4 || mb_strlen($street, 'UTF-8') > 255) {
+            $this->jsonResponse('error', 422, [], 'Số nhà, tên đường cụ thể phải từ 4 đến 255 ký tự.');
+        }
+
+        $isDefault = array_key_exists('is_default', $in)
+            ? Model::parseBoolFlag($in['is_default'], false)
+            : $defaultIfMissing;
+
+        return [
+            'recipient_name' => $name,
+            'phone' => $phone,
+            'province' => $province,
+            'district' => $district,
+            'ward' => $ward,
+            'street_address' => $street,
+            'is_default' => $isDefault ? 1 : 0,
+        ];
+    }
+
+    public function ajaxUpdateAddress(): void
+    {
+        $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $addrId = $this->parseStrictAddressId($in['address_id'] ?? $in['id'] ?? null);
+        if ($addrId === null) {
+            $this->jsonResponse('error', 422, [], 'Mã địa chỉ phải là số nguyên dương hợp lệ.');
+        }
+        $validated = $this->validateAddressPayload($in, false);
+        $userModel = $this->model('UserModel');
+        $updated = $userModel->updateAddress((int) $user['id'], $addrId, $validated);
+        if ($updated === null) {
+            $this->jsonResponse('error', 404, [], 'Không tìm thấy địa chỉ thuộc tài khoản của bạn.');
+        }
+        $this->jsonResponse('success', 200, [
+            'address' => $updated,
+            'addresses' => $userModel->getAddresses((int) $user['id']),
+        ], 'Đã cập nhật địa chỉ nhận hàng thành công.');
+    }
+
     public function ajaxSetDefaultAddress(): void
     {
         $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
@@ -497,11 +564,14 @@ private function normalizeVnPhone(string $raw): string
         if ($addrId === null) {
             $this->jsonResponse('error', 422, [], 'Mã địa chỉ phải là số nguyên dương hợp lệ.');
         }
-        $ok = $this->model('UserModel')->setDefaultAddress((int) $user['id'], $addrId);
+        $userModel = $this->model('UserModel');
+        $ok = $userModel->setDefaultAddress((int) $user['id'], $addrId);
         if (!$ok) {
             $this->jsonResponse('error', 404, [], 'Không tìm thấy địa chỉ thuộc tài khoản của bạn.');
         }
-        $this->jsonResponse('success', 200, [], 'Đã đặt làm địa chỉ giao hàng mặc định.');
+        $this->jsonResponse('success', 200, [
+            'addresses' => $userModel->getAddresses((int) $user['id']),
+        ], 'Đã đặt làm địa chỉ giao hàng mặc định.');
     }
 
     public function ajaxDeleteAddress(): void
@@ -513,10 +583,85 @@ private function normalizeVnPhone(string $raw): string
         if ($addrId === null) {
             $this->jsonResponse('error', 422, [], 'Mã địa chỉ phải là số nguyên dương hợp lệ.');
         }
-        $ok = $this->model('UserModel')->deleteAddress((int) $user['id'], $addrId);
+        $userModel = $this->model('UserModel');
+        $ok = $userModel->deleteAddress((int) $user['id'], $addrId);
         if (!$ok) {
             $this->jsonResponse('error', 404, [], 'Không tìm thấy địa chỉ cần xóa.');
         }
-        $this->jsonResponse('success', 200, [], 'Đã xóa địa chỉ khỏi sổ địa chỉ.');
+        $this->jsonResponse('success', 200, [
+            'addresses' => $userModel->getAddresses((int) $user['id']),
+        ], 'Đã xóa địa chỉ khỏi sổ địa chỉ.');
+    }
+
+    private function enforceSupportChatRateLimit(): void
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+        $now = time();
+        $hits = array_values(array_filter(
+            (array) ($_SESSION['bakemate_support_msg_hits'] ?? []),
+            static fn(mixed $ts): bool => is_int($ts) && ($now - $ts) < 60
+        ));
+        if (count($hits) >= 12) {
+            $this->jsonResponse('error', 429, [], 'Bạn gửi tin nhắn quá nhanh. Vui lòng chờ vài giây rồi thử lại.');
+        }
+        $hits[] = $now;
+        $_SESSION['bakemate_support_msg_hits'] = $hits;
+    }
+
+    public function ajaxMyContacts(): void
+    {
+        $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
+            $this->jsonResponse('error', 405, [], 'Phương thức HTTP không được hỗ trợ.');
+        }
+        $contacts = $this->model('ContentModel')->getContactsForUser((int) $user['id']);
+        $this->jsonResponse('success', 200, ['contacts' => $contacts], 'OK');
+    }
+
+    public function ajaxContactThread(): void
+    {
+        $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
+            $this->jsonResponse('error', 405, [], 'Phương thức HTTP không được hỗ trợ.');
+        }
+        $contactId = $this->parseStrictAddressId($_GET['contact_id'] ?? null);
+        if ($contactId === null) {
+            $this->jsonResponse('error', 422, [], 'Mã hội thoại hỗ trợ phải là số nguyên dương hợp lệ.');
+        }
+        $afterId = filter_var($_GET['after_id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        $afterId = $afterId !== false ? (int) $afterId : 0;
+
+        $thread = $this->model('ContentModel')->getContactThreadForCustomer($contactId, (int) $user['id'], $afterId, 100);
+        if ($thread === null) {
+            $this->jsonResponse('error', 404, [], 'Không tìm thấy hội thoại hỗ trợ thuộc tài khoản của bạn.');
+        }
+        $this->jsonResponse('success', 200, $thread, 'OK');
+    }
+
+    public function ajaxSendContactMessage(): void
+    {
+        $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $contactId = $this->parseStrictAddressId($in['contact_id'] ?? null);
+        if ($contactId === null) {
+            $this->jsonResponse('error', 422, [], 'Mã hội thoại hỗ trợ phải là số nguyên dương hợp lệ.');
+        }
+        $message = trim((string) ($in['message'] ?? ''));
+        if ($message === '' || mb_strlen($message, 'UTF-8') > 2000) {
+            $this->jsonResponse('error', 422, [], 'Vui lòng nhập nội dung tin nhắn từ 1 đến 2.000 ký tự.');
+        }
+        $this->enforceSupportChatRateLimit();
+
+        $res = $this->model('ContentModel')->addContactMessage($contactId, $user, $message, true);
+        if (empty($res['ok'])) {
+            $this->jsonResponse('error', (int) ($res['code'] ?? 422), [], (string) $res['message']);
+        }
+        $this->jsonResponse('success', 200, [
+            'message_item' => $res['message_item'],
+            'contact' => $res['contact'],
+        ], (string) $res['message']);
     }
 }

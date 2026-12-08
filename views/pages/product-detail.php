@@ -25,13 +25,21 @@ declare(strict_types=1);
   <?php else:
     $variants = $product['variants'] ?? [];
     $defVar = $variants[0] ?? ['price' => 0, 'old_price' => 0, 'stock_qty' => 0, 'short_label' => 'Tiêu chuẩn', 'option_index' => 0, 'sku' => ''];
+    foreach ($variants as $candVar) {
+        if (!empty($candVar['is_default'])) {
+            $defVar = $candVar;
+            break;
+        }
+    }
     $defPrice = (int) $defVar['price'];
     $defOld = (int) $defVar['old_price'];
     $defStock = (int) ($defVar['stock_qty'] ?? 0);
-    $defSku = !empty($defVar['sku']) ? (string) $defVar['sku'] : ('BM-' . str_pad((string) $product['id'], 3, '0', STR_PAD_LEFT) . '-0');
+    $defSku = !empty($defVar['sku']) ? (string) $defVar['sku'] : ('BM-' . str_pad((string) $product['id'], 3, '0', STR_PAD_LEFT) . '-' . (int) ($defVar['option_index'] ?? 0));
     $defDiscPct = $defOld > $defPrice ? (int) round((($defOld - $defPrice) / max(1, $defOld)) * 100) : 0;
-    $isProductBlocked = $product['stock_status'] === 'coming_soon' || $product['stock_status'] === 'out_of_stock';
+    $isComingSoon = $product['stock_status'] === 'coming_soon';
+    $isProductBlocked = $isComingSoon || $product['stock_status'] === 'out_of_stock';
     $canBuyInitial = !$isProductBlocked && $defStock > 0;
+    $blockedLabel = $isComingSoon ? 'Sắp mở bán' : 'Hết hàng';
     $isWish = in_array((int) $product['id'], $wishlistIds ?? [], true);
     $unitLabel = (string) ($product['unit_label'] ?? 'gói');
     $myReviewIds = (session_status() === PHP_SESSION_ACTIVE) ? array_map('intval', (array) ($_SESSION['bakemate_my_reviews'] ?? [])) : [];
@@ -90,14 +98,14 @@ declare(strict_types=1);
         <div class="product-detail__meta">
           <a href="#product-reviews-section" class="meta__rating" style="text-decoration:none;color:inherit;">&#9733;&#9733;&#9733;&#9733;&#9733; <strong><?= App::e($product['rating_avg']) ?></strong> (<?= $displayReviewTotal ?> đánh giá)</a>
           <span class="meta__divider">|</span>
-          <span class="meta__sold"><?= $isProductBlocked ? 'Trạng thái: <strong>Hết hàng</strong>' : 'Đã bán <strong>' . App::e($product['sold_count_label']) . '</strong>' ?></span>
+          <span class="meta__sold"><?= $isProductBlocked ? 'Trạng thái: <strong>' . App::e($blockedLabel) . '</strong>' : 'Đã bán <strong>' . App::e($product['sold_count_label']) . '</strong>' ?></span>
           <span class="meta__divider">|</span>
           <span class="meta__code">SKU: <strong id="pd-sku-code"><?= App::e($defSku) ?></strong></span>
           <span class="meta__divider">|</span>
           <span class="meta__category">Danh mục: <strong><?= App::e($product['category_name']) ?></strong></span>
           <span class="meta__divider">|</span>
           <span class="meta__stock <?= $canBuyInitial ? 'in-stock' : 'out-of-stock' ?>" id="pd-stock-pill">
-            <?= $canBuyInitial ? ('Còn ' . $defStock . ' ' . App::e($unitLabel)) : 'Hết hàng' ?>
+            <?= $canBuyInitial ? ('Còn ' . $defStock . ' ' . App::e($unitLabel)) : App::e($blockedLabel) ?>
           </span>
         </div>
 
@@ -144,7 +152,7 @@ declare(strict_types=1);
             <button type="button" class="qty-btn" id="pd-qty-plus" aria-label="Tăng số lượng" <?= $canBuyInitial ? '' : 'disabled' ?>>+</button>
           </div>
           <span class="quantity-group__hint" id="pd-stock-hint">
-            <?= $canBuyInitial ? ('Kho còn ' . $defStock . ' ' . App::e($unitLabel)) : 'Quy cách này hiện tạm hết hàng' ?>
+            <?= $canBuyInitial ? ('Kho còn ' . $defStock . ' ' . App::e($unitLabel)) : ($isComingSoon ? 'Sản phẩm sắp mở bán' : 'Quy cách này hiện tạm hết hàng') ?>
           </span>
         </div>
 
@@ -155,7 +163,7 @@ declare(strict_types=1);
 
         <div class="product-detail__actions">
           <button type="button" class="btn btn--cart" id="pd-btn-add" data-product-id="<?= (int) $product['id'] ?>" <?= $canBuyInitial ? '' : 'disabled' ?>>
-            <?= $canBuyInitial ? 'Thêm vào giỏ hàng' : 'Hết hàng' ?>
+            <?= $canBuyInitial ? 'Thêm vào giỏ hàng' : App::e($blockedLabel) ?>
           </button>
           <button type="button" class="btn btn--buy" id="pd-btn-buy" data-product-id="<?= (int) $product['id'] ?>" <?= $canBuyInitial ? '' : 'disabled' ?>>
             Mua ngay
