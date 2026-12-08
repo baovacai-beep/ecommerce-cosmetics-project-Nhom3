@@ -158,8 +158,8 @@ $isAdminArea = in_array($active, ['admin', 'staff'], true);
               <strong><?= App::e($user['full_name']) ?></strong>
               <span><?= App::e($user['email']) ?> · <?= App::e(strtoupper((string) $user['role'])) ?></span>
             </div>
-            <a href="<?= App::e(App::url('?c=auth&a=profile')) ?>" class="account-dropdown__item">Hồ sơ cá nhân &amp; Địa chỉ</a>
-            <a href="<?= App::e(App::url('?c=order&a=orders')) ?>" class="account-dropdown__item">Theo dõi đơn hàng</a>
+            <a href="<?= App::e(App::url('?c=auth&a=profile')) ?>" class="account-dropdown__item">Tài khoản của tôi</a>
+            <a href="<?= App::e(App::url('?c=order&a=orders')) ?>" class="account-dropdown__item">Đơn hàng của tôi</a>
             <a href="<?= App::e(App::url('?c=product&a=wishlist')) ?>" class="account-dropdown__item">Sản phẩm yêu thích</a>
             <?php if (in_array($user['role'], ['staff', 'admin'], true)): ?>
               <a href="<?= App::e(App::url('?c=staff&a=index')) ?>" class="account-dropdown__item">Bàn làm việc Nhân viên</a>
@@ -269,7 +269,7 @@ $isAdminArea = in_array($active, ['admin', 'staff'], true);
         </li>
 
         <li class="mobile-drawer__item"><a href="<?= App::e(App::url('?c=recipe&a=index')) ?>" class="mobile-drawer__link <?= $active === 'recipes' ? 'is-active' : '' ?>">Công thức</a></li>
-        <li class="mobile-drawer__item"><a href="<?= App::e(App::url('?c=home&a=blog')) ?>" class="mobile-drawer__link <?= $active === 'blog' ? 'is-active' : '' ?>">Blog làm bánh</a></li>
+        <li class="mobile-drawer__item"><a href="<?= App::e(App::url('?c=home&a=blog')) ?>" class="mobile-drawer__link <?= $active === 'blog' ? 'is-active' : '' ?>">Blog</a></li>
         <li class="mobile-drawer__item"><a href="<?= App::e(App::url('?c=home&a=about')) ?>" class="mobile-drawer__link <?= $active === 'about' ? 'is-active' : '' ?>">Về chúng tôi</a></li>
         <li class="mobile-drawer__item"><a href="<?= App::e(App::url('?c=home&a=contact')) ?>" class="mobile-drawer__link <?= $active === 'contact' ? 'is-active' : '' ?>">Liên hệ</a></li>
         <li class="mobile-drawer__item"><a href="<?= App::e(App::url('?c=order&a=orders')) ?>" class="mobile-drawer__link <?= $active === 'orders' ? 'is-active' : '' ?>">Theo dõi đơn hàng</a></li>

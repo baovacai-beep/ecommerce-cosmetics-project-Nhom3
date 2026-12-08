@@ -470,4 +470,36 @@ private function normalizeVnPhone(string $raw): string
         }
         $this->jsonResponse('success', 200, [], $res['message']);
     }
+
+    public function ajaxSetDefaultAddress(): void
+    {
+        $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $addrId = (int) ($in['address_id'] ?? 0);
+        if ($addrId <= 0) {
+            $this->jsonResponse('error', 422, [], 'Mã địa chỉ không hợp lệ.');
+        }
+        $ok = $this->model('UserModel')->setDefaultAddress((int) $user['id'], $addrId);
+        if (!$ok) {
+            $this->jsonResponse('error', 404, [], 'Không tìm thấy địa chỉ thuộc tài khoản của bạn.');
+        }
+        $this->jsonResponse('success', 200, [], 'Đã đặt làm địa chỉ giao hàng mặc định.');
+    }
+
+    public function ajaxDeleteAddress(): void
+    {
+        $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $addrId = (int) ($in['address_id'] ?? 0);
+        if ($addrId <= 0) {
+            $this->jsonResponse('error', 422, [], 'Mã địa chỉ không hợp lệ.');
+        }
+        $ok = $this->model('UserModel')->deleteAddress((int) $user['id'], $addrId);
+        if (!$ok) {
+            $this->jsonResponse('error', 404, [], 'Không tìm thấy địa chỉ cần xóa.');
+        }
+        $this->jsonResponse('success', 200, [], 'Đã xóa địa chỉ khỏi sổ địa chỉ.');
+    }
 }

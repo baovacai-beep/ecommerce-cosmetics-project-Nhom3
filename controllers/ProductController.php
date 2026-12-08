@@ -152,9 +152,10 @@ class ProductController extends Controller
     {
         $q = trim((string) ($_GET['q'] ?? ''));
         if ($q === '') {
-            $this->jsonResponse('success', 200, ['items' => []], 'OK');
+            $this->jsonResponse('success', 200, ['items' => [], 'recipes' => []], 'OK');
         }
         $productModel = $this->model('ProductModel');
+        $recipeModel = $this->model('RecipeModel');
         $matched = array_slice($productModel->getCatalog(['q' => $q], false), 0, 5);
         $items = array_map(static fn(array $p): array => [
             'id' => (int) $p['id'],
@@ -163,7 +164,16 @@ class ProductController extends Controller
             'image' => (string) $p['primary_image'],
             'category' => (string) $p['category_name'],
         ], $matched);
-        $this->jsonResponse('success', 200, ['items' => $items], 'OK');
+        $matchedRecipes = array_slice($recipeModel->getAllRecipes(['q' => $q], false), 0, 3);
+        $recipes = array_map(static fn(array $r): array => [
+            'id' => (int) $r['id'],
+            'slug' => (string) $r['slug'],
+            'title' => (string) $r['title'],
+            'time_label' => (string) $r['time_label'],
+            'difficulty' => (string) $r['difficulty'],
+            'image' => (string) $r['image_path'],
+        ], $matchedRecipes);
+        $this->jsonResponse('success', 200, ['items' => $items, 'recipes' => $recipes], 'OK');
     }
 
     private function parseStrictPositiveInt(mixed $raw): ?int

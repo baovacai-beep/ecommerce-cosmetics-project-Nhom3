@@ -4,10 +4,15 @@ declare(strict_types=1);
 <footer class="site-footer">
   <div class="footer-container">
     <div class="footer-col footer-col--brand">
-      <div class="footer-brand">
-        <h3 class="footer-brand__title">BakeMate</h3>
-        <span class="footer-brand__tagline">Làm bánh chuẩn vị, nguyên liệu chuẩn tay</span>
-      </div>
+      <a href="<?= App::e(App::url('')) ?>" class="footer-brand-link" aria-label="Trang chủ BakeMate">
+        <span class="footer-brand-logo-wrap">
+          <img src="<?= App::e(App::asset('images/logo.jpg')) ?>" alt="BakeMate" class="footer-brand-logo">
+        </span>
+        <div class="footer-brand">
+          <h3 class="footer-brand__title">BakeMate</h3>
+          <span class="footer-brand__tagline">Làm bánh chuẩn vị, nguyên liệu chuẩn tay</span>
+        </div>
+      </a>
       <p class="footer-col__desc">Nền tảng thương mại điện tử chuyên cung cấp nguyên liệu, dụng cụ và phụ kiện làm bánh chuẩn công thức hàng đầu dành cho người yêu bánh tại Việt Nam.</p>
     </div>
 
@@ -17,7 +22,7 @@ declare(strict_types=1);
         <li><a href="<?= App::e(App::url('')) ?>">Trang chủ</a></li>
         <li><a href="<?= App::e(App::url('?c=product&a=catalog')) ?>">Danh mục sản phẩm</a></li>
         <li><a href="<?= App::e(App::url('?c=recipe&a=index')) ?>">Công thức làm bánh</a></li>
-        <li><a href="<?= App::e(App::url('?c=home&a=blog')) ?>">Blog làm bánh</a></li>
+        <li><a href="<?= App::e(App::url('?c=home&a=blog')) ?>">Blog</a></li>
         <li><a href="<?= App::e(App::url('?c=home&a=about')) ?>">Về BakeMate</a></li>
         <li><a href="<?= App::e(App::url('?c=order&a=orders')) ?>">Theo dõi đơn hàng</a></li>
       </ul>

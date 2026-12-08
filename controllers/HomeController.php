@@ -55,13 +55,26 @@ class HomeController extends Controller
         $contentModel = $this->model('ContentModel');
         $category = trim((string) ($_GET['category'] ?? 'all'));
         $q = trim((string) ($_GET['q'] ?? ''));
-        $posts = $contentModel->getBlogPosts($category, $q);
+        $sort = trim((string) ($_GET['sort'] ?? 'featured'));
+        if (!in_array($sort, ['featured', 'newest', 'oldest'], true)) {
+            $sort = 'featured';
+        }
+        $allPosts = $contentModel->getBlogPosts($category, $q, false, $sort);
+        $perPage = 6;
+        $totalPosts = count($allPosts);
+        $totalPages = max(1, (int) ceil($totalPosts / $perPage));
+        $page = max(1, min($totalPages, (int) ($_GET['page'] ?? 1)));
+        $pagedPosts = array_slice($allPosts, ($page - 1) * $perPage, $perPage);
 
         $this->view('pages/blog', [
             'pageTitle' => 'Blog & Kiến thức làm bánh | BakeMate',
             'activeNav' => 'blog',
-            'posts' => $posts,
+            'posts' => $pagedPosts,
+            'totalPosts' => $totalPosts,
+            'currentPage' => $page,
+            'totalPages' => $totalPages,
             'selectedCategory' => $category,
+            'selectedSort' => $sort,
             'searchQuery' => $q,
         ]);
     }
