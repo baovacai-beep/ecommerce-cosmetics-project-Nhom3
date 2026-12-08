@@ -18,9 +18,6 @@ class Env
         $candidates = [
             $filePath,
             dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env',
-            __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . '.env',
-            getcwd() . DIRECTORY_SEPARATOR . '.env',
-            'C:\\Users\\HOAI THUONG\\Downloads\\ecommerce-cosmetics-project-Nhom3\\.env'
         ];
         $path = null;
         foreach ($candidates as $cand) {
@@ -54,11 +51,11 @@ class Env
                         }
                     }
                     if ($key !== '') {
-                        self::$vars[$key] = $val;
                         if (getenv($key) === false) {
+                            self::$vars[$key] = $val;
                             putenv($key . '=' . $val);
+                            $_ENV[$key] = $val;
                         }
-                        $_ENV[$key] = $val;
                     }
                 }
             }
@@ -69,10 +66,13 @@ class Env
     public static function get(string $key, mixed $default = null): mixed
     {
         self::load();
+        $envVal = getenv($key);
+        if ($envVal !== false) {
+            return $envVal;
+        }
         if (array_key_exists($key, self::$vars)) {
             return self::$vars[$key];
         }
-        $envVal = getenv($key);
-        return $envVal !== false ? $envVal : $default;
+        return $default;
     }
 }

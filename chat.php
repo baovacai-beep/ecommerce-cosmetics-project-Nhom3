@@ -4,18 +4,22 @@ declare(strict_types=1);
 /**
  * Endpoint Chatbot BakeMate:
  * POST {"message": "..."} -> {"reply": "...", "mode": "huggingface|gemini|gemini_fallback|local_catalog|local_fallback", "provider_used": "..."}
+ * Bảo vệ bằng Session dùng chung (BAKEMATESESSID), CSRF Token, kiểm tra Same-Origin, giới hạn kích thước payload và rate-limit.
  */
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    @session_start();
-}
-header('Content-Type: application/json; charset=utf-8');
-
 require_once __DIR__ . '/core/Env.php';
 Env::load(__DIR__ . '/.env');
+require_once __DIR__ . '/core/App.php';
+require_once __DIR__ . '/core/Csrf.php';
 require_once __DIR__ . '/core/Database.php';
 require_once __DIR__ . '/core/Model.php';
 require_once __DIR__ . '/models/ContentModel.php';
 require_once __DIR__ . '/core/ChatbotService.php';
+
+App::initSession();
+
+header('Content-Type: application/json; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: no-store');
 
 function chatOut(int $code, array $body): never
 {
@@ -24,19 +28,67 @@ function chatOut(int $code, array $body): never
     exit;
 }
 
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
     chatOut(405, ['error' => 'Chỉ nhận POST.']);
 }
 
-$input = json_decode((string) file_get_contents('php://input'), true);
-if (is_array($input) && !empty($input['reset'])) {
+$rawBody = App::getRawBody();
+if (strlen($rawBody) > 16384) {
+    chatOut(413, ['error' => 'Dữ liệu yêu cầu vượt quá giới hạn cho phép (16KB).']);
+}
+
+// Kiểm tra Same-Origin khi trình duyệt gửi kèm Origin
+$originHeader = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
+if ($originHeader !== '') {
+    $parsedOrigin = parse_url($originHeader);
+    $originHost = strtolower((string) ($parsedOrigin['host'] ?? ''));
+    $originPort = isset($parsedOrigin['port']) ? (int) $parsedOrigin['port'] : null;
+
+    $rawHost = trim((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    $parsedServer = parse_url('http://' . $rawHost);
+    $serverHost = strtolower((string) ($parsedServer['host'] ?? ''));
+    $serverPort = isset($parsedServer['port']) ? (int) $parsedServer['port'] : null;
+
+    $defaultOriginPort = strtolower((string) ($parsedOrigin['scheme'] ?? '')) === 'https' ? 443 : 80;
+    $isHttps = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    $defaultServerPort = $isHttps ? 443 : 80;
+
+    if (
+        $originHost === ''
+        || $serverHost === ''
+        || $originHost !== $serverHost
+        || ($originPort ?? $defaultOriginPort) !== ($serverPort ?? $defaultServerPort)
+    ) {
+        chatOut(403, ['error' => 'Nguồn yêu cầu không hợp lệ (Origin mismatch).']);
+    }
+}
+
+if (!Csrf::verifyRequest()) {
+    chatOut(403, ['error' => 'Phiên làm việc hết hạn hoặc mã CSRF không hợp lệ. Vui lòng tải lại trang.']);
+}
+
+$input = json_decode($rawBody, true);
+if (!is_array($input)) {
+    chatOut(400, ['error' => 'Dữ liệu JSON không hợp lệ.']);
+}
+
+// Giới hạn 12 yêu cầu/phút cho mỗi phiên (bao gồm cả reset)
+$now = time();
+$hits = array_values(array_filter($_SESSION['chat_hits'] ?? [], static fn($t): bool => (int) $t > ($now - 60)));
+if (count($hits) >= 12) {
+    chatOut(429, ['error' => 'Bạn gửi yêu cầu quá nhanh, vui lòng chờ một chút nhé.']);
+}
+$hits[] = $now;
+$_SESSION['chat_hits'] = $hits;
+
+if (!empty($input['reset'])) {
     unset($_SESSION['chat_previous_id'], $_SESSION['chat_history']);
     chatOut(200, ['ok' => true, 'reset' => true]);
 }
 
-$message = is_array($input) && is_string($input['message'] ?? null) ? trim($input['message']) : '';
-if ($message === '' || mb_strlen($message, 'UTF-8') > 4000) {
-    chatOut(400, ['error' => 'Tin nhắn trống hoặc quá dài.']);
+$message = is_string($input['message'] ?? null) ? trim($input['message']) : '';
+if ($message === '' || mb_strlen($message, 'UTF-8') > 1500) {
+    chatOut(400, ['error' => 'Tin nhắn trống hoặc vượt quá 1.500 ký tự.']);
 }
 
 $service = new ChatbotService(__DIR__);
@@ -47,15 +99,6 @@ if (empty($cfg['enabled'])) {
         'mode' => 'disabled',
     ]);
 }
-
-// Giới hạn 12 tin nhắn/phút cho mỗi phiên
-$now = time();
-$hits = array_values(array_filter($_SESSION['chat_hits'] ?? [], static fn($t): bool => (int) $t > ($now - 60)));
-if (count($hits) >= 12) {
-    chatOut(429, ['error' => 'Bạn hỏi nhanh quá, chờ một chút nhé.']);
-}
-$hits[] = $now;
-$_SESSION['chat_hits'] = $hits;
 
 $history = is_array($_SESSION['chat_history'] ?? null) ? $_SESSION['chat_history'] : [];
 $previousId = isset($_SESSION['chat_previous_id']) && is_string($_SESSION['chat_previous_id'])

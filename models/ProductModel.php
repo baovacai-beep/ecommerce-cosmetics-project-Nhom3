@@ -268,70 +268,185 @@ class ProductModel extends Model
         return round($clamped * 2) / 2;
     }
 
-    private function recalculateProductRating(int $productId): void
+    private function recalculateProductRating(int $productId, bool $lockRead = false): void
     {
-        $stmt = $this->db->prepare("SELECT AVG(rating) AS avg_r FROM product_reviews WHERE product_id = ? AND status = 'approved'");
+        $stmt = $this->db->prepare(
+            "SELECT AVG(rating) AS avg_r FROM product_reviews WHERE product_id = ? AND status = 'approved'"
+            . $this->forUpdateSuffix($lockRead)
+        );
         $stmt->execute([$productId]);
         $avg = $stmt->fetchColumn();
         $nextRating = ($avg !== false && $avg !== null) ? round((float) $avg, 2) : 0;
         $this->db->prepare('UPDATE products SET rating_avg = ? WHERE id = ?')->execute([$nextRating, $productId]);
     }
 
+    public function getProductReviewEligibility(int $productId): array
+    {
+        if ($productId <= 0) {
+            return ['ok' => false, 'code' => 422, 'message' => 'Mã sản phẩm không hợp lệ.'];
+        }
+        $stmt = $this->db->prepare('SELECT id, is_hidden FROM products WHERE id = ? LIMIT 1');
+        $stmt->execute([$productId]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            return ['ok' => false, 'code' => 404, 'message' => 'Sản phẩm không tồn tại.'];
+        }
+        if (!empty($row['is_hidden'])) {
+            return ['ok' => false, 'code' => 403, 'message' => 'Sản phẩm hiện đang tạm ẩn và không thể nhận đánh giá.'];
+        }
+        return ['ok' => true, 'code' => 200, 'message' => 'OK'];
+    }
+
     public function addReview(int $productId, ?int $userId, string $reviewerName, float $rating, string $comment, ?string $imagePath = null): array
     {
+        if ($productId <= 0) {
+            return ['ok' => false, 'code' => 422, 'message' => 'Mã sản phẩm không hợp lệ.'];
+        }
         $cleanRating = $this->normalizeHalfStarRating($rating);
-        $stmt = $this->db->prepare(
-            'INSERT INTO product_reviews (product_id, user_id, reviewer_name, rating, comment, image_path, status) VALUES (?, ?, ?, ?, ?, ?, ?)'
-        );
-        $stmt->execute([$productId, $userId, trim($reviewerName), $cleanRating, trim($comment), $imagePath, 'approved']);
-        $id = (int) $this->db->lastInsertId();
-        if (session_status() === PHP_SESSION_ACTIVE) {
+        $cleanName = mb_substr(trim($reviewerName), 0, 120, 'UTF-8');
+        $cleanComment = mb_substr(trim($comment), 0, 1000, 'UTF-8');
+
+        $this->db->beginTransaction();
+        try {
+            // Khóa dòng sản phẩm cha trước (cùng thứ tự khóa với ContentModel::setReviewStatus) để tránh deadlock & sai lệch rating_avg
+            $prodStmt = $this->db->prepare('SELECT id, is_hidden FROM products WHERE id = ? LIMIT 1' . $this->forUpdateSuffix());
+            $prodStmt->execute([$productId]);
+            $product = $prodStmt->fetch();
+            if (!$product) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 404, 'message' => 'Sản phẩm không tồn tại.'];
+            }
+            if (!empty($product['is_hidden'])) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 403, 'message' => 'Sản phẩm hiện đang tạm ẩn và không thể nhận đánh giá.'];
+            }
+
+            $stmt = $this->db->prepare(
+                'INSERT INTO product_reviews (product_id, user_id, reviewer_name, rating, comment, image_path, status) VALUES (?, ?, ?, ?, ?, ?, ?)'
+            );
+            $stmt->execute([$productId, $userId, $cleanName, $cleanRating, $cleanComment, $imagePath, 'approved']);
+            $id = (int) $this->db->lastInsertId();
+
+            $this->recalculateProductRating($productId, true);
+
+            $rowStmt = $this->db->prepare('SELECT * FROM product_reviews WHERE id = ? LIMIT 1');
+            $rowStmt->execute([$id]);
+            $review = $rowStmt->fetch() ?: [];
+
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+
+        if (session_status() === PHP_SESSION_ACTIVE && $id > 0) {
             $_SESSION['bakemate_my_reviews'][] = $id;
         }
-        $this->recalculateProductRating($productId);
-        $row = $this->db->prepare('SELECT * FROM product_reviews WHERE id = ?');
-        $row->execute([$id]);
-        return $row->fetch() ?: [];
+        return [
+            'ok' => true,
+            'code' => 200,
+            'review' => $review,
+            'message' => 'Cảm ơn bạn đã gửi đánh giá sản phẩm!',
+        ];
     }
 
     public function updateReview(int $reviewId, ?int $userId, float $rating, string $comment): array
     {
-        $stmt = $this->db->prepare('SELECT * FROM product_reviews WHERE id = ? LIMIT 1');
-        $stmt->execute([$reviewId]);
-        $existing = $stmt->fetch();
-        if (!$existing) {
-            return ['ok' => false, 'message' => 'Không tìm thấy đánh giá.'];
+        if ($reviewId <= 0) {
+            return ['ok' => false, 'code' => 422, 'message' => 'Mã đánh giá không hợp lệ.'];
         }
-        $sessionOwned = session_status() === PHP_SESSION_ACTIVE && in_array($reviewId, array_map('intval', (array) ($_SESSION['bakemate_my_reviews'] ?? [])), true);
-        $userOwned = $userId !== null && (int) ($existing['user_id'] ?? 0) === $userId;
-        if (!$userOwned && !$sessionOwned) {
-            return ['ok' => false, 'message' => 'Bạn chỉ có thể chỉnh sửa đánh giá do chính mình gửi.'];
-        }
-
         $cleanRating = $this->normalizeHalfStarRating($rating);
-        $this->db->prepare('UPDATE product_reviews SET rating = ?, comment = ? WHERE id = ?')
-            ->execute([$cleanRating, trim($comment), $reviewId]);
-        $this->recalculateProductRating((int) $existing['product_id']);
-        return ['ok' => true, 'message' => 'Đã cập nhật đánh giá của bạn.'];
+        $cleanComment = mb_substr(trim($comment), 0, 1000, 'UTF-8');
+
+        $this->db->beginTransaction();
+        try {
+            $lookup = $this->db->prepare('SELECT product_id FROM product_reviews WHERE id = ? LIMIT 1');
+            $lookup->execute([$reviewId]);
+            $productId = $lookup->fetchColumn();
+            if ($productId === false) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy đánh giá.'];
+            }
+
+            // Khóa dòng sản phẩm cha trước để đồng bộ thứ tự khóa với ContentModel::setReviewStatus
+            $this->db->prepare('SELECT id FROM products WHERE id = ?' . $this->forUpdateSuffix())->execute([(int) $productId]);
+
+            $stmt = $this->db->prepare('SELECT * FROM product_reviews WHERE id = ? LIMIT 1' . $this->forUpdateSuffix());
+            $stmt->execute([$reviewId]);
+            $existing = $stmt->fetch();
+            if (!$existing) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy đánh giá.'];
+            }
+
+            $sessionOwned = session_status() === PHP_SESSION_ACTIVE && in_array($reviewId, array_map('intval', (array) ($_SESSION['bakemate_my_reviews'] ?? [])), true);
+            $userOwned = $userId !== null && (int) ($existing['user_id'] ?? 0) === $userId;
+            if (!$userOwned && !$sessionOwned) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 403, 'message' => 'Bạn chỉ có thể chỉnh sửa đánh giá do chính mình gửi.'];
+            }
+
+            $this->db->prepare('UPDATE product_reviews SET rating = ?, comment = ? WHERE id = ?')
+                ->execute([$cleanRating, $cleanComment, $reviewId]);
+            $this->recalculateProductRating((int) $existing['product_id'], true);
+
+            $this->db->commit();
+            return ['ok' => true, 'code' => 200, 'message' => 'Đã cập nhật đánh giá của bạn.'];
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     public function deleteReview(int $reviewId, ?int $userId): array
     {
-        $stmt = $this->db->prepare('SELECT * FROM product_reviews WHERE id = ? LIMIT 1');
-        $stmt->execute([$reviewId]);
-        $existing = $stmt->fetch();
-        if (!$existing) {
-            return ['ok' => false, 'message' => 'Không tìm thấy đánh giá.'];
-        }
-        $sessionOwned = session_status() === PHP_SESSION_ACTIVE && in_array($reviewId, array_map('intval', (array) ($_SESSION['bakemate_my_reviews'] ?? [])), true);
-        $userOwned = $userId !== null && (int) ($existing['user_id'] ?? 0) === $userId;
-        if (!$userOwned && !$sessionOwned) {
-            return ['ok' => false, 'message' => 'Bạn chỉ có thể xóa đánh giá do chính mình gửi.'];
+        if ($reviewId <= 0) {
+            return ['ok' => false, 'code' => 422, 'message' => 'Mã đánh giá không hợp lệ.'];
         }
 
-        $this->db->prepare('DELETE FROM product_reviews WHERE id = ?')->execute([$reviewId]);
-        $this->recalculateProductRating((int) $existing['product_id']);
-        return ['ok' => true, 'message' => 'Đã xóa đánh giá thành công.'];
+        $this->db->beginTransaction();
+        try {
+            $lookup = $this->db->prepare('SELECT product_id FROM product_reviews WHERE id = ? LIMIT 1');
+            $lookup->execute([$reviewId]);
+            $productId = $lookup->fetchColumn();
+            if ($productId === false) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy đánh giá.'];
+            }
+
+            // Khóa dòng sản phẩm cha trước để đồng bộ thứ tự khóa với ContentModel::setReviewStatus
+            $this->db->prepare('SELECT id FROM products WHERE id = ?' . $this->forUpdateSuffix())->execute([(int) $productId]);
+
+            $stmt = $this->db->prepare('SELECT * FROM product_reviews WHERE id = ? LIMIT 1' . $this->forUpdateSuffix());
+            $stmt->execute([$reviewId]);
+            $existing = $stmt->fetch();
+            if (!$existing) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy đánh giá.'];
+            }
+
+            $sessionOwned = session_status() === PHP_SESSION_ACTIVE && in_array($reviewId, array_map('intval', (array) ($_SESSION['bakemate_my_reviews'] ?? [])), true);
+            $userOwned = $userId !== null && (int) ($existing['user_id'] ?? 0) === $userId;
+            if (!$userOwned && !$sessionOwned) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 403, 'message' => 'Bạn chỉ có thể xóa đánh giá do chính mình gửi.'];
+            }
+
+            $this->db->prepare('DELETE FROM product_reviews WHERE id = ?')->execute([$reviewId]);
+            $this->recalculateProductRating((int) $existing['product_id'], true);
+
+            $this->db->commit();
+            return ['ok' => true, 'code' => 200, 'message' => 'Đã xóa đánh giá thành công.'];
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     public function trackRecentlyViewed(int $productId): void

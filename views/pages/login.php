@@ -81,7 +81,6 @@ document.querySelectorAll(".js-toggle-pass").forEach((btn) => {
 });
 </script>
 
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>
 window.handleGoogleCredentialResponse = async function(response) {
   if (!response || !response.credential) return;
@@ -129,7 +128,7 @@ function initGoogleSignIn() {
   }
 }
 
-// Chạy khởi tạo khi thư viện GIS đã tải xong
+// Chạy khởi tạo khi thư viện GIS (nạp ở header) đã tải xong
 if (window.google && window.google.accounts) {
   initGoogleSignIn();
 } else {
@@ -152,20 +151,17 @@ document.querySelectorAll(".js-social-login").forEach((btn) => {
     const provider = btn.dataset.provider || "Mạng xã hội";
     if (provider === "Google") {
       if (!googleClientId) {
-        window.BakeApp?.showToast?.("Chưa cấu hình GOOGLE_CLIENT_ID trong .env", "error");
+        window.BakeApp?.showToast?.("Đăng nhập Google hiện chưa sẵn sàng trên hệ thống. Vui lòng dùng Email/SĐT và mật khẩu.", "info");
         return;
       }
       if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
-        // Fallback mở trực tiếp popup OAuth 2.0 chuẩn của Google (hoạt động 100% không lo script bị delay)
-        const redirectUri = window.location.origin + window.location.pathname;
-        const authUrl = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
-          client_id: googleClientId,
-          redirect_uri: redirectUri,
-          response_type: "id_token",
-          scope: "openid email profile",
-          nonce: Math.random().toString(36).substring(2)
-        });
-        window.location.href = authUrl;
+        const hiddenBtn = document.getElementById("g_id_signin_hidden");
+        const innerGoogleBtn = hiddenBtn ? hiddenBtn.querySelector('div[role="button"]') : null;
+        if (innerGoogleBtn) {
+          innerGoogleBtn.click();
+          return;
+        }
+        window.BakeApp?.showToast?.("Dịch vụ xác thực Google đang tải hoặc chưa khả dụng. Vui lòng thử lại sau giây lát.", "info");
         return;
       }
       const client = window.google.accounts.oauth2.initTokenClient({
@@ -173,26 +169,23 @@ document.querySelectorAll(".js-social-login").forEach((btn) => {
         scope: "email profile openid",
         callback: async (tokenResponse) => {
           if (tokenResponse && tokenResponse.access_token) {
-            // Lấy thông tin từ Google qua access_token
             try {
-              const uRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-                headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
+              const res = await window.BakeApp.postJson("auth", "ajaxGoogleLogin", {
+                credential: tokenResponse.access_token,
+                access_token_mode: true,
+                redirect: new URLSearchParams(window.location.search).get("redirect") || ""
               });
-              const uData = await uRes.json();
-              if (uData.email) {
-                // Đăng nhập qua tokeninfo hoặc payload
-                const res = await window.BakeApp.postJson("auth", "ajaxGoogleLogin", {
-                  credential: tokenResponse.access_token,
-                  access_token_mode: true,
-                  email: uData.email,
-                  name: uData.name,
-                  redirect: new URLSearchParams(window.location.search).get("redirect") || ""
-                });
-                window.BakeApp.showToast(res.message, "success");
-                window.location.href = res.data.redirect_url || window.BAKEMATE_PHP.baseUrl;
-              }
+              window.BakeApp.showToast(res.message, "success");
+              window.location.href = res.data.redirect_url || window.BAKEMATE_PHP.baseUrl;
             } catch (e) {
-              window.BakeApp?.showToast?.("Lỗi xác thực tài khoản Google: " + e.message, "error");
+              const fb = document.getElementById("auth-feedback");
+              if (fb) {
+                fb.hidden = false;
+                fb.style.background = "#fef2f2";
+                fb.style.color = "#b91c1c";
+                fb.textContent = e.message || "Đăng nhập Google thất bại.";
+              }
+              window.BakeApp?.showToast?.(e.message || "Lỗi xác thực tài khoản Google.", "error");
             }
           }
         }
@@ -200,7 +193,7 @@ document.querySelectorAll(".js-social-login").forEach((btn) => {
       client.requestAccessToken();
       return;
     }
-    window.BakeApp?.showToast?.("Đăng nhập nhanh " + provider + " yêu cầu cấu hình OAuth trong .env; vui lòng dùng tài khoản hoặc email đã đăng ký.", "info");
+    window.BakeApp?.showToast?.("Đăng nhập nhanh qua " + provider + " hiện chưa khả dụng; vui lòng dùng tài khoản hoặc email đã đăng ký.", "info");
   });
 });
 

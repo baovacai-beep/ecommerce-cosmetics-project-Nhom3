@@ -355,7 +355,7 @@ class OrderController extends Controller
                 if ($vnpUrl !== '') {
                     $redirectUrl = $vnpUrl;
                 }
-            } else {
+            } elseif (VnPayService::isLocalSandboxAllowed($orderModel->getConnection())) {
                 $redirectUrl = App::url('?c=order&a=vnpaySandbox&code=' . urlencode($orderCode));
             }
         }
@@ -372,6 +372,9 @@ class OrderController extends Controller
         $this->requirePostJson();
         $in = $this->jsonInput();
         $orderCode = trim((string) ($in['order_code'] ?? ''));
+        if ($orderCode === '' || strlen($orderCode) > 64 || preg_match('/^[A-Za-z0-9-]+$/', $orderCode) !== 1) {
+            $this->jsonResponse('error', 422, [], 'Mã đơn hàng đối soát không hợp lệ.');
+        }
         $manual = !empty($in['manual']);
         $orderModel = $this->model('OrderModel');
         $user = Rbac::currentUser();
@@ -385,6 +388,10 @@ class OrderController extends Controller
             $this->jsonResponse('error', 422, ['payment_status' => $order['payment_status']], 'Đơn hàng này không sử dụng phương thức chuyển khoản VietQR.');
         }
 
+        if (($order['status'] ?? '') === 'cancelled') {
+            $this->jsonResponse('error', 409, ['payment_status' => $order['payment_status']], 'Đơn hàng đã bị hủy và không thể đối soát thanh toán.');
+        }
+
         if ($order['payment_status'] === 'paid') {
             $this->jsonResponse('success', 200, [
                 'payment_status' => 'paid',
@@ -396,6 +403,7 @@ class OrderController extends Controller
             'manual' => $manual,
             'created_at' => (string) ($order['created_at'] ?? ''),
             'used_tids' => $orderModel->getUsedExternalTransactionIds(),
+            'pdo' => $orderModel->getConnection(),
         ];
 
         $res = SePayService::isConfigured()
@@ -479,6 +487,9 @@ class OrderController extends Controller
         }
 
         $rawBody = App::getRawBody();
+        if (strlen($rawBody) > 1048576) {
+            $this->jsonResponse('error', 413, [], 'Webhook payload vượt quá giới hạn 1MB.');
+        }
         $records = CassoService::extractWebhookTransactions($rawBody);
         $matchedCodes = $this->processBankWebhookTransactions(
             $records,
@@ -502,6 +513,9 @@ class OrderController extends Controller
         }
 
         $rawBody = App::getRawBody();
+        if (strlen($rawBody) > 1048576) {
+            $this->jsonResponse('error', 413, [], 'Webhook payload vượt quá giới hạn 1MB.');
+        }
         $records = SePayService::extractWebhookTransactions($rawBody);
         $matchedCodes = $this->processBankWebhookTransactions(
             $records,
@@ -549,7 +563,7 @@ class OrderController extends Controller
             exit;
         }
 
-        if (!VnPayService::isLocalSandboxAllowed()) {
+        if (!VnPayService::isLocalSandboxAllowed($orderModel->getConnection())) {
             $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']) . '&vnpay=error&vnpay_msg=' . urlencode('Cổng VNPay chưa được cấu hình trên môi trường triển khai.'));
         }
 
@@ -567,14 +581,14 @@ class OrderController extends Controller
 
     public function vnpayReturn(): void
     {
-        $verify = VnPayService::verifyReturnParams($_GET);
+        $orderModel = $this->model('OrderModel');
+        $verify = VnPayService::verifyReturnParams($_GET, $orderModel->getConnection());
         $orderCode = (string) ($verify['order_code'] ?? ($_GET['vnp_TxnRef'] ?? ''));
 
         if (empty($verify['valid_sig'])) {
             $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=invalid&vnpay_msg=' . urlencode($verify['message'] ?? 'Chữ ký VNPay không hợp lệ.'));
         }
 
-        $orderModel = $this->model('OrderModel');
         $order = $orderModel->getOrderByCode($orderCode);
         if (!$order) {
             $this->redirect('?c=order&a=orders');
@@ -614,13 +628,13 @@ class OrderController extends Controller
         }
         header('Content-Type: application/json; charset=utf-8');
 
-        $verify = VnPayService::verifyReturnParams($_GET);
+        $orderModel = $this->model('OrderModel');
+        $verify = VnPayService::verifyReturnParams($_GET, $orderModel->getConnection());
         if (empty($verify['valid_sig'])) {
             echo json_encode(['RspCode' => '97', 'Message' => 'Invalid signature'], JSON_UNESCAPED_UNICODE);
             exit;
         }
 
-        $orderModel = $this->model('OrderModel');
         $order = $orderModel->getOrderByCode((string) ($verify['order_code'] ?? ''));
         if (!$order) {
             echo json_encode(['RspCode' => '01', 'Message' => 'Order not found'], JSON_UNESCAPED_UNICODE);

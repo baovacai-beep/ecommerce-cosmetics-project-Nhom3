@@ -166,12 +166,33 @@ class ProductController extends Controller
         $this->jsonResponse('success', 200, ['items' => $items], 'OK');
     }
 
+    private function parseStrictPositiveInt(mixed $raw): ?int
+    {
+        if (is_bool($raw) || $raw === null) {
+            return null;
+        }
+        $val = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return $val !== false ? (int) $val : null;
+    }
+
+    private function parseStrictRating(mixed $raw): ?float
+    {
+        if (is_bool($raw) || !is_numeric($raw)) {
+            return null;
+        }
+        $num = (float) $raw;
+        if (!is_finite($num) || $num < 0.5 || $num > 5.0) {
+            return null;
+        }
+        return $num;
+    }
+
     public function ajaxToggleWishlist(): void
     {
         $this->requirePostJson();
         $in = $this->jsonInput();
-        $productId = (int) ($in['product_id'] ?? 0);
-        if ($productId <= 0) {
+        $productId = $this->parseStrictPositiveInt($in['product_id'] ?? null);
+        if ($productId === null) {
             $this->jsonResponse('error', 400, [], 'Mã sản phẩm không hợp lệ.');
         }
 
@@ -184,14 +205,27 @@ class ProductController extends Controller
     public function ajaxSubmitReview(): void
     {
         $this->requirePostJson();
-        $productId = (int) ($_POST['product_id'] ?? 0);
+        $src = !empty($_POST) ? $_POST : $this->jsonInput();
+        $productId = $this->parseStrictPositiveInt($src['product_id'] ?? null);
         $user = Rbac::currentUser();
-        $name = trim((string) ($_POST['reviewer_name'] ?? ($user['full_name'] ?? '')));
-        $rating = (float) ($_POST['rating'] ?? 5.0);
-        $comment = trim((string) ($_POST['comment'] ?? ''));
+        $name = trim((string) ($src['reviewer_name'] ?? ($user['full_name'] ?? '')));
+        $rating = $this->parseStrictRating($src['rating'] ?? 5.0);
+        $comment = trim((string) ($src['comment'] ?? ''));
 
-        if ($productId <= 0 || mb_strlen($name, 'UTF-8') < 2 || mb_strlen($comment, 'UTF-8') < 4) {
-            $this->jsonResponse('error', 422, [], 'Vui lòng nhập tên (tối thiểu 2 ký tự) và nội dung đánh giá (tối thiểu 4 ký tự).');
+        if ($productId === null) {
+            $this->jsonResponse('error', 422, [], 'Mã sản phẩm không hợp lệ.');
+        }
+        if ($rating === null) {
+            $this->jsonResponse('error', 422, [], 'Điểm đánh giá phải nằm trong khoảng từ 0.5 đến 5.0 sao.');
+        }
+        if (mb_strlen($name, 'UTF-8') < 2 || mb_strlen($name, 'UTF-8') > 120 || mb_strlen($comment, 'UTF-8') < 4 || mb_strlen($comment, 'UTF-8') > 1000) {
+            $this->jsonResponse('error', 422, [], 'Vui lòng nhập tên (2–120 ký tự) và nội dung đánh giá (4–1.000 ký tự).');
+        }
+
+        $productModel = $this->model('ProductModel');
+        $eligibility = $productModel->getProductReviewEligibility($productId);
+        if (empty($eligibility['ok'])) {
+            $this->jsonResponse('error', (int) ($eligibility['code'] ?? 403), [], (string) $eligibility['message']);
         }
 
         $imagePath = null;
@@ -203,26 +237,28 @@ class ProductController extends Controller
             $imagePath = $up['path'];
         }
 
-        $productModel = $this->model('ProductModel');
-        $review = $productModel->addReview($productId, $user ? (int) $user['id'] : null, $name, $rating, $comment, $imagePath);
-        $this->jsonResponse('success', 200, ['review' => $review], 'Cảm ơn bạn đã gửi đánh giá sản phẩm!');
+        $res = $productModel->addReview($productId, $user ? (int) $user['id'] : null, $name, $rating, $comment, $imagePath);
+        if (empty($res['ok'])) {
+            $this->jsonResponse('error', (int) ($res['code'] ?? 403), [], (string) ($res['message'] ?? 'Không thể gửi đánh giá sản phẩm.'));
+        }
+        $this->jsonResponse('success', 200, ['review' => $res['review']], (string) $res['message']);
     }
 
     public function ajaxUpdateReview(): void
     {
         $this->requirePostJson();
         $in = $this->jsonInput();
-        $reviewId = (int) ($in['review_id'] ?? 0);
-        $rating = (float) ($in['rating'] ?? 5.0);
+        $reviewId = $this->parseStrictPositiveInt($in['review_id'] ?? null);
+        $rating = $this->parseStrictRating($in['rating'] ?? 5.0);
         $comment = trim((string) ($in['comment'] ?? ''));
-        if ($reviewId <= 0 || mb_strlen($comment, 'UTF-8') < 4) {
-            $this->jsonResponse('error', 422, [], 'Nội dung đánh giá phải có tối thiểu 4 ký tự.');
+        if ($reviewId === null || $rating === null || mb_strlen($comment, 'UTF-8') < 4 || mb_strlen($comment, 'UTF-8') > 1000) {
+            $this->jsonResponse('error', 422, [], 'Mã đánh giá, điểm sao (0.5–5.0) hoặc nội dung (4–1.000 ký tự) không hợp lệ.');
         }
 
         $user = Rbac::currentUser();
         $res = $this->model('ProductModel')->updateReview($reviewId, $user ? (int) $user['id'] : null, $rating, $comment);
         if (empty($res['ok'])) {
-            $this->jsonResponse('error', 403, [], $res['message']);
+            $this->jsonResponse('error', (int) ($res['code'] ?? 403), [], $res['message']);
         }
         $this->jsonResponse('success', 200, [], $res['message']);
     }
@@ -231,15 +267,15 @@ class ProductController extends Controller
     {
         $this->requirePostJson();
         $in = $this->jsonInput();
-        $reviewId = (int) ($in['review_id'] ?? 0);
-        if ($reviewId <= 0) {
+        $reviewId = $this->parseStrictPositiveInt($in['review_id'] ?? null);
+        if ($reviewId === null) {
             $this->jsonResponse('error', 400, [], 'Mã đánh giá không hợp lệ.');
         }
 
         $user = Rbac::currentUser();
         $res = $this->model('ProductModel')->deleteReview($reviewId, $user ? (int) $user['id'] : null);
         if (empty($res['ok'])) {
-            $this->jsonResponse('error', 403, [], $res['message']);
+            $this->jsonResponse('error', (int) ($res['code'] ?? 403), [], $res['message']);
         }
         $this->jsonResponse('success', 200, [], $res['message']);
     }

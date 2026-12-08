@@ -193,6 +193,23 @@ private function normalizeVnPhone(string $raw): string
         ], 'Đăng nhập thành công! Chào mừng ' . $user['full_name']);
     }
 
+    private function enforceOtpSessionRateLimit(int $maxHits = 5, int $windowSec = 600): void
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+        $now = time();
+        $hits = array_values(array_filter(
+            (array) ($_SESSION['bakemate_otp_send_hits'] ?? []),
+            static fn($t): bool => (int) $t > ($now - $windowSec)
+        ));
+        if (count($hits) >= $maxHits) {
+            $this->jsonResponse('error', 429, [], 'Bạn đã yêu cầu mã OTP quá nhiều lần. Vui lòng thử lại sau vài phút.');
+        }
+        $hits[] = $now;
+        $_SESSION['bakemate_otp_send_hits'] = $hits;
+    }
+
     /**
      * Xác thực và đăng nhập/đăng ký bằng Google OAuth (Google Identity Services)
      */
@@ -207,70 +224,36 @@ private function normalizeVnPhone(string $raw): string
             $this->jsonResponse('error', 422, [], 'Không nhận được mã xác thực từ Google.');
         }
 
-        $integrations = require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'integrations.php';
-        $clientId = trim((string) ($integrations['google_oauth']['client_id'] ?? ''));
-
-        if ($clientId === '') {
-            $this->jsonResponse('error', 500, [], 'Hệ thống chưa cấu hình GOOGLE_CLIENT_ID trong .env.');
-        }
-
-        // Xác minh ID Token hoặc Access Token trực tiếp qua Google API
         $isAccessToken = !empty($in['access_token_mode']);
-        if ($isAccessToken) {
-            $verifyUrl = 'https://www.googleapis.com/oauth2/v3/userinfo';
-            $context = stream_context_create([
-                'http' => [
-                    'header' => "Authorization: Bearer " . $credential,
-                    'timeout' => 8,
-                    'ignore_errors' => true,
-                ]
-            ]);
-            $response = @file_get_contents($verifyUrl, false, $context);
-            $payload = is_string($response) ? json_decode($response, true) : null;
-            if (!is_array($payload) || empty($payload['email'])) {
-                $this->jsonResponse('error', 401, [], 'Access Token Google không hợp lệ hoặc đã hết hạn.');
-            }
-        } else {
-            $verifyUrl = 'https://oauth2.googleapis.com/tokeninfo?id_token=' . urlencode($credential);
-            $context = stream_context_create([
-                'http' => [
-                    'timeout' => 8,
-                    'ignore_errors' => true,
-                ]
-            ]);
-            $response = @file_get_contents($verifyUrl, false, $context);
-            if ($response === false) {
-                $this->jsonResponse('error', 502, [], 'Không thể kết nối đến máy chủ xác thực Google.');
-            }
-
-            $payload = json_decode($response, true);
-            if (!is_array($payload) || ($payload['aud'] ?? '') !== $clientId) {
-                $this->jsonResponse('error', 401, [], 'Mã xác thực Google không hợp lệ hoặc đã hết hạn.');
-            }
+        $verified = GoogleAuthService::verifyIdentity(
+            $isAccessToken ? '' : $credential,
+            $isAccessToken ? $credential : ''
+        );
+        if (empty($verified['ok'])) {
+            $this->jsonResponse(
+                'error',
+                (int) ($verified['code'] ?? 401),
+                [],
+                (string) ($verified['message'] ?? 'Mã xác thực Google không hợp lệ.')
+            );
         }
 
-        $email = strtolower(trim((string) ($payload['email'] ?? '')));
-        $fullName = trim((string) ($payload['name'] ?? ''));
-        if ($email === '' || empty($payload['email_verified'])) {
-            $this->jsonResponse('error', 422, [], 'Tài khoản Google chưa được xác minh email.');
-        }
-
-        if ($fullName === '') {
-            $fullName = strstr($email, '@', true) ?: 'Khách hàng Google';
-        }
+        $email = (string) $verified['email'];
+        $fullName = (string) $verified['full_name'];
+        $isGoogleManaged = !empty($verified['is_google_managed']);
+        $googleSub = (string) ($verified['sub'] ?? '');
 
         $userModel = $this->model('UserModel');
-        $user = $userModel->findByEmail($email);
-
-        // Nếu người dùng chưa tồn tại -> Tự động đăng ký tài khoản Customer mới
-        if (!$user) {
-            $randomPassword = bin2hex(random_bytes(16));
-            $res = $userModel->registerCustomer($fullName, $email, '', $randomPassword);
-            if (!$res['ok']) {
-                $this->jsonResponse('error', 500, [], 'Không thể tạo tài khoản từ Google: ' . $res['message']);
-            }
-            $user = $res['user'];
+        $authRes = $userModel->authorizeGoogleLogin($email, $fullName, $isGoogleManaged, $googleSub);
+        if (empty($authRes['ok']) || empty($authRes['user'])) {
+            $this->jsonResponse(
+                'error',
+                (int) ($authRes['code'] ?? 403),
+                [],
+                (string) ($authRes['message'] ?? 'Không thể xác thực tài khoản bằng Google.')
+            );
         }
+        $user = $authRes['user'];
 
         // Đăng nhập vào phiên làm việc
         Rbac::loginUser($user);
@@ -285,9 +268,14 @@ private function normalizeVnPhone(string $raw): string
             // Không chặn đăng nhập
         }
 
-        // Điều hướng theo phân quyền
+        // Điều hướng theo phân quyền đầy đủ (admin, staff, customer) - QA2-AUTH-01
         $role = (string) ($user['role'] ?? 'customer');
-        $target = $redirect !== '' ? $redirect : ($role === 'admin' ? App::url('?c=admin&a=index') : App::url(''));
+        $defaultRedirect = match ($role) {
+            'admin' => App::url('?c=admin&a=index'),
+            'staff' => App::url('?c=staff&a=index'),
+            default => App::url(''),
+        };
+        $target = $redirect !== '' ? $redirect : $defaultRedirect;
 
         $this->jsonResponse('success', 200, [
             'redirect_url' => $target,
@@ -305,47 +293,32 @@ private function normalizeVnPhone(string $raw): string
         $this->requirePostJson();
         $in = $this->jsonInput();
         $email = strtolower(trim((string) ($in['email'] ?? '')));
-        $fullName = trim((string) ($in['full_name'] ?? ''));
+        $fullName = mb_substr(trim((string) ($in['full_name'] ?? '')), 0, 120, 'UTF-8');
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $this->jsonResponse('error', 422, [], 'Vui lòng nhập địa chỉ email hợp lệ.');
         }
 
+        $this->enforceOtpSessionRateLimit();
+
         $userModel = $this->model('UserModel');
-        if ($userModel->findByEmail($email)) {
-            $this->jsonResponse('error', 409, [], 'Email này đã có tài khoản trên hệ thống. Vui lòng đăng nhập.');
+        $res = $userModel->createRegisterOtp($email, $fullName);
+        if (empty($res['ok'])) {
+            $this->jsonResponse('error', (int) ($res['code'] ?? 503), [], (string) ($res['message'] ?? 'Không thể gửi mã OTP lúc này.'));
         }
-
-        $db = Database::getInstance();
-        $lastOtp = $db->prepare('SELECT cooldown_until FROM otp_tokens WHERE email = ? AND purpose = "register" ORDER BY id DESC LIMIT 1');
-        $lastOtp->execute([$email]);
-        $row = $lastOtp->fetch();
-        if ($row && !empty($row['cooldown_until']) && strtotime((string) $row['cooldown_until']) > time()) {
-            $rem = strtotime((string) $row['cooldown_until']) - time();
-            $this->jsonResponse('error', 429, [], "Vui lòng đợi {$rem} giây trước khi yêu cầu mã OTP mới.");
-        }
-
-        $otpCode = (string) random_int(100000, 999999);
-        $otpHash = password_hash($otpCode, PASSWORD_DEFAULT);
-        $expiresAt = date('Y-m-d H:i:s', time() + 300); // 5 phút
-        $cooldownUntil = date('Y-m-d H:i:s', time() + 60); // 60 giây
-
-        $stmt = $db->prepare('INSERT INTO otp_tokens (email, otp_hash, purpose, expires_at, cooldown_until) VALUES (?, ?, "register", ?, ?)');
-        $stmt->execute([$email, $otpHash, $expiresAt, $cooldownUntil]);
-
-        $mailRes = Mailer::sendOtp($email, $otpCode, $fullName, 'register');
 
         $this->jsonResponse('success', 200, [
-            'dev_otp_preview' => $mailRes['dev_otp_preview'] ?? ''
-        ], $mailRes['message']);
+            'dev_otp_preview' => (string) ($res['dev_otp_preview'] ?? ''),
+        ], (string) $res['message']);
     }
 
     public function ajaxRegister(): void
     {
         $this->requirePostJson();
         $in = $this->jsonInput();
+        $userModel = $this->model('UserModel');
 
-        if (!TurnstileService::verify((string) ($in['cf_turnstile_response'] ?? ''))) {
+        if (!TurnstileService::verify((string) ($in['cf_turnstile_response'] ?? ''), null, $userModel->getConnection())) {
             $this->jsonResponse('error', 400, [], 'Xác thực chống bot không thành công.');
         }
 
@@ -356,55 +329,33 @@ private function normalizeVnPhone(string $raw): string
         $confirm = (string) ($in['confirm_password'] ?? '');
         $otpCode = trim((string) ($in['otp_code'] ?? ''));
 
-        if (mb_strlen($fullName, 'UTF-8') < 2) {
-            $this->jsonResponse('error', 422, [], 'Họ và tên phải có ít nhất 2 ký tự.');
+        if (mb_strlen($fullName, 'UTF-8') < 2 || mb_strlen($fullName, 'UTF-8') > 120) {
+            $this->jsonResponse('error', 422, [], 'Họ và tên phải có từ 2 đến 120 ký tự.');
         }
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $this->jsonResponse('error', 422, [], 'Địa chỉ email không hợp lệ.');
         }
-        if ($otpCode === '') {
-            $this->jsonResponse('error', 422, [], 'Vui lòng nhập mã OTP đã gửi qua email.');
-        }
-
-        // Xác thực mã OTP đăng ký từ bảng otp_tokens
-        $db = Database::getInstance();
-        $stmt = $db->prepare('SELECT * FROM otp_tokens WHERE email = ? AND purpose = "register" AND is_used = 0 ORDER BY id DESC LIMIT 1');
-        $stmt->execute([$email]);
-        $tokenRow = $stmt->fetch();
-
-        if (!$tokenRow) {
-            $this->jsonResponse('error', 422, [], 'Chưa có yêu cầu gửi mã OTP cho email này. Vui lòng bấm "Nhận mã OTP".');
-        }
-        if (strtotime((string) $tokenRow['expires_at']) < time()) {
-            $this->jsonResponse('error', 422, [], 'Mã OTP đã hết hạn (5 phút). Vui lòng nhấn nhận mã mới.');
-        }
-        if ((int) ($tokenRow['attempts'] ?? 0) >= 5) {
-            $this->jsonResponse('error', 429, [], 'Bạn đã nhập sai OTP quá 5 lần. Vui lòng yêu cầu mã mới.');
-        }
-
-        if (!password_verify($otpCode, (string) $tokenRow['otp_hash'])) {
-            $db->prepare('UPDATE otp_tokens SET attempts = attempts + 1 WHERE id = ?')->execute([(int) $tokenRow['id']]);
-            $this->jsonResponse('error', 422, [], 'Mã OTP không chính xác. Vui lòng kiểm tra lại email.');
-        }
-
-        // Đánh dấu mã OTP đã sử dụng
-        $db->prepare('UPDATE otp_tokens SET is_used = 1 WHERE id = ?')->execute([(int) $tokenRow['id']]);
-
         $cleanPhone = $this->normalizeVnPhone($phone);
         if ($cleanPhone !== '' && !preg_match('/^(0[35789])[0-9]{8}$/', $cleanPhone)) {
             $this->jsonResponse('error', 422, [], 'Số điện thoại Việt Nam phải gồm 10 chữ số.');
         }
-        if (strlen($password) < 8) {
-            $this->jsonResponse('error', 422, [], 'Mật khẩu phải có ít nhất 8 ký tự.');
+        if (strlen($password) < 8 || strlen($password) > 128) {
+            $this->jsonResponse('error', 422, [], 'Mật khẩu phải có từ 8 đến 128 ký tự.');
         }
         if ($password !== $confirm) {
             $this->jsonResponse('error', 422, [], 'Mật khẩu xác nhận không khớp.');
         }
+        if (preg_match('/^\d{6}$/', $otpCode) !== 1) {
+            $this->jsonResponse('error', 422, [], 'Vui lòng nhập đủ mã OTP gồm 6 chữ số đã gửi qua email.');
+        }
+        if (Model::parseBoolFlagStrict($in['accept_terms'] ?? null) !== true) {
+            $this->jsonResponse('error', 422, [], 'Vui lòng đồng ý với Điều khoản dịch vụ & Chính sách bảo mật của BakeMate.');
+        }
 
-        $userModel = $this->model('UserModel');
-        $res = $userModel->registerCustomer($fullName, $email, $cleanPhone, $password);
-        if (!$res['ok']) {
-            $this->jsonResponse('error', 409, [], $res['message']);
+        // Xác thực OTP và tạo tài khoản nguyên tử (FOR UPDATE, không đốt OTP nếu dữ liệu đầu vào lỗi)
+        $res = $userModel->registerCustomerWithOtp($fullName, $email, $cleanPhone, $password, $otpCode);
+        if (empty($res['ok'])) {
+            $this->jsonResponse('error', (int) ($res['code'] ?? 422), [], (string) ($res['message'] ?? 'Không thể đăng ký tài khoản.'));
         }
 
         $user = $res['user'];
@@ -428,6 +379,8 @@ private function normalizeVnPhone(string $raw): string
             $this->jsonResponse('error', 422, [], 'Vui lòng nhập email hợp lệ.');
         }
 
+        $this->enforceOtpSessionRateLimit();
+
         $res = $this->model('UserModel')->createOtp($email);
         if (!$res['ok']) {
             $this->jsonResponse('error', (int) ($res['code'] ?? 400), [], $res['message']);
@@ -442,9 +395,13 @@ private function normalizeVnPhone(string $raw): string
         $email = trim((string) ($in['email'] ?? ''));
         $otp = trim((string) ($in['otp_code'] ?? ''));
 
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || preg_match('/^\d{6}$/', $otp) !== 1) {
+            $this->jsonResponse('error', 422, [], 'Vui lòng nhập email hợp lệ và mã OTP gồm 6 chữ số.');
+        }
+
         $res = $this->model('UserModel')->verifyOtp($email, $otp);
         if (!$res['ok']) {
-            $this->jsonResponse('error', 422, [], $res['message']);
+            $this->jsonResponse('error', (int) ($res['code'] ?? 422), [], $res['message']);
         }
         $this->jsonResponse('success', 200, [], $res['message']);
     }
@@ -458,13 +415,16 @@ private function normalizeVnPhone(string $raw): string
         $password = (string) ($in['new_password'] ?? '');
         $confirm = (string) ($in['confirm_password'] ?? '');
 
-        if (strlen($password) < 8 || $password !== $confirm) {
-            $this->jsonResponse('error', 422, [], 'Mật khẩu mới tối thiểu 8 ký tự và phải khớp xác nhận.');
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || preg_match('/^\d{6}$/', $otp) !== 1) {
+            $this->jsonResponse('error', 422, [], 'Email hoặc mã OTP 6 chữ số không hợp lệ.');
+        }
+        if (strlen($password) < 8 || strlen($password) > 128 || $password !== $confirm) {
+            $this->jsonResponse('error', 422, [], 'Mật khẩu mới từ 8 đến 128 ký tự và phải khớp xác nhận.');
         }
 
         $res = $this->model('UserModel')->resetPasswordWithOtp($email, $otp, $password);
         if (!$res['ok']) {
-            $this->jsonResponse('error', 422, [], $res['message']);
+            $this->jsonResponse('error', (int) ($res['code'] ?? 422), [], $res['message']);
         }
         $this->jsonResponse('success', 200, ['redirect_url' => App::url('?c=auth&a=login')], $res['message']);
     }
