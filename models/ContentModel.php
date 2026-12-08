@@ -11,7 +11,7 @@ require_once __DIR__ . DIRECTORY_SEPARATOR . 'ProductModel.php';
  */
 class ContentModel extends Model
 {
-    public function getBlogPosts(string $category = 'all', string $q = '', bool $includeUnpublished = false): array
+    public function getBlogPosts(string $category = 'all', string $q = '', bool $includeUnpublished = false, string $sort = 'featured'): array
     {
         $sql = 'SELECT * FROM blog_posts WHERE 1=1';
         $params = [];
@@ -22,7 +22,12 @@ class ContentModel extends Model
             $sql .= ' AND category = ?';
             $params[] = $category;
         }
-        $sql .= ' ORDER BY id ASC';
+        $orderSql = match ($sort) {
+            'newest' => ' ORDER BY id DESC',
+            'oldest' => ' ORDER BY id ASC',
+            default => ' ORDER BY id ASC',
+        };
+        $sql .= $orderSql;
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
         $rows = $stmt->fetchAll();

@@ -855,6 +855,44 @@ class UserModel extends Model
         return $row->fetch() ?: [];
     }
 
+    public function setDefaultAddress(int $userId, int $addressId): bool
+    {
+        if ($userId <= 0 || $addressId <= 0) {
+            return false;
+        }
+        $check = $this->db->prepare('SELECT id FROM user_addresses WHERE id = ? AND user_id = ? LIMIT 1');
+        $check->execute([$addressId, $userId]);
+        if (!$check->fetch()) {
+            return false;
+        }
+        $this->db->prepare('UPDATE user_addresses SET is_default = 0 WHERE user_id = ?')->execute([$userId]);
+        $this->db->prepare('UPDATE user_addresses SET is_default = 1 WHERE id = ? AND user_id = ?')->execute([$addressId, $userId]);
+        return true;
+    }
+
+    public function deleteAddress(int $userId, int $addressId): bool
+    {
+        if ($userId <= 0 || $addressId <= 0) {
+            return false;
+        }
+        $check = $this->db->prepare('SELECT id, is_default FROM user_addresses WHERE id = ? AND user_id = ? LIMIT 1');
+        $check->execute([$addressId, $userId]);
+        $row = $check->fetch();
+        if (!$row) {
+            return false;
+        }
+        $this->db->prepare('DELETE FROM user_addresses WHERE id = ? AND user_id = ?')->execute([$addressId, $userId]);
+        if (!empty($row['is_default'])) {
+            $nextStmt = $this->db->prepare('SELECT id FROM user_addresses WHERE user_id = ? ORDER BY id DESC LIMIT 1');
+            $nextStmt->execute([$userId]);
+            $nextId = (int) $nextStmt->fetchColumn();
+            if ($nextId > 0) {
+                $this->db->prepare('UPDATE user_addresses SET is_default = 1 WHERE id = ? AND user_id = ?')->execute([$nextId, $userId]);
+            }
+        }
+        return true;
+    }
+
     public function getAllUsers(): array
     {
         return $this->db->query(

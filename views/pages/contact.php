@@ -36,14 +36,12 @@ $faqs = [
       </div>
     </div>
     <div class="contact-hero-split__media">
-      <div class="contact-map-frame">
-        <iframe
-          title="Bản đồ BakeMate - 59C Nguyễn Đình Chiểu, Quận 3, TP.HCM"
-          src="https://www.google.com/maps?q=59C%20Nguy%E1%BB%85n%20%C4%90%C3%ACnh%20Chi%E1%BB%83u%2C%20Qu%E1%BA%ADn%203%2C%20TP.HCM&output=embed"
-          loading="lazy"
-          referrerpolicy="no-referrer-when-downgrade"
-          allowfullscreen
-        ></iframe>
+      <div class="contact-hero-visual">
+        <img src="<?= App::e(App::asset('images/about-story.jpg')) ?>" alt="Cửa hàng nguyên liệu và dụng cụ làm bánh BakeMate" loading="lazy">
+        <div class="contact-hero-visual__badge">
+          <strong>BakeMate Studio · Quận 3, TP.HCM</strong>
+          <span>59C Nguyễn Đình Chiểu · Mở cửa 08:30 – 21:00 hằng ngày</span>
+        </div>
       </div>
     </div>
   </section>
@@ -110,6 +108,8 @@ $faqs = [
               <option value="">-- Chọn chủ đề hỗ trợ --</option>
               <option value="Tư vấn nguyên liệu & quy cách">Tư vấn nguyên liệu &amp; quy cách</option>
               <option value="Hỗ trợ đơn hàng">Hỗ trợ đơn hàng (#BM)</option>
+              <option value="Vận chuyển và giao nhận">Vận chuyển và giao nhận</option>
+              <option value="Chính sách mua hàng">Chính sách mua hàng &amp; đổi trả</option>
               <option value="Hỏi đáp công thức làm bánh">Hỏi đáp công thức làm bánh</option>
               <option value="Góp ý dịch vụ & hợp tác">Góp ý dịch vụ &amp; hợp tác</option>
             </select>
@@ -130,6 +130,32 @@ $faqs = [
 
         <button type="submit" class="btn btn--primary" style="width:100%;">Gửi liên hệ</button>
       </form>
+    </div>
+  </section>
+
+  <section class="contact-location-card" aria-labelledby="find-bakemate-heading">
+    <div class="contact-location-card__info">
+      <span class="about-eyebrow">TÌM BAKEMATE</span>
+      <h2 id="find-bakemate-heading" class="section-heading" style="text-align:left;margin:6px 0 10px;">Ghé trực tiếp cửa hàng BakeMate</h2>
+      <p style="margin:0 0 12px;color:#5c402d;line-height:1.65;font-size:14.5px;">
+        <strong>Địa chỉ:</strong> 59C Nguyễn Đình Chiểu, Phường Võ Thị Sáu, Quận 3, TP. Hồ Chí Minh<br>
+        <strong>Giờ mở cửa:</strong> 08:30 – 21:00 (Thứ Hai – Chủ Nhật) · Hỗ trợ nhận đơn đặt trước tại quầy (0 ₫ phí giao).
+      </p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;">
+        <a href="https://www.google.com/maps/search/?api=1&query=59C+Nguyen+Dinh+Chieu+Quan+3+TP+HCM" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--sm">
+          Mở chỉ đường trên Google Maps &nearr;
+        </a>
+        <a href="tel:19008888" class="btn btn--outline-dark btn--sm">Gọi Hotline 1900 8888</a>
+      </div>
+    </div>
+    <div class="contact-location-card__pin" aria-hidden="true">
+      <div class="contact-map-placeholder">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#70452b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
+        </svg>
+        <strong>59C Nguyễn Đình Chiểu, Q.3</strong>
+        <span>TP. Hồ Chí Minh</span>
+      </div>
     </div>
   </section>
 

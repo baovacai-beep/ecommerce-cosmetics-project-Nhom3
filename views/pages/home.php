@@ -202,6 +202,66 @@ $flipJson = array_map(static function (array $r): array {
 
     <div class="recipe-flipbook-wrap" id="recipe-flipbook" tabindex="0" aria-label="Sách lật công thức làm bánh BakeMate"></div>
   </section>
+
+  <!-- 5. Góc Blog làm bánh (3 bài viết mới nhất từ Baking Journal) -->
+  <?php if (!empty($latestPosts)): ?>
+    <section class="home-blog-section" aria-labelledby="home-blog-heading">
+      <div class="home-section-head">
+        <div>
+          <h2 class="home-section-head__title" id="home-blog-heading">Blog &amp; Kinh nghiệm làm bánh</h2>
+          <p class="home-section-head__sub">Mẹo chọn nguyên liệu chuẩn vị, kỹ thuật nướng bánh và bí quyết thành công ngay từ lần đầu.</p>
+        </div>
+        <a href="<?= App::e(App::url('?c=home&a=blog')) ?>" class="home-section-head__link">Xem tất cả Blog &rarr;</a>
+      </div>
+      <div class="blog-grid">
+        <?php foreach ($latestPosts as $post):
+          $postUrl = App::url('?c=home&a=blogDetail&id=' . urlencode((string) $post['slug']));
+        ?>
+          <article class="blog-card">
+            <a href="<?= App::e($postUrl) ?>" class="blog-card__media" aria-label="<?= App::e($post['title']) ?>">
+              <img src="<?= App::e(App::asset((string) $post['image_path'])) ?>" alt="<?= App::e($post['title']) ?>" class="blog-card__img" loading="lazy">
+              <span class="blog-card__category"><?= App::e($post['category']) ?></span>
+            </a>
+            <div class="blog-card__body">
+              <div>
+                <div class="blog-card__meta">
+                  <span><?= App::e($post['read_time']) ?></span>
+                  <?php if (!empty($post['difficulty'])): ?>
+                    <span>&middot;</span>
+                    <span>Độ khó: <?= App::e($post['difficulty']) ?></span>
+                  <?php endif; ?>
+                </div>
+                <h3 class="blog-card__title">
+                  <a href="<?= App::e($postUrl) ?>"><?= App::e($post['title']) ?></a>
+                </h3>
+                <p class="blog-card__excerpt"><?= App::e($post['excerpt']) ?></p>
+              </div>
+              <div class="blog-card__bottom" style="display:flex;flex-direction:row;justify-content:space-between;align-items:center;border-top:1px solid #f0e4d3;padding-top:10px;font-size:12.5px;color:#7c5c46;">
+                <span><?= App::e($post['published_at_label']) ?></span>
+                <a href="<?= App::e($postUrl) ?>" class="blog-card__readmore">Đọc tiếp <span class="blog-card__arrow" aria-hidden="true">&rarr;</span></a>
+              </div>
+            </div>
+          </article>
+        <?php endforeach; ?>
+      </div>
+    </section>
+  <?php endif; ?>
+
+  <!-- 6. Giới thiệu nhanh về BakeMate -->
+  <section class="home-about-band" aria-labelledby="home-about-heading">
+    <div class="home-about-band__content">
+      <span class="category-discovery__eyebrow" style="margin-bottom:6px;">CÂU CHUYỆN BAKEMATE</span>
+      <h2 id="home-about-heading" class="home-about-band__title">Một chút nguyên liệu, thật nhiều niềm vui trong căn bếp của bạn</h2>
+      <p class="home-about-band__desc">BakeMate kết nối công thức chuẩn vị với nguyên liệu và dụng cụ đúng quy cách, giúp người mới bắt đầu cũng như thợ bánh tại nhà chuẩn bị gọn nhẹ, tiết kiệm và luôn trọn vẹn cảm hứng.</p>
+      <div class="home-about-band__actions">
+        <a href="<?= App::e(App::url('?c=home&a=about')) ?>" class="btn btn--primary">Tìm hiểu về BakeMate</a>
+        <a href="<?= App::e(App::url('?c=home&a=contact')) ?>" class="btn btn--outline-dark">Liên hệ tư vấn</a>
+      </div>
+    </div>
+    <div class="home-about-band__media">
+      <img src="<?= App::e(App::asset('images/about-story.jpg')) ?>" alt="Căn bếp làm bánh ấm cúng cùng BakeMate" loading="lazy">
+    </div>
+  </section>
 </main>
 
 <script>
