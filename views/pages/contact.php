@@ -148,14 +148,22 @@ $faqs = [
         <a href="tel:19008888" class="btn btn--outline-dark btn--sm">Gọi Hotline 1900 8888</a>
       </div>
     </div>
-    <div class="contact-location-card__pin" aria-hidden="true">
-      <div class="contact-map-placeholder">
-        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#70452b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
-        </svg>
-        <strong>59C Nguyễn Đình Chiểu, Q.3</strong>
-        <span>TP. Hồ Chí Minh</span>
+    <div class="contact-location-card__map">
+      <div class="contact-map-embed">
+        <iframe
+          title="Bản đồ tương tác BakeMate — 59C Nguyễn Đình Chiểu, Quận 3, TP.HCM"
+          src="https://www.google.com/maps?q=59C%20Nguy%E1%BB%85n%20%C4%90%C3%ACnh%20Chi%E1%BB%83u%2C%20Qu%E1%BA%ADn%203%2C%20TP.HCM&amp;hl=vi&amp;z=16&amp;output=embed"
+          loading="lazy"
+          referrerpolicy="no-referrer-when-downgrade"
+          allowfullscreen
+        ></iframe>
       </div>
+      <noscript>
+        <p class="contact-map-fallback">
+          Trình duyệt đang tắt JavaScript hoặc chặn khung bản đồ. Vui lòng mở trực tiếp
+          <a href="https://www.google.com/maps/search/?api=1&amp;query=59C+Nguyen+Dinh+Chieu+Quan+3+TP+HCM" target="_blank" rel="noopener noreferrer">Google Maps (59C Nguyễn Đình Chiểu, Q.3, TP.HCM)</a>.
+        </p>
+      </noscript>
     </div>
   </section>
 

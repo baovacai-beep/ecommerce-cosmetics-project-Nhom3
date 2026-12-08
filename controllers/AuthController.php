@@ -132,13 +132,16 @@ private function normalizeVnPhone(string $raw): string
             exit;
         }
         $userModel = $this->model('UserModel');
+        $recipeModel = $this->model('RecipeModel');
         $addresses = $userModel->getAddresses((int) $user['id']);
+        $favoriteRecipes = $recipeModel->getFavoriteRecipes((int) $user['id']);
 
         $this->view('pages/profile', [
             'pageTitle' => 'Hồ sơ tài khoản | BakeMate',
             'activeNav' => '',
             'profileUser' => $user,
             'addresses' => $addresses,
+            'favoriteRecipes' => $favoriteRecipes,
             'locationsJson' => json_encode(ShippingService::VN_LOCATIONS, JSON_UNESCAPED_UNICODE),
         ]);
     }
@@ -171,12 +174,14 @@ private function normalizeVnPhone(string $raw): string
         $user = $res['user'];
         Rbac::loginUser($user);
 
-        // Đồng bộ giỏ hàng & yêu thích từ Guest Session sang DB tài khoản
+        // Đồng bộ giỏ hàng, yêu thích sản phẩm & công thức yêu thích từ Guest Session sang DB tài khoản
         try {
             $orderModel = $this->model('OrderModel');
             $contentModel = $this->model('ContentModel');
+            $recipeModel = $this->model('RecipeModel');
             $orderModel->mergeGuestCartToDb((int) $user['id']);
             $contentModel->mergeGuestWishlistToDb((int) $user['id']);
+            $recipeModel->mergeGuestRecipeFavoritesToDb((int) $user['id']);
         } catch (Throwable $e) {
             // Giữ đăng nhập thành công ngay cả khi giỏ tạm không có dữ liệu hợp lệ
         }
@@ -258,12 +263,14 @@ private function normalizeVnPhone(string $raw): string
         // Đăng nhập vào phiên làm việc
         Rbac::loginUser($user);
 
-        // Đồng bộ giỏ hàng & yêu thích từ phiên khách vào tài khoản
+        // Đồng bộ giỏ hàng, yêu thích sản phẩm & công thức từ phiên khách vào tài khoản
         try {
             $orderModel = $this->model('OrderModel');
             $contentModel = $this->model('ContentModel');
+            $recipeModel = $this->model('RecipeModel');
             $orderModel->mergeGuestCartToDb((int) $user['id']);
             $contentModel->mergeGuestWishlistToDb((int) $user['id']);
+            $recipeModel->mergeGuestRecipeFavoritesToDb((int) $user['id']);
         } catch (Throwable $e) {
             // Không chặn đăng nhập
         }
@@ -363,6 +370,7 @@ private function normalizeVnPhone(string $raw): string
         try {
             $this->model('OrderModel')->mergeGuestCartToDb((int) $user['id']);
             $this->model('ContentModel')->mergeGuestWishlistToDb((int) $user['id']);
+            $this->model('RecipeModel')->mergeGuestRecipeFavoritesToDb((int) $user['id']);
         } catch (Throwable $e) {
             // Không chặn kết quả đăng ký mới
         }
@@ -471,14 +479,23 @@ private function normalizeVnPhone(string $raw): string
         $this->jsonResponse('success', 200, [], $res['message']);
     }
 
+    private function parseStrictAddressId(mixed $raw): ?int
+    {
+        if (is_bool($raw) || $raw === null) {
+            return null;
+        }
+        $val = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return $val !== false ? (int) $val : null;
+    }
+
     public function ajaxSetDefaultAddress(): void
     {
         $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
         $this->requirePostJson();
         $in = $this->jsonInput();
-        $addrId = (int) ($in['address_id'] ?? 0);
-        if ($addrId <= 0) {
-            $this->jsonResponse('error', 422, [], 'Mã địa chỉ không hợp lệ.');
+        $addrId = $this->parseStrictAddressId($in['address_id'] ?? null);
+        if ($addrId === null) {
+            $this->jsonResponse('error', 422, [], 'Mã địa chỉ phải là số nguyên dương hợp lệ.');
         }
         $ok = $this->model('UserModel')->setDefaultAddress((int) $user['id'], $addrId);
         if (!$ok) {
@@ -492,9 +509,9 @@ private function normalizeVnPhone(string $raw): string
         $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
         $this->requirePostJson();
         $in = $this->jsonInput();
-        $addrId = (int) ($in['address_id'] ?? 0);
-        if ($addrId <= 0) {
-            $this->jsonResponse('error', 422, [], 'Mã địa chỉ không hợp lệ.');
+        $addrId = $this->parseStrictAddressId($in['address_id'] ?? null);
+        if ($addrId === null) {
+            $this->jsonResponse('error', 422, [], 'Mã địa chỉ phải là số nguyên dương hợp lệ.');
         }
         $ok = $this->model('UserModel')->deleteAddress((int) $user['id'], $addrId);
         if (!$ok) {

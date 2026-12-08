@@ -58,6 +58,23 @@ class OrderModel extends Model
         unset($_SESSION['bakemate_cart']);
     }
 
+    private function getTotalCartQtyForVariant(?int $userId, int $productId, int $optionIndex, ?string $excludeGroup = null): int
+    {
+        $items = $this->getRawCart($userId);
+        $sum = 0;
+        foreach ($items as $it) {
+            if ((int) ($it['product_id'] ?? 0) !== $productId || (int) ($it['option_index'] ?? 0) !== $optionIndex) {
+                continue;
+            }
+            $itGroup = $this->normalizeGroup($it['recipe_group_id'] ?? '');
+            if ($excludeGroup !== null && $itGroup === $excludeGroup) {
+                continue;
+            }
+            $sum += max(0, (int) ($it['quantity'] ?? 0));
+        }
+        return $sum;
+    }
+
     public function addItemToCart(?int $userId, int $productId, int $optionIndex = 0, int $quantity = 1, ?string $recipeGroupId = null): array
     {
         $qty = max(1, min(self::MAX_QTY, $quantity));
@@ -75,10 +92,20 @@ class OrderModel extends Model
         if (!$row) {
             return ['ok' => false, 'message' => 'Sản phẩm hoặc quy cách đóng gói không tồn tại.'];
         }
-        if ($row['stock_status'] === 'coming_soon' || $row['stock_status'] === 'out_of_stock' || (int) $row['stock_qty'] <= 0) {
+        $stockQty = (int) $row['stock_qty'];
+        if ($row['stock_status'] === 'coming_soon' || $row['stock_status'] === 'out_of_stock' || $stockQty <= 0) {
             return ['ok' => false, 'message' => 'Sản phẩm hiện đang hết hàng hoặc sắp mở bán.'];
         }
-        $maxAllowed = min(self::MAX_QTY, (int) $row['stock_qty']);
+
+        // Tổng tồn kho biến thể trên toàn bộ giỏ hàng (bao gồm mua lẻ + mọi combo công thức)
+        $otherGroupsQty = $this->getTotalCartQtyForVariant($userId, $productId, $optionIndex, $group);
+        $maxAllowedForGroup = min(self::MAX_QTY, max(0, $stockQty - $otherGroupsQty));
+        if ($maxAllowedForGroup <= 0) {
+            return [
+                'ok' => false,
+                'message' => 'Sản phẩm "' . $row['name'] . '" đã đạt tổng giới hạn tồn kho (' . $stockQty . ') trên toàn bộ giỏ hàng.',
+            ];
+        }
 
         if ($userId !== null && $userId > 0) {
             $curStmt = $this->db->prepare(
@@ -87,19 +114,35 @@ class OrderModel extends Model
             $curStmt->execute([$userId, $productId, $optionIndex, $group]);
             $existing = $curStmt->fetch();
             if ($existing) {
-                $nextQty = min($maxAllowed, (int) $existing['quantity'] + $qty);
+                $curQty = (int) $existing['quantity'];
+                $nextQty = min($maxAllowedForGroup, $curQty + $qty);
+                if ($nextQty <= $curQty) {
+                    return [
+                        'ok' => false,
+                        'message' => 'Sản phẩm "' . $row['name'] . '" đã đạt giới hạn tồn kho (' . $stockQty . ') trong giỏ hàng.',
+                    ];
+                }
                 $this->db->prepare('UPDATE cart_items SET quantity = ?, is_selected = 1 WHERE id = ?')->execute([$nextQty, (int) $existing['id']]);
             } else {
+                $insertQty = min($maxAllowedForGroup, $qty);
                 $this->db->prepare(
                     'INSERT INTO cart_items (user_id, product_id, option_index, quantity, recipe_group_id, is_selected) VALUES (?, ?, ?, ?, ?, 1)'
-                )->execute([$userId, $productId, $optionIndex, min($maxAllowed, $qty), $group]);
+                )->execute([$userId, $productId, $optionIndex, $insertQty, $group]);
             }
         } else {
             $items = $this->getRawCart(null);
             $found = false;
             foreach ($items as &$it) {
                 if ((int) $it['product_id'] === $productId && (int) $it['option_index'] === $optionIndex && $this->normalizeGroup($it['recipe_group_id'] ?? '') === $group) {
-                    $it['quantity'] = min($maxAllowed, (int) $it['quantity'] + $qty);
+                    $curQty = (int) $it['quantity'];
+                    $nextQty = min($maxAllowedForGroup, $curQty + $qty);
+                    if ($nextQty <= $curQty) {
+                        return [
+                            'ok' => false,
+                            'message' => 'Sản phẩm "' . $row['name'] . '" đã đạt giới hạn tồn kho (' . $stockQty . ') trong giỏ hàng.',
+                        ];
+                    }
+                    $it['quantity'] = $nextQty;
                     $it['is_selected'] = 1;
                     $found = true;
                     break;
@@ -110,7 +153,7 @@ class OrderModel extends Model
                 $items[] = [
                     'product_id' => $productId,
                     'option_index' => $optionIndex,
-                    'quantity' => min($maxAllowed, $qty),
+                    'quantity' => min($maxAllowedForGroup, $qty),
                     'recipe_group_id' => $group,
                     'is_selected' => 1,
                 ];
@@ -134,7 +177,13 @@ class OrderModel extends Model
         if ($stockQty <= 0) {
             return ['ok' => false, 'message' => 'Sản phẩm đã hết tồn kho.'];
         }
-        $clamped = max(1, min(self::MAX_QTY, $stockQty, $newQty));
+        $otherGroupsQty = $this->getTotalCartQtyForVariant($userId, $productId, $optionIndex, $group);
+        $maxForGroup = min(self::MAX_QTY, max(0, $stockQty - $otherGroupsQty));
+        if ($maxForGroup <= 0) {
+            return ['ok' => false, 'message' => "Tổng số lượng biến thể này trên toàn giỏ đã đạt tồn kho tối đa ({$stockQty})."];
+        }
+        $wasCapped = $newQty > $maxForGroup;
+        $clamped = max(1, min($maxForGroup, $newQty));
 
         if ($userId !== null && $userId > 0) {
             $this->db->prepare(
@@ -152,7 +201,10 @@ class OrderModel extends Model
             $this->saveGuestCart($items);
         }
 
-        return ['ok' => true, 'quantity' => $clamped, 'message' => 'Đã cập nhật số lượng.'];
+        $msg = $wasCapped
+            ? "Đã điều chỉnh về mức tối đa còn lại theo tồn kho ({$clamped})."
+            : 'Đã cập nhật số lượng.';
+        return ['ok' => true, 'quantity' => $clamped, 'capped' => $wasCapped, 'message' => $msg];
     }
 
     public function removeItem(?int $userId, int $productId, int $optionIndex, ?string $recipeGroupId): array
@@ -188,6 +240,91 @@ class OrderModel extends Model
             $this->saveGuestCart($items);
         }
         return ['ok' => true, 'message' => 'Đã xóa toàn bộ combo công thức khỏi giỏ hàng.'];
+    }
+
+    public function removeSelectedItems(?int $userId): array
+    {
+        if ($userId !== null && $userId > 0) {
+            $stmt = $this->db->prepare('DELETE FROM cart_items WHERE user_id = ? AND is_selected = 1');
+            $stmt->execute([$userId]);
+            $deleted = $stmt->rowCount();
+        } else {
+            $before = $this->getRawCart(null);
+            $remaining = array_values(array_filter(
+                $before,
+                static fn(array $it): bool => isset($it['is_selected']) && (int) $it['is_selected'] === 0
+            ));
+            $deleted = count($before) - count($remaining);
+            $this->saveGuestCart($remaining);
+        }
+        if ($deleted <= 0) {
+            return ['ok' => false, 'message' => 'Chưa có sản phẩm nào được chọn để xóa.'];
+        }
+        return ['ok' => true, 'deleted' => $deleted, 'message' => "Đã xóa {$deleted} dòng sản phẩm đã chọn khỏi giỏ hàng."];
+    }
+
+    public function clearCart(?int $userId): array
+    {
+        if ($userId !== null && $userId > 0) {
+            $this->db->prepare('DELETE FROM cart_items WHERE user_id = ?')->execute([$userId]);
+        } else {
+            $this->saveGuestCart([]);
+        }
+        unset($_SESSION['bakemate_coupons']);
+        return ['ok' => true, 'message' => 'Đã làm trống toàn bộ giỏ hàng.'];
+    }
+
+    public function setGroupSelection(?int $userId, string $recipeGroupId, bool $selected): array
+    {
+        $group = $this->normalizeGroup($recipeGroupId);
+        $val = $selected ? 1 : 0;
+        if ($userId !== null && $userId > 0) {
+            $this->db->prepare(
+                "UPDATE cart_items SET is_selected = ? WHERE user_id = ? AND COALESCE(recipe_group_id, '') = ?"
+            )->execute([$val, $userId, $group]);
+        } else {
+            $items = $this->getRawCart(null);
+            foreach ($items as &$it) {
+                if ($this->normalizeGroup($it['recipe_group_id'] ?? '') === $group) {
+                    $it['is_selected'] = $val;
+                }
+            }
+            unset($it);
+            $this->saveGuestCart($items);
+        }
+        return ['ok' => true, 'message' => 'Đã cập nhật chọn nhóm sản phẩm.'];
+    }
+
+    public function getCartCrossSellProducts(?int $userId, int $limit = 4): array
+    {
+        $raw = $this->getRawCart($userId);
+        $inCartIds = array_values(array_unique(array_filter(array_map(static fn(array $it): int => (int) ($it['product_id'] ?? 0), $raw), static fn(int $id): bool => $id > 0)));
+        $params = [];
+        $notInSql = '';
+        if (!empty($inCartIds)) {
+            $ph = implode(',', array_fill(0, count($inCartIds), '?'));
+            $notInSql = " AND p.id NOT IN ({$ph})";
+            $params = $inCartIds;
+        }
+        $sql = "
+            SELECT p.id, p.name, p.packaging_label, p.stock_status, p.is_perishable, p.is_new,
+                   c.name AS category_name,
+                   v.price AS default_price, v.old_price AS default_old_price, v.short_label AS default_variant_label, v.stock_qty AS default_stock_qty,
+                   (SELECT pi.image_path FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order ASC LIMIT 1) AS primary_image
+            FROM products p
+            INNER JOIN categories c ON c.id = p.category_id
+            INNER JOIN product_variants v ON v.product_id = p.id AND v.option_index = 0
+            WHERE p.is_hidden = 0 AND p.stock_status = 'in_stock' AND v.stock_qty > 0 {$notInSql}
+            ORDER BY p.is_featured DESC, p.id ASC
+            LIMIT " . max(1, min(8, $limit));
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll();
+        foreach ($rows as &$r) {
+            $r['primary_image'] = (string) ($r['primary_image'] ?: 'images/logo.jpg');
+        }
+        unset($r);
+        return $rows;
     }
 
     public function setSelection(?int $userId, array $targets, bool $selected): array
@@ -234,7 +371,39 @@ class OrderModel extends Model
         ];
     }
 
-    public function applyCouponCode(string $rawCode, int $currentSubtotal): array
+    public function isFirstOrderCoupon(string $code): bool
+    {
+        return strtoupper(trim($code)) === 'CHAOBANMOI';
+    }
+
+    public function hasPriorNonCancelledOrder(?int $userId, ?string $email = null, ?string $phone = null): bool
+    {
+        $conds = [];
+        $params = [];
+        if ($userId !== null && $userId > 0) {
+            $conds[] = 'user_id = ?';
+            $params[] = $userId;
+        }
+        $cleanEmail = strtolower(trim((string) ($email ?? '')));
+        if ($cleanEmail !== '' && filter_var($cleanEmail, FILTER_VALIDATE_EMAIL)) {
+            $conds[] = 'LOWER(customer_email) = ?';
+            $params[] = $cleanEmail;
+        }
+        $cleanPhone = preg_replace('/[\s.-]/', '', trim((string) ($phone ?? ''))) ?? '';
+        if ($cleanPhone !== '' && preg_match('/^(0[35789])[0-9]{8}$/', $cleanPhone)) {
+            $conds[] = 'customer_phone = ?';
+            $params[] = $cleanPhone;
+        }
+        if (empty($conds)) {
+            return false;
+        }
+        $sql = "SELECT id FROM orders WHERE status <> 'cancelled' AND (" . implode(' OR ', $conds) . ') LIMIT 1';
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return (bool) $stmt->fetchColumn();
+    }
+
+    public function applyCouponCode(string $rawCode, int $currentSubtotal, ?int $userId = null, ?string $email = null, ?string $phone = null): array
     {
         $code = strtoupper(trim($rawCode));
         if ($code === '') {
@@ -252,12 +421,18 @@ class OrderModel extends Model
         if ($currentSubtotal < (int) $coupon['min_subtotal']) {
             return ['ok' => false, 'message' => 'Đơn hàng chưa đạt mức tối thiểu ' . App::formatCurrency((int) $coupon['min_subtotal']) . ' để áp dụng mã ' . $code . '.'];
         }
+        if ($this->isFirstOrderCoupon($code) && $this->hasPriorNonCancelledOrder($userId, $email, $phone)) {
+            return ['ok' => false, 'message' => 'Mã CHAOBANMOI chỉ áp dụng cho đơn hàng đầu tiên của khách hàng mới.'];
+        }
 
         $cur = $this->getAppliedCoupons();
         $scope = $coupon['discount_scope'] === 'shipping' ? 'shipping' : 'product';
         $cur[$scope] = $code;
         $_SESSION['bakemate_coupons'] = $cur;
-        return ['ok' => true, 'coupon' => $coupon, 'message' => "Đã áp dụng mã {$code}: {$coupon['description']}"];
+        $guestNote = ($this->isFirstOrderCoupon($code) && ($userId === null || $userId <= 0) && trim((string) $email) === '' && trim((string) $phone) === '')
+            ? ' (Sẽ xác minh lại điều kiện đơn đầu tiên ở bước Thanh toán).'
+            : '';
+        return ['ok' => true, 'coupon' => $coupon, 'message' => "Đã áp dụng mã {$code}: {$coupon['description']}{$guestNote}"];
     }
 
     public function removeCoupon(string $scope): void
@@ -271,11 +446,19 @@ class OrderModel extends Model
         $_SESSION['bakemate_coupons'] = $cur;
     }
 
-    public function calculateCouponsDiscount(int $subtotal, int $shippingFee, array $couponCodes, bool $lockRows = false): array
-    {
+    public function calculateCouponsDiscount(
+        int $subtotal,
+        int $shippingFee,
+        array $couponCodes,
+        bool $lockRows = false,
+        ?int $userId = null,
+        ?string $email = null,
+        ?string $phone = null
+    ): array {
         $discountProduct = 0;
         $discountShipping = 0;
         $appliedDetails = [];
+        $rejectedReasons = [];
 
         foreach (['product', 'shipping'] as $scope) {
             $code = $couponCodes[$scope] ?? null;
@@ -287,7 +470,16 @@ class OrderModel extends Model
             $stmt = $this->db->prepare($couponSql);
             $stmt->execute([$code, date('Y-m-d H:i:s')]);
             $c = $stmt->fetch();
-            if (!$c || $subtotal < (int) $c['min_subtotal']) {
+            if (!$c) {
+                $rejectedReasons[$scope] = "Mã ưu đãi \"{$code}\" không còn hiệu lực hoặc đã hết lượt sử dụng.";
+                continue;
+            }
+            if ($subtotal < (int) $c['min_subtotal']) {
+                $rejectedReasons[$scope] = "Đơn hàng chưa đạt mức tối thiểu " . App::formatCurrency((int) $c['min_subtotal']) . " cho mã {$code}.";
+                continue;
+            }
+            if ($this->isFirstOrderCoupon((string) $c['code']) && $this->hasPriorNonCancelledOrder($userId, $email, $phone)) {
+                $rejectedReasons[$scope] = 'Mã CHAOBANMOI chỉ áp dụng cho đơn hàng đầu tiên của khách hàng mới.';
                 continue;
             }
             if ($c['discount_scope'] === 'shipping') {
@@ -308,6 +500,7 @@ class OrderModel extends Model
             'discount_product' => $discountProduct,
             'discount_shipping' => $discountShipping,
             'details' => $appliedDetails,
+            'rejected' => $rejectedReasons,
         ];
     }
 
@@ -407,20 +600,27 @@ class OrderModel extends Model
                 $comboGroups[$gid]['combo_total'] += $it['line_total'];
             }
         }
+        foreach ($comboGroups as &$cg) {
+            $cg['all_selected'] = count($cg['items']) > 0 && count($cg['items']) === count(array_filter($cg['items'], static fn(array $x): bool => !empty($x['is_selected'])));
+        }
+        unset($cg);
+        $retailAllSelected = count($retailItems) > 0 && count($retailItems) === count(array_filter($retailItems, static fn(array $x): bool => !empty($x['is_selected'])));
 
         $shipEst = $selectedSubtotal > 0
             ? ($overrideShippingFee !== null ? $overrideShippingFee : ShippingService::DEFAULT_SHIPPING_FEE)
             : 0;
         $coupons = $this->getAppliedCoupons();
-        $disc = $this->calculateCouponsDiscount($selectedSubtotal, $shipEst, $coupons);
+        $disc = $this->calculateCouponsDiscount($selectedSubtotal, $shipEst, $coupons, false, $userId);
         $total = max(0, $selectedSubtotal - $disc['discount_product'] + max(0, $shipEst - $disc['discount_shipping']));
 
         return [
             'items' => $detailedItems,
             'retail_items' => $retailItems,
+            'retail_all_selected' => $retailAllSelected,
             'combo_groups' => array_values($comboGroups),
             'total_count' => $totalCount,
             'selected_count' => $selectedCount,
+            'selected_line_count' => count(array_filter($detailedItems, static fn(array $x): bool => !empty($x['is_selected']))),
             'all_selected' => count($detailedItems) > 0 && count($detailedItems) === count(array_filter($detailedItems, static fn(array $x): bool => $x['is_selected'])),
             'all_subtotal' => $allSubtotal,
             'selected_subtotal' => $selectedSubtotal,
@@ -428,6 +628,7 @@ class OrderModel extends Model
             'shipping_fee' => $shipEst,
             'applied_coupons' => $coupons,
             'coupon_details' => $disc['details'],
+            'coupon_rejected' => $disc['rejected'] ?? [],
             'discount_product' => $disc['discount_product'],
             'discount_shipping' => $disc['discount_shipping'],
             'total_amount' => $total,
@@ -439,6 +640,27 @@ class OrderModel extends Model
         $summary = $this->getCartSummary($userId, true);
         if (empty($summary['items'])) {
             return ['ok' => false, 'code' => 400, 'message' => 'Vui lòng tick chọn ít nhất 1 sản phẩm trong giỏ hàng trước khi đặt hàng.'];
+        }
+
+        if (Model::parseBoolFlagStrict($input['accept_terms'] ?? null) !== true) {
+            return ['ok' => false, 'code' => 422, 'message' => 'Vui lòng xác nhận đồng ý với Điều khoản đặt hàng & Chính sách bảo quản của BakeMate.'];
+        }
+
+        // Nếu người dùng đăng nhập chọn địa chỉ theo ID đã lưu, xác minh quyền sở hữu trên DB
+        $selectedAddressIdRaw = $input['selected_address_id'] ?? null;
+        if ($selectedAddressIdRaw !== null && $selectedAddressIdRaw !== '') {
+            $parsedAddrId = filter_var($selectedAddressIdRaw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($parsedAddrId === false) {
+                return ['ok' => false, 'code' => 422, 'message' => 'Mã địa chỉ đã chọn không hợp lệ.'];
+            }
+            if ($userId !== null && $userId > 0) {
+                $addrStmt = $this->db->prepare('SELECT * FROM user_addresses WHERE id = ? AND user_id = ? LIMIT 1');
+                $addrStmt->execute([(int) $parsedAddrId, $userId]);
+                $ownedAddr = $addrStmt->fetch();
+                if (!$ownedAddr) {
+                    return ['ok' => false, 'code' => 403, 'message' => 'Địa chỉ đã chọn không thuộc tài khoản của bạn.'];
+                }
+            }
         }
 
         $customerName = trim((string) ($input['customer_name'] ?? ''));
@@ -466,6 +688,9 @@ class OrderModel extends Model
         if (!preg_match('/^(0[35789])[0-9]{8}$/', $customerPhone)) {
             return ['ok' => false, 'code' => 422, 'message' => 'Số điện thoại Việt Nam phải gồm 10 chữ số (bắt đầu 03, 05, 07, 08, 09).'];
         }
+        if ($customerEmail !== '' && !filter_var($customerEmail, FILTER_VALIDATE_EMAIL)) {
+            return ['ok' => false, 'code' => 422, 'message' => 'Email nhận hóa đơn không đúng định dạng.'];
+        }
         if ($province === '' || $district === '' || $ward === '' || mb_strlen($street, 'UTF-8') < 4) {
             return ['ok' => false, 'code' => 422, 'message' => 'Vui lòng chọn đầy đủ Tỉnh/Quận/Phường và nhập địa chỉ nhận hàng cụ thể.'];
         }
@@ -481,36 +706,60 @@ class OrderModel extends Model
 
         $this->db->beginTransaction();
         try {
-            $verifiedSubtotal = 0;
-            $lockedItems = [];
-
+            // Gom tổng số lượng theo từng biến thể (product_id, option_index) và khóa theo thứ tự xác định để chống deadlock & vượt tồn kho tổng
+            $variantNeeds = [];
             foreach ($summary['items'] as $it) {
                 $pid = (int) $it['product_id'];
                 $optIdx = (int) $it['option_index'];
                 $qty = (int) $it['quantity'];
+                $vKey = $pid . ':' . $optIdx;
+                if (!isset($variantNeeds[$vKey])) {
+                    $variantNeeds[$vKey] = ['product_id' => $pid, 'option_index' => $optIdx, 'total_qty' => 0, 'name' => (string) ($it['name'] ?? '')];
+                }
+                $variantNeeds[$vKey]['total_qty'] += $qty;
+            }
+            uksort($variantNeeds, static function (string $a, string $b): int {
+                [$ap, $ao] = array_map('intval', explode(':', $a));
+                [$bp, $bo] = array_map('intval', explode(':', $b));
+                return ($ap <=> $bp) ?: ($ao <=> $bo);
+            });
 
+            $variantRowsByKey = [];
+            foreach ($variantNeeds as $vKey => $need) {
                 $vStmt = $this->db->prepare(
-                    'SELECT pv.id, pv.price, pv.stock_qty, pv.short_label, p.name, p.is_perishable
+                    'SELECT pv.id, pv.price, pv.stock_qty, pv.short_label, p.name, p.is_perishable, p.is_hidden, p.stock_status
                      FROM product_variants pv
                      INNER JOIN products p ON p.id = pv.product_id
                      WHERE pv.product_id = ? AND pv.option_index = ?' . $this->forUpdateSuffix()
                 );
-                $vStmt->execute([$pid, $optIdx]);
+                $vStmt->execute([$need['product_id'], $need['option_index']]);
                 $vRow = $vStmt->fetch();
-                if (!$vRow || (int) $vRow['stock_qty'] < $qty) {
-                    throw new DomainException('Sản phẩm "' . ($it['name'] ?? '') . '" không đủ số lượng tồn kho.');
+                if (!$vRow || !empty($vRow['is_hidden']) || (string) $vRow['stock_status'] !== 'in_stock' || (int) $vRow['stock_qty'] < $need['total_qty']) {
+                    throw new DomainException('Sản phẩm "' . ($vRow['name'] ?? $need['name']) . '" không đủ số lượng tồn kho (cần tổng ' . $need['total_qty'] . ').');
                 }
 
-                // Trừ tồn kho an toàn bằng câu SQL atomic
                 $deduct = $this->db->prepare('UPDATE product_variants SET stock_qty = stock_qty - ? WHERE id = ? AND stock_qty >= ?');
-                $deduct->execute([$qty, (int) $vRow['id'], $qty]);
+                $deduct->execute([$need['total_qty'], (int) $vRow['id'], $need['total_qty']]);
                 if ($deduct->rowCount() !== 1) {
                     throw new DomainException('Không thể trừ tồn kho cho "' . $vRow['name'] . '".');
                 }
+                $variantRowsByKey[$vKey] = $vRow;
+            }
 
+            $verifiedSubtotal = 0;
+            $verifiedHasPerishable = false;
+            $lockedItems = [];
+            foreach ($summary['items'] as $it) {
+                $pid = (int) $it['product_id'];
+                $optIdx = (int) $it['option_index'];
+                $qty = (int) $it['quantity'];
+                $vRow = $variantRowsByKey[$pid . ':' . $optIdx];
                 $unitPrice = (int) $vRow['price'];
                 $lineTotal = $unitPrice * $qty;
                 $verifiedSubtotal += $lineTotal;
+                if (!empty($vRow['is_perishable'])) {
+                    $verifiedHasPerishable = true;
+                }
                 $lockedItems[] = [
                     'product_id' => $pid,
                     'product_name' => (string) $vRow['name'],
@@ -524,9 +773,20 @@ class OrderModel extends Model
                 ];
             }
 
-            // Tính lại khuyến mãi hoàn toàn phía Server
+            // Tái kiểm tra điều kiện hàng tươi lạnh phía server sau khi khóa sản phẩm
+            $recheckShip = ShippingService::calculateShippingFee($zoneType, $shipMethodId, $verifiedHasPerishable);
+            if (!$recheckShip['valid']) {
+                throw new DomainException($recheckShip['reason']);
+            }
+            $shippingFee = (int) $recheckShip['fee'];
+
+            // Tính lại khuyến mãi hoàn toàn phía Server (tái kiểm tra điều kiện đơn đầu tiên CHAOBANMOI)
             $coupons = $this->getAppliedCoupons();
-            $disc = $this->calculateCouponsDiscount($verifiedSubtotal, $shippingFee, $coupons, true);
+            $disc = $this->calculateCouponsDiscount($verifiedSubtotal, $shippingFee, $coupons, true, $userId, $customerEmail, $customerPhone);
+            if (!empty($disc['rejected'])) {
+                $firstReason = (string) reset($disc['rejected']);
+                throw new InvalidArgumentException($firstReason . ' Vui lòng gỡ mã không hợp lệ trước khi đặt hàng.');
+            }
             $finalTotal = max(0, $verifiedSubtotal - $disc['discount_product'] + max(0, $shippingFee - $disc['discount_shipping']));
 
             // Đa hình PaymentMethodInterface

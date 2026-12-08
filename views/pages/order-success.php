@@ -66,11 +66,16 @@ declare(strict_types=1);
           <div class="vietqr-box vietqr-box--refined">
             <div class="vietqr-qr-frame">
               <img src="<?= App::e($vietQr['qr_image_url']) ?>" alt="Mã VietQR thanh toán" class="vietqr-qr-frame__img">
-              <span class="vietqr-qr-frame__caption">Quét bằng App Ngân hàng</span>
+              <span class="vietqr-qr-frame__caption"><?= !empty($bankVerifyIsLive) ? 'Quét bằng App Ngân hàng' : 'Mã VietQR (Chế độ kiểm thử)' ?></span>
             </div>
 
             <div class="vietqr-info-col">
-              <strong class="vietqr-info-col__title">Chuyển khoản VietQR MB Bank (Tự động đối soát)</strong>
+              <strong class="vietqr-info-col__title">
+                Chuyển khoản VietQR MB Bank
+                <span class="pay-mode-pill <?= !empty($bankVerifyIsLive) ? 'is-live' : 'is-demo' ?>">
+                  <?= !empty($bankVerifyIsLive) ? 'Đối soát tự động (Live)' : 'Chế độ kiểm thử / Thủ công' ?>
+                </span>
+              </strong>
               <div class="vietqr-detail-list">
                 <div class="vietqr-detail-row">
                   <span>Ngân hàng</span>
@@ -133,8 +138,25 @@ declare(strict_types=1);
           <h2 style="font-size:16px;font-weight:800;color:var(--primary-color);margin-bottom:10px;">Thông tin nhận hàng &amp; giao vận</h2>
           <p><strong>Người nhận:</strong> <?= App::e($order['customer_name']) ?> (<?= App::e($order['customer_phone']) ?>)</p>
           <p><strong>Địa chỉ:</strong> <?= App::e($order['street_address'] . ', ' . $order['ward'] . ', ' . $order['district'] . ', ' . $order['province']) ?></p>
-          <p><strong>Vận chuyển:</strong> <?= App::e($order['shipping_method_label']) ?></p>
-          <p><strong>Thanh toán:</strong> <?= App::e(strtoupper((string) $order['payment_method'])) ?></p>
+          <p><strong>Vận chuyển:</strong> <?= App::e($order['shipping_method_label']) ?> (biểu cước nội bộ)</p>
+          <p><strong>Thanh toán:</strong>
+            <?php
+              $pmName = match ((string) ($order['payment_method'] ?? 'cod')) {
+                  'vietqr' => 'Chuyển khoản VietQR',
+                  'ewallet' => 'Cổng thanh toán VNPay' . (!empty($vnpayIsLive) ? '' : ' (Sandbox)'),
+                  default => 'Thanh toán khi nhận hàng (COD)',
+              };
+              echo App::e($pmName);
+            ?>
+          </p>
+          <p><strong>Trạng thái thanh toán:</strong>
+            <?php
+              $psText = $order['payment_status'] === 'paid'
+                ? 'Đã thanh toán'
+                : ($order['payment_status'] === 'pending_verify' ? 'Chờ xác nhận thanh toán' : 'Chưa thanh toán (thu khi nhận hàng)');
+              echo App::e($psText);
+            ?>
+          </p>
           <?php if (!empty($order['note'])): ?>
             <p><strong>Lời nhắn cho Shop:</strong> <?= App::e($order['note']) ?></p>
           <?php endif; ?>

@@ -22,7 +22,9 @@ class HomeController extends Controller
             }
         }
         $posts = array_slice($contentModel->getBlogPosts(), 0, 3);
-        $wishlistIds = $contentModel->getWishlistIds($user ? (int) $user['id'] : null);
+        $uid = $user ? (int) $user['id'] : null;
+        $wishlistIds = $contentModel->getWishlistIds($uid);
+        $favoriteRecipeIds = $recipeModel->getFavoriteRecipeIds($uid);
 
         $this->view('pages/home', [
             'pageTitle' => 'BakeMate - Làm bánh chuẩn vị, nguyên liệu chuẩn tay',
@@ -31,6 +33,7 @@ class HomeController extends Controller
             'flipbookRecipes' => $flipbookRecipes,
             'latestPosts' => $posts,
             'wishlistIds' => $wishlistIds,
+            'favoriteRecipeIds' => $favoriteRecipeIds,
         ]);
     }
 
@@ -50,6 +53,43 @@ class HomeController extends Controller
         ]);
     }
 
+    /**
+     * Tách bài viết nổi bật (chỉ áp dụng ở trang 1 khi không lọc/tìm kiếm và có > 1 bài)
+     * trước khi phân trang danh sách lưới (6 thẻ/trang) để tránh thiếu ô trên trang 1
+     * và bảo đảm không trùng lặp hoặc bỏ sót bài viết.
+     */
+    public static function paginateBlogPosts(
+        array $allPosts,
+        string $category = 'all',
+        string $q = '',
+        int $requestedPage = 1,
+        int $perPage = 6
+    ): array {
+        $perPage = max(1, $perPage);
+        $totalPosts = count($allPosts);
+        $isUnfiltered = ($category === '' || $category === 'all' || $category === 'Tất cả') && trim($q) === '';
+        $hasFeatured = $isUnfiltered && $totalPosts > 1;
+
+        $featuredCandidate = $hasFeatured ? $allPosts[0] : null;
+        $gridPool = $hasFeatured ? array_slice($allPosts, 1) : array_values($allPosts);
+
+        $totalGridPosts = count($gridPool);
+        $totalPages = max(1, (int) ceil($totalGridPosts / $perPage));
+        $currentPage = max(1, min($totalPages, $requestedPage));
+
+        $featuredPost = ($currentPage === 1) ? $featuredCandidate : null;
+        $gridPosts = array_slice($gridPool, ($currentPage - 1) * $perPage, $perPage);
+
+        return [
+            'featuredPost' => $featuredPost,
+            'posts' => $gridPosts,
+            'totalPosts' => $totalPosts,
+            'totalGridPosts' => $totalGridPosts,
+            'currentPage' => $currentPage,
+            'totalPages' => $totalPages,
+        ];
+    }
+
     public function blog(): void
     {
         $contentModel = $this->model('ContentModel');
@@ -60,19 +100,16 @@ class HomeController extends Controller
             $sort = 'featured';
         }
         $allPosts = $contentModel->getBlogPosts($category, $q, false, $sort);
-        $perPage = 6;
-        $totalPosts = count($allPosts);
-        $totalPages = max(1, (int) ceil($totalPosts / $perPage));
-        $page = max(1, min($totalPages, (int) ($_GET['page'] ?? 1)));
-        $pagedPosts = array_slice($allPosts, ($page - 1) * $perPage, $perPage);
+        $paging = self::paginateBlogPosts($allPosts, $category, $q, (int) ($_GET['page'] ?? 1), 6);
 
         $this->view('pages/blog', [
             'pageTitle' => 'Blog & Kiến thức làm bánh | BakeMate',
             'activeNav' => 'blog',
-            'posts' => $pagedPosts,
-            'totalPosts' => $totalPosts,
-            'currentPage' => $page,
-            'totalPages' => $totalPages,
+            'featuredPost' => $paging['featuredPost'],
+            'posts' => $paging['posts'],
+            'totalPosts' => $paging['totalPosts'],
+            'currentPage' => $paging['currentPage'],
+            'totalPages' => $paging['totalPages'],
             'selectedCategory' => $category,
             'selectedSort' => $sort,
             'searchQuery' => $q,

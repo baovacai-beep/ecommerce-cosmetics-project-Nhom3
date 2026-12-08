@@ -160,6 +160,7 @@ $isAdminArea = in_array($active, ['admin', 'staff'], true);
             </div>
             <a href="<?= App::e(App::url('?c=auth&a=profile')) ?>" class="account-dropdown__item">Tài khoản của tôi</a>
             <a href="<?= App::e(App::url('?c=order&a=orders')) ?>" class="account-dropdown__item">Đơn hàng của tôi</a>
+            <a href="<?= App::e(App::url('?c=auth&a=profile#section-profile-recipes')) ?>" class="account-dropdown__item">Công thức yêu thích</a>
             <a href="<?= App::e(App::url('?c=product&a=wishlist')) ?>" class="account-dropdown__item">Sản phẩm yêu thích</a>
             <?php if (in_array($user['role'], ['staff', 'admin'], true)): ?>
               <a href="<?= App::e(App::url('?c=staff&a=index')) ?>" class="account-dropdown__item">Bàn làm việc Nhân viên</a>

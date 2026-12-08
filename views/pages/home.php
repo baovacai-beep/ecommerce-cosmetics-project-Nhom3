@@ -735,42 +735,18 @@ $flipJson = array_map(static function (array $r): array {
       return Number(val || 0).toLocaleString("vi-VN") + " ₫";
     };
 
-    function getFavoriteRecipes() {
-      try {
-        const raw = localStorage.getItem("bakemate_favorite_recipes");
-        return raw ? JSON.parse(raw) : [];
-      } catch (e) {
-        return [];
-      }
-    }
+    let serverFavIds = new Set(<?= json_encode(array_map('intval', (array) ($favoriteRecipeIds ?? [])), JSON_UNESCAPED_UNICODE) ?>);
 
-    function toggleFavoriteRecipe(slug) {
-      const favs = getFavoriteRecipes();
-      const idx = favs.indexOf(slug);
-      let isAdded = false;
-      if (idx >= 0) {
-        favs.splice(idx, 1);
-        isAdded = false;
-      } else {
-        favs.push(slug);
-        isAdded = true;
-      }
-      try {
-        localStorage.setItem("bakemate_favorite_recipes", JSON.stringify(favs));
-      } catch (e) {}
-      return isAdded;
-    }
-
-    function buildLeftPageHtml(idx, favs) {
+    function buildLeftPageHtml(idx) {
       const r = FLIP_RECIPES[idx];
-      const isFav = favs.includes(r.slug);
+      const isFav = serverFavIds.has(Number(r.id));
       return `
         <div class="flipbook-page flipbook-page--left">
           <div class="flipbook-photo-wrap">
-            <img src="${esc(r.image)}" alt="${esc(r.title)}" onerror="this.onerror=null;this.src='images/banner.jpg';">
+            <img src="${esc(r.image)}" alt="${esc(r.title)}" onerror="this.onerror=null;this.src='${esc(window.BakeApp ? window.BakeApp.assetUrl('images/about-baking.jpg') : 'public/images/about-baking.jpg')}';">
             <span class="flipbook-bookmark">${esc(r.code || ("TRANG " + (idx + 1)))}</span>
-            <button type="button" class="flipbook-wish-btn js-flip-wish ${isFav ? "is-active" : ""}" data-slug="${esc(r.slug)}" aria-label="${isFav ? "Bỏ lưu công thức" : "Lưu công thức"} ${esc(r.title)}">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+            <button type="button" class="flipbook-wish-btn js-flip-wish ${isFav ? "is-active" : ""}" data-recipe-id="${Number(r.id)}" data-slug="${esc(r.slug)}" aria-label="${isFav ? "Bỏ lưu công thức" : "Lưu công thức"} ${esc(r.title)}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
             </button>
           </div>
           <div class="flipbook-left-caption">
@@ -821,7 +797,6 @@ $flipJson = array_map(static function (array $r): array {
       }
 
       const r = FLIP_RECIPES[fIdx];
-      const favs = getFavoriteRecipes();
       const useRealSheet = Boolean(
         dirClass &&
         typeof fromIdx === "number" &&
@@ -833,26 +808,26 @@ $flipJson = array_map(static function (array $r): array {
       // Cập nhật class Fallback 2D trên container
       flipWrap.classList.toggle("is-fallback-mode", isFallbackMode);
 
-      let leftHtml = buildLeftPageHtml(fIdx, favs);
+      let leftHtml = buildLeftPageHtml(fIdx);
       let rightHtml = buildRightPageHtml(fIdx);
       let turnSheetHtml = "";
 
       if (useRealSheet) {
         if (dirClass === "is-turning-next") {
-          leftHtml = buildLeftPageHtml(fromIdx, favs);
+          leftHtml = buildLeftPageHtml(fromIdx);
           rightHtml = buildRightPageHtml(fIdx);
           turnSheetHtml = `
             <div class="flipbook-turn-sheet is-next" aria-hidden="true">
               <div class="flipbook-turn-face flipbook-turn-face--front">${buildRightPageHtml(fromIdx)}</div>
-              <div class="flipbook-turn-face flipbook-turn-face--back">${buildLeftPageHtml(fIdx, favs)}</div>
+              <div class="flipbook-turn-face flipbook-turn-face--back">${buildLeftPageHtml(fIdx)}</div>
             </div>
           `;
         } else {
-          leftHtml = buildLeftPageHtml(fIdx, favs);
+          leftHtml = buildLeftPageHtml(fIdx);
           rightHtml = buildRightPageHtml(fromIdx);
           turnSheetHtml = `
             <div class="flipbook-turn-sheet is-prev" aria-hidden="true">
-              <div class="flipbook-turn-face flipbook-turn-face--front">${buildLeftPageHtml(fromIdx, favs)}</div>
+              <div class="flipbook-turn-face flipbook-turn-face--front">${buildLeftPageHtml(fromIdx)}</div>
               <div class="flipbook-turn-face flipbook-turn-face--back">${buildRightPageHtml(fIdx)}</div>
             </div>
           `;
@@ -997,17 +972,25 @@ $flipJson = array_map(static function (array $r): array {
         return;
       }
 
-      // 5. Yêu thích công thức (Bookmark)
+      // 5. Yêu thích công thức (Đồng bộ CSDL / Phiên với Recipe Detail & Tài khoản)
       const wishBtn = e.target.closest(".js-flip-wish");
       if (wishBtn) {
-        const slug = wishBtn.dataset.slug;
-        const isAdded = toggleFavoriteRecipe(slug);
-        wishBtn.classList.toggle("is-active", isAdded);
-        if (window.BakeApp && typeof window.BakeApp.showToast === "function") {
-          window.BakeApp.showToast(
-            isAdded ? "Đã lưu công thức vào danh sách yêu thích!" : "Đã bỏ lưu công thức khỏi danh sách yêu thích.",
-            "success"
-          );
+        const recipeId = Number(wishBtn.dataset.recipeId || 0);
+        if (!recipeId) return;
+        wishBtn.disabled = true;
+        try {
+          const res = await window.BakeApp.postJson("recipe", "ajaxToggleFavorite", { recipe_id: recipeId });
+          const isAdded = Boolean(res.data && res.data.added);
+          if (isAdded) serverFavIds.add(recipeId);
+          else serverFavIds.delete(recipeId);
+          wishBtn.classList.toggle("is-active", isAdded);
+          const svg = wishBtn.querySelector("svg");
+          if (svg) svg.setAttribute("fill", isAdded ? "currentColor" : "none");
+          window.BakeApp.showToast(res.message || (isAdded ? "Đã lưu công thức yêu thích!" : "Đã bỏ lưu công thức."), "success");
+        } catch (err) {
+          window.BakeApp.showToast(err.message || "Không thể cập nhật công thức yêu thích.", "error");
+        } finally {
+          wishBtn.disabled = false;
         }
         return;
       }

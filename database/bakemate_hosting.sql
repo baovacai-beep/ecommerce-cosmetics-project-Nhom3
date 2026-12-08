@@ -6,7 +6,7 @@
 -- Note: Khong chua CREATE DATABASE / USE va khong chua Stored Procedure DEFINER
 --       giup import tuong thich 100% tren phpMyAdmin / cPanel Shared Hosting.
 -- Specification:
---   - 31 Normalized Tables (3NF - Third Normal Form)
+--   - 33 Normalized Tables (3NF - Third Normal Form)
 --   - Full Seed Data: 23 Products, 8 Recipes, 8 Blog Posts, 4 Seed Users, 2 Coupons
 -- ============================================================================
 
@@ -24,6 +24,8 @@ DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS cart_items;
 DROP TABLE IF EXISTS coupons;
 DROP TABLE IF EXISTS wishlist_items;
+DROP TABLE IF EXISTS recipe_reviews;
+DROP TABLE IF EXISTS recipe_favorites;
 DROP TABLE IF EXISTS user_pantry;
 DROP TABLE IF EXISTS recipe_tools;
 DROP TABLE IF EXISTS recipe_ingredients;
@@ -282,6 +284,33 @@ CREATE TABLE user_pantry (
     UNIQUE KEY uk_pantry_user_rec_key (user_id, recipe_id, ingredient_key),
     CONSTRAINT fk_pantry_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT fk_pantry_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE recipe_favorites (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT UNSIGNED NOT NULL,
+    recipe_id INT UNSIGNED NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_rfav_user_recipe (user_id, recipe_id),
+    INDEX idx_rfav_recipe (recipe_id),
+    CONSTRAINT fk_rfav_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_rfav_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE recipe_reviews (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    recipe_id INT UNSIGNED NOT NULL,
+    user_id INT UNSIGNED NULL,
+    reviewer_name VARCHAR(120) NOT NULL,
+    rating DECIMAL(2,1) NOT NULL DEFAULT 5.0,
+    comment TEXT NOT NULL,
+    image_path VARCHAR(255) NULL,
+    status ENUM('approved', 'hidden') NOT NULL DEFAULT 'approved',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_rrev_recipe_status (recipe_id, status),
+    INDEX idx_rrev_user (user_id),
+    CONSTRAINT fk_rrev_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_rrev_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE wishlist_items (

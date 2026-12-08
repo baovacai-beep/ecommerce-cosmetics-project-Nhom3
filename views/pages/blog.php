@@ -14,9 +14,8 @@ $totPages = max(1, (int) ($totalPages ?? 1));
 $totPosts = (int) ($totalPosts ?? count($posts ?? []));
 $searchQ = (string) ($searchQuery ?? '');
 
-$showFeatured = $curPage === 1 && ($selCat === 'all' || $selCat === 'Tất cả') && $searchQ === '' && count($posts ?? []) > 1;
-$featuredPost = $showFeatured ? $posts[0] : null;
-$gridPosts = $showFeatured ? array_slice($posts, 1) : ($posts ?? []);
+$featuredPost = isset($featuredPost) && is_array($featuredPost) ? $featuredPost : null;
+$gridPosts = is_array($posts ?? null) ? $posts : [];
 
 $buildBlogUrl = static function (array $overrides = []) use ($selCat, $selSort, $searchQ): string {
     $params = array_merge([
@@ -124,7 +123,7 @@ $buildBlogUrl = static function (array $overrides = []) use ($selCat, $selSort, 
 
   <!-- Lưới bài viết Blog -->
   <section aria-label="Danh sách bài viết Blog">
-    <?php if (empty($posts)): ?>
+    <?php if (!$featuredPost && empty($gridPosts)): ?>
       <div class="no-products-message">
         <span class="no-products-message__icon" aria-hidden="true">
           <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
