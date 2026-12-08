@@ -117,33 +117,24 @@ class App
             return false;
         }
 
-        if ($pdo !== null) {
-            $driver = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
-            if ($driver === 'sqlite') {
-                return true;
-            }
-            if ($driver === 'mysql') {
-                try {
-                    $activeDb = strtolower(trim((string) $pdo->query('SELECT DATABASE()')->fetchColumn()));
-                    return preg_match('/^db_bakemate_(?:demo|qa)[a-z0-9_]*$/', $activeDb) === 1;
-                } catch (Throwable) {
-                    return false;
-                }
-            }
+        $effectivePdo = $pdo;
+        if ($effectivePdo === null && class_exists('Database') && Database::hasActiveConnection()) {
+            $effectivePdo = Database::getExistingInstance();
+        }
+
+        // Bắt buộc phải có kết nối PDO cô lập thực tế; tuyệt đối không bật demo chỉ dựa vào chuỗi cấu hình.
+        if ($effectivePdo === null) {
             return false;
         }
 
-        $reqDriver = strtolower(trim((string) (class_exists('Env') ? Env::get('DB_DRIVER', '') : (getenv('DB_DRIVER') ?: ''))));
-        if ($reqDriver === 'sqlite') {
+        $driver = strtolower((string) $effectivePdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+        if ($driver === 'sqlite') {
             return true;
         }
-        $cfgDbName = strtolower(trim((string) ($dbCfg['dbname'] ?? '')));
-        if (preg_match('/^db_bakemate_(?:demo|qa)[a-z0-9_]*$/', $cfgDbName) === 1) {
-            return true;
-        }
-        if (class_exists('Database')) {
+        if ($driver === 'mysql') {
             try {
-                return Database::getActiveDriver() === 'sqlite';
+                $activeDb = strtolower(trim((string) $effectivePdo->query('SELECT DATABASE()')->fetchColumn()));
+                return preg_match('/^db_bakemate_(?:demo|qa)[a-z0-9_]*$/', $activeDb) === 1;
             } catch (Throwable) {
                 return false;
             }

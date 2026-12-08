@@ -115,6 +115,14 @@
     return "chat.php";
   }
 
+  function resolveCsrfToken() {
+    if (window.BAKEMATE_PHP && window.BAKEMATE_PHP.csrfToken) {
+      return String(window.BAKEMATE_PHP.csrfToken);
+    }
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    return meta ? String(meta.getAttribute("content") || "") : "";
+  }
+
   async function sendChatMessage(rawText) {
     const message = String(rawText || "").trim();
     if (!message || $("cb-send").disabled) return;
@@ -123,9 +131,18 @@
     $("cb-send").disabled = true;
     const pending = add(false, "Đang tìm thông tin...");
     try {
+      const csrfToken = resolveCsrfToken();
+      const headers = {
+        "Content-Type": "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+      };
+      if (csrfToken) {
+        headers["X-CSRF-Token"] = csrfToken;
+      }
       const res = await fetch(resolveChatEndpoint(), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        headers,
         body: JSON.stringify({ message }),
       });
       const data = await res.json();

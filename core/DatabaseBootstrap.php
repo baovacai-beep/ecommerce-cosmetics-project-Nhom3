@@ -303,8 +303,8 @@ class DatabaseBootstrap
     {
         $actions = [];
         $mode = strtolower(trim((string) ($cfg['mode'] ?? 'localhost')));
-        $appEnv = strtolower(trim((string) (class_exists('Env') ? Env::get('APP_ENV', 'local') : 'local')));
-        if ($mode === 'hosting' || $appEnv === 'production') {
+        $appEnv = strtolower(trim((string) (class_exists('Env') ? Env::get('APP_ENV', 'local') : (getenv('APP_ENV') ?: 'local'))));
+        if ($mode === 'hosting' || in_array($appEnv, ['production', 'prod', 'staging'], true)) {
             return $actions;
         }
 

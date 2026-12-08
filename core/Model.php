@@ -16,6 +16,11 @@ abstract class Model
         $this->db = $db ?? Database::getInstance();
     }
 
+    public function getConnection(): PDO
+    {
+        return $this->db;
+    }
+
     protected function isMysql(): bool
     {
         return strtolower((string) $this->db->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'mysql';

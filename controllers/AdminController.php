@@ -292,23 +292,43 @@ class AdminController extends Controller
         $actor = Rbac::requireRolesJson(['admin']);
         $this->requirePostJson();
         $in = $this->jsonInput();
-        $productId = (int) ($in['product_id'] ?? 0);
-        $optionIndex = filter_var($in['option_index'] ?? null, FILTER_VALIDATE_INT);
-        $stockQty = filter_var($in['stock_qty'] ?? null, FILTER_VALIDATE_INT);
-        $expectedQty = array_key_exists('expected_qty', $in) ? filter_var($in['expected_qty'], FILTER_VALIDATE_INT) : null;
-        if ($optionIndex === false || $stockQty === false || $expectedQty === false) {
-            $this->jsonResponse('error', 422, [], 'Cần chọn biến thể và nhập số lượng tồn kho nguyên hợp lệ.');
+
+        $rawProductId = $in['product_id'] ?? null;
+        $rawOption = $in['option_index'] ?? null;
+        $rawStock = $in['stock_qty'] ?? null;
+        $hasExpected = array_key_exists('expected_qty', $in);
+        $rawExpected = $hasExpected ? $in['expected_qty'] : null;
+
+        $productId = is_bool($rawProductId) ? false : filter_var($rawProductId, FILTER_VALIDATE_INT);
+        $optionIndex = is_bool($rawOption) ? false : filter_var($rawOption, FILTER_VALIDATE_INT);
+        $stockQty = is_bool($rawStock) ? false : filter_var($rawStock, FILTER_VALIDATE_INT);
+        $expectedQty = $hasExpected
+            ? (is_bool($rawExpected) ? false : filter_var($rawExpected, FILTER_VALIDATE_INT))
+            : null;
+
+        if ($productId === false || $productId <= 0 || $optionIndex === false || $optionIndex < 0 || $optionIndex > 255) {
+            $this->jsonResponse('error', 422, [], 'Thiếu thông tin biến thể cần cập nhật tồn kho.');
         }
+        if (
+            $stockQty === false || $stockQty < 0 || $stockQty > 4294967295
+            || $expectedQty === false || ($expectedQty !== null && ($expectedQty < 0 || $expectedQty > 4294967295))
+        ) {
+            $this->jsonResponse('error', 422, [], 'Số lượng tồn kho mới phải là số nguyên không âm trong giới hạn cho phép.');
+        }
+
         $note = trim((string) ($in['note'] ?? ''));
+        if (mb_strlen($note, 'UTF-8') > 500) {
+            $this->jsonResponse('error', 422, [], 'Ghi chú điều chỉnh tồn kho tối đa 500 ký tự.');
+        }
 
         $res = $this->model('ProductModel')->updateVariantStock(
-            $productId,
-            $optionIndex,
-            $stockQty,
+            (int) $productId,
+            (int) $optionIndex,
+            (int) $stockQty,
             (int) $actor['id'],
             (string) $actor['full_name'],
             $note,
-            $expectedQty
+            $expectedQty !== null ? (int) $expectedQty : null
         );
         if (!empty($res['ok'])) {
             $this->logAdminAction($actor, 'admin_stock_adjust', "Cập nhật tồn kho SP #{$productId} (opt={$optionIndex}): {$res['old_qty']} -> {$res['stock_qty']}");

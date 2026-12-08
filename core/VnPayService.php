@@ -28,12 +28,12 @@ class VnPayService
         return $cfg['tmn_code'] !== '' && $cfg['hash_secret'] !== '';
     }
 
-    public static function isLocalSandboxAllowed(): bool
+    public static function isLocalSandboxAllowed(?PDO $pdo = null): bool
     {
         if (self::isConfigured()) {
             return false;
         }
-        return class_exists('App') && App::isLocalDemoMode();
+        return class_exists('App') && App::isLocalDemoMode($pdo);
     }
 
     private static function localDevSecret(): string
@@ -115,7 +115,7 @@ class VnPayService
         return $params;
     }
 
-    public static function verifyReturnParams(array $rawParams): array
+    public static function verifyReturnParams(array $rawParams, ?PDO $pdo = null): array
     {
         $vnpParams = [];
         foreach ($rawParams as $key => $val) {
@@ -129,7 +129,7 @@ class VnPayService
             return ['valid_sig' => false, 'success' => false, 'message' => 'Thiếu chữ ký hoặc mã giao dịch VNPay.'];
         }
 
-        $isLocalDev = ($vnpParams['vnp_SandboxMode'] ?? '') === 'local_dev' && self::isLocalSandboxAllowed();
+        $isLocalDev = ($vnpParams['vnp_SandboxMode'] ?? '') === 'local_dev' && self::isLocalSandboxAllowed($pdo);
         $secret = $isLocalDev ? self::localDevSecret() : self::getConfig()['hash_secret'];
         if ($secret === '') {
             return ['valid_sig' => false, 'success' => false, 'message' => 'Chưa cấu hình VNPAY_HASH_SECRET để xác thực chữ ký.'];

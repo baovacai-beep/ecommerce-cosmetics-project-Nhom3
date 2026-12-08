@@ -12,10 +12,19 @@ require_once __DIR__ . '/PHPMailer/SMTP.php';
 
 /**
  * Mailer
- * Dịch vụ gửi email tự động (OTP đăng ký, OTP quên mật khẩu, Đơn hàng) qua PHPMailer & Gmail SMTP
+ * Dịch vụ gửi email tự động (OTP đăng ký, OTP quên mật khẩu, Đơn hàng) qua PHPMailer & Gmail SMTP.
+ * Chỉ kích hoạt dev_otp_preview khi App::isLocalDemoMode($pdo) bật chủ động và không trả raw SMTP ErrorInfo ra client.
  */
 class Mailer
 {
+    /** @var callable|null */
+    private static $transport = null;
+
+    public static function setTransport(?callable $transport): void
+    {
+        self::$transport = $transport;
+    }
+
     /**
      * Khởi tạo đối tượng PHPMailer kết nối Gmail SMTP
      */
@@ -31,15 +40,16 @@ class Mailer
 
         $mail = new PHPMailer(true);
 
-        // 2. Cấu hình máy chủ SMTP
-        // $mail->SMTPDebug = SMTP::DEBUG_SERVER; // Bật dòng này nếu cần kiểm tra log chi tiết
+        // 2. Cấu hình máy chủ SMTP với timeout hữu hạn
         $mail->isSMTP();
-        $mail->Host       = (string) $cfg['host'];           // smtp.gmail.com
-        $mail->SMTPAuth   = true;
-        $mail->Username   = (string) $cfg['user'];           // Email Gmail của bạn
-        $mail->Password   = (string) $cfg['pass'];           // Mật khẩu ứng dụng 16 ký tự
-        $mail->CharSet    = 'UTF-8';                         // Hỗ trợ tiếng Việt có dấu
-        
+        $mail->Host          = (string) $cfg['host'];           // smtp.gmail.com
+        $mail->SMTPAuth      = true;
+        $mail->Username      = (string) $cfg['user'];           // Email Gmail của bạn
+        $mail->Password      = (string) $cfg['pass'];           // Mật khẩu ứng dụng 16 ký tự
+        $mail->CharSet       = 'UTF-8';                         // Hỗ trợ tiếng Việt có dấu
+        $mail->Timeout       = 8;
+        $mail->SMTPKeepAlive = false;
+
         $port = (int) ($cfg['port'] ?? 587);
         $mail->Port = $port;
         if ($port === 465) {
@@ -57,17 +67,19 @@ class Mailer
     /**
      * Gửi mã OTP (cho cả Đăng ký và Quên mật khẩu)
      */
-    public static function sendOtp(string $toEmail, string $otpCode, string $fullName = '', string $purpose = 'forgot_password'): array
+    public static function sendOtp(string $toEmail, string $otpCode, string $fullName = '', string $purpose = 'forgot_password', ?PDO $pdo = null): array
     {
-        $isLocal = strtolower(trim((string) Env::get('APP_ENV', 'local'))) === 'local';
+        $isLocalDemo = class_exists('App') && App::isLocalDemoMode($pdo);
         $isRegister = ($purpose === 'register');
 
-        $subject = $isRegister 
-            ? '[BakeMate] Mã OTP xác thực đăng ký tài khoản' 
+        $subject = $isRegister
+            ? '[BakeMate] Mã OTP xác thực đăng ký tài khoản'
             : '[BakeMate] Mã OTP khôi phục mật khẩu';
 
-        $greeting = $fullName !== '' ? "Xin chào <strong>{$fullName}</strong>," : 'Xin chào bạn,';
-        $actionText = $isRegister 
+        $safeName = htmlspecialchars(trim($fullName), ENT_QUOTES, 'UTF-8');
+        $safeOtp = htmlspecialchars(trim($otpCode), ENT_QUOTES, 'UTF-8');
+        $greeting = $safeName !== '' ? "Xin chào <strong>{$safeName}</strong>," : 'Xin chào bạn,';
+        $actionText = $isRegister
             ? 'Cảm ơn bạn đã đăng ký tài khoản tại BakeMate. Mã xác thực email của bạn là:'
             : 'Bạn vừa yêu cầu khôi phục mật khẩu tài khoản BakeMate. Mã xác thực của bạn là:';
 
@@ -77,13 +89,14 @@ class Mailer
             <p>{$greeting}</p>
             <p>{$actionText}</p>
             <div style='text-align: center; margin: 25px 0;'>
-                <span style='font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #b45309; background: #fef3c7; padding: 10px 20px; border-radius: 8px; border: 1px dashed #f59e0b;'>{$otpCode}</span>
+                <span style='font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #b45309; background: #fef3c7; padding: 10px 20px; border-radius: 8px; border: 1px dashed #f59e0b;'>{$safeOtp}</span>
             </div>
             <p style='color: #64748b; font-size: 13px;'>Mã có hiệu lực trong vòng <strong>5 phút</strong>. Vui lòng không chia sẻ mã này cho người khác.</p>
         </div>";
+        $altBody = strip_tags($htmlBody);
 
-        // Lưu preview OTP vào session nếu chạy ở localhost phục vụ việc test
-        if ($isLocal && session_status() === PHP_SESSION_ACTIVE) {
+        // Chỉ lưu preview OTP vào session khi đang ở chế độ Demo cục bộ được bật chủ động
+        if ($isLocalDemo && session_status() === PHP_SESSION_ACTIVE) {
             $_SESSION['bakemate_dev_mail_preview'] = [
                 'to' => $toEmail,
                 'subject' => $subject,
@@ -93,13 +106,38 @@ class Mailer
         }
 
         try {
+            if (self::$transport !== null) {
+                $mockRes = (array) call_user_func(self::$transport, $toEmail, $subject, $htmlBody, $altBody, $purpose);
+                if (!empty($mockRes['unconfigured'])) {
+                    return [
+                        'sent' => false,
+                        'mode' => $isLocalDemo ? 'local_preview' : 'mail_unavailable',
+                        'dev_otp_preview' => $isLocalDemo ? $otpCode : '',
+                        'message' => $isLocalDemo
+                            ? 'Chế độ Demo cục bộ: Đã sinh OTP thử nghiệm (chưa cấu hình SMTP).'
+                            : 'Dịch vụ gửi email OTP hiện chưa sẵn sàng. Vui lòng liên hệ quản trị viên.',
+                    ];
+                }
+                if (!empty($mockRes['sent'])) {
+                    return [
+                        'sent' => true,
+                        'mode' => 'smtp_mail',
+                        'dev_otp_preview' => '',
+                        'message' => 'Mã OTP đã được gửi đến email ' . $toEmail,
+                    ];
+                }
+                throw new RuntimeException((string) ($mockRes['error'] ?? 'SMTP transport rejected delivery'));
+            }
+
             $mail = self::createMailer();
             if (!$mail) {
                 return [
                     'sent' => false,
-                    'mode' => $isLocal ? 'local_preview' : 'mail_unavailable',
-                    'dev_otp_preview' => $isLocal ? $otpCode : '',
-                    'message' => $isLocal ? 'Chế độ Local: Đã sinh OTP test (chưa cấu hình Gmail SMTP).' : 'Chưa cấu hình mail trong .env',
+                    'mode' => $isLocalDemo ? 'local_preview' : 'mail_unavailable',
+                    'dev_otp_preview' => $isLocalDemo ? $otpCode : '',
+                    'message' => $isLocalDemo
+                        ? 'Chế độ Demo cục bộ: Đã sinh OTP thử nghiệm (chưa cấu hình SMTP).'
+                        : 'Dịch vụ gửi email OTP hiện chưa sẵn sàng. Vui lòng liên hệ quản trị viên.',
                 ];
             }
 
@@ -107,7 +145,7 @@ class Mailer
             $mail->isHTML(true);
             $mail->Subject = $subject;
             $mail->Body    = $htmlBody;
-            $mail->AltBody = strip_tags($htmlBody);
+            $mail->AltBody = $altBody;
 
             $mail->send();
 
@@ -117,13 +155,15 @@ class Mailer
                 'dev_otp_preview' => '',
                 'message' => 'Mã OTP đã được gửi đến email ' . $toEmail,
             ];
-        } catch (Exception $e) {
-            error_log('Lỗi PHPMailer: ' . $e->getMessage());
+        } catch (Throwable $e) {
+            error_log('Mailer::sendOtp failed [' . get_class($e) . ']: ' . $e->getMessage());
             return [
                 'sent' => false,
-                'mode' => $isLocal ? 'local_fallback' : 'mail_failed',
-                'dev_otp_preview' => $isLocal ? $otpCode : '',
-                'message' => 'Lỗi gửi mail: ' . $mail->ErrorInfo,
+                'mode' => $isLocalDemo ? 'local_fallback' : 'mail_failed',
+                'dev_otp_preview' => $isLocalDemo ? $otpCode : '',
+                'message' => $isLocalDemo
+                    ? 'Chế độ Demo cục bộ: Không gửi được SMTP thật, đã sinh mã OTP thử nghiệm.'
+                    : 'Không thể gửi email OTP lúc này. Vui lòng thử lại sau ít phút.',
             ];
         }
     }

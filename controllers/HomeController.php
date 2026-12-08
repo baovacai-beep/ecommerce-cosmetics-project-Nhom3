@@ -130,8 +130,9 @@ class HomeController extends Controller
     {
         $this->requirePostJson();
         $in = $this->jsonInput();
+        $contentModel = $this->model('ContentModel');
 
-        if (!TurnstileService::verify((string) ($in['cf_turnstile_response'] ?? ''))) {
+        if (!TurnstileService::verify((string) ($in['cf_turnstile_response'] ?? ''), null, $contentModel->getConnection())) {
             $this->jsonResponse('error', 400, [], 'Xác thực chống spam không thành công.');
         }
 
@@ -141,8 +142,8 @@ class HomeController extends Controller
         $topic = trim((string) ($in['topic'] ?? ''));
         $message = trim((string) ($in['message'] ?? ''));
 
-        if (mb_strlen($fullName, 'UTF-8') < 2) {
-            $this->jsonResponse('error', 422, [], 'Vui lòng nhập họ tên tối thiểu 2 ký tự.');
+        if (mb_strlen($fullName, 'UTF-8') < 2 || mb_strlen($fullName, 'UTF-8') > 120) {
+            $this->jsonResponse('error', 422, [], 'Vui lòng nhập họ tên từ 2 đến 120 ký tự.');
         }
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $this->jsonResponse('error', 422, [], 'Địa chỉ email không hợp lệ.');
@@ -150,11 +151,10 @@ class HomeController extends Controller
         if ($phone !== '' && !preg_match('/^(0[35789])[0-9]{8}$/', $phone)) {
             $this->jsonResponse('error', 422, [], 'Số điện thoại Việt Nam phải gồm 10 chữ số.');
         }
-        if ($topic === '' || mb_strlen($message, 'UTF-8') < 10) {
-            $this->jsonResponse('error', 422, [], 'Vui lòng chọn chủ đề và nhập nội dung tối thiểu 10 ký tự.');
+        if ($topic === '' || mb_strlen($topic, 'UTF-8') > 100 || mb_strlen($message, 'UTF-8') < 10 || mb_strlen($message, 'UTF-8') > 2000) {
+            $this->jsonResponse('error', 422, [], 'Vui lòng chọn chủ đề và nhập nội dung từ 10 đến 2.000 ký tự.');
         }
 
-        $contentModel = $this->model('ContentModel');
         $user = Rbac::currentUser();
         $id = $contentModel->saveContact([
             'full_name' => $fullName,

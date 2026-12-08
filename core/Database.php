@@ -51,9 +51,15 @@ class Database
             $cfg = require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'database.php';
             self::$config = $cfg;
 
-            $isLocalDev = ($cfg['mode'] ?? 'localhost') !== 'hosting';
+            $appEnv = strtolower(trim((string) Env::get('APP_ENV', 'local')));
+            $isLocalDev = ($cfg['mode'] ?? 'localhost') !== 'hosting'
+                && !in_array($appEnv, ['production', 'prod', 'staging', 'hosting'], true);
             $requestedDriver = strtolower(trim((string) Env::get('DB_DRIVER', '')));
-            $mysqlOnly = $requestedDriver === 'mysql';
+            $mysqlOnly = $requestedDriver === 'mysql' || !$isLocalDev;
+
+            if (!$isLocalDev && (trim((string) ($cfg['dbname'] ?? '')) === '' || trim((string) ($cfg['username'] ?? '')) === '')) {
+                throw new RuntimeException('Thiếu cấu hình kết nối CSDL (DB_NAME / DB_USER) cho môi trường triển khai Hosting/Production.');
+            }
 
             if ($requestedDriver === 'sqlite' && $isLocalDev && extension_loaded('pdo_sqlite')) {
                 $connected = self::connectSqlite();
@@ -146,6 +152,16 @@ class Database
             }
         }
 
+        return self::$instance;
+    }
+
+    public static function hasActiveConnection(): bool
+    {
+        return self::$instance !== null;
+    }
+
+    public static function getExistingInstance(): ?PDO
+    {
         return self::$instance;
     }
 
