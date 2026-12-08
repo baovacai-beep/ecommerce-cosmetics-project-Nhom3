@@ -522,7 +522,19 @@ $isStaffOnlyRole = (($currentUser['role'] ?? 'staff') === 'staff');
           <div>Số lượng tồn hiện tại: <strong id="ss-old-qty">0</strong></div>
         </div>
         <div class="bm-field">
-          <label for="ss-new-qty">Số lượng tồn kho mới <span class="bm-req">*</span></label>
+          <label>Kiểu điều chỉnh nhanh</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;" id="ss-mode-group" role="group" aria-label="Kiểu điều chỉnh tồn kho">
+            <button type="button" class="btn btn--primary btn--sm js-ss-mode-btn is-active" data-mode="set">Đặt số lượng (=)</button>
+            <button type="button" class="btn btn--outline btn--sm js-ss-mode-btn" data-mode="add">Nhập thêm (+)</button>
+            <button type="button" class="btn btn--outline btn--sm js-ss-mode-btn" data-mode="sub">Xuất / Giảm (&minus;)</button>
+          </div>
+        </div>
+        <div class="bm-field" id="ss-delta-wrap" hidden>
+          <label for="ss-delta-qty" id="ss-delta-label">Số lượng nhập thêm</label>
+          <input type="number" id="ss-delta-qty" class="form-input" min="1" max="1000000" step="1" placeholder="Nhập số lượng thay đổi...">
+        </div>
+        <div class="bm-field">
+          <label for="ss-new-qty">Số lượng tồn kho sau điều chỉnh <span class="bm-req">*</span></label>
           <input type="number" id="ss-new-qty" name="stock_qty" class="form-input" min="0" max="4294967295" step="1" required aria-describedby="ss-new-qty-error">
           <div id="ss-new-qty-error" class="bm-field-error" role="alert" hidden></div>
         </div>
@@ -557,47 +569,72 @@ $isStaffOnlyRole = (($currentUser['role'] ?? 'staff') === 'staff');
   </div>
 </div>
 
-<!-- Modal Chi tiết & Phản hồi liên hệ (Staff) -->
+<!-- Modal Hộp thoại hỗ trợ khách hàng 2 chiều & Ghi chú nội bộ (Staff) -->
 <div class="bm-ws-modal-backdrop" id="staff-contact-modal" hidden>
-  <div class="bm-ws-modal" role="dialog" aria-modal="true" aria-labelledby="staff-contact-modal-title">
+  <div class="bm-ws-modal bm-ws-modal--lg" role="dialog" aria-modal="true" aria-labelledby="staff-contact-modal-title">
     <div class="bm-ws-modal__head">
-      <h3 id="staff-contact-modal-title">Chi tiết yêu cầu hỗ trợ</h3>
+      <h3 id="staff-contact-modal-title">Hộp thoại hỗ trợ khách hàng</h3>
       <button type="button" class="bm-ws-modal__close js-ws-modal-close" aria-label="Đóng">&times;</button>
     </div>
-    <form id="staff-contact-form" novalidate>
-      <div class="bm-ws-modal__body">
-        <input type="hidden" id="sc-contact-id" name="contact_id">
-        <div class="bm-detail-box">
+    <div class="bm-ws-modal__body">
+      <div class="bm-detail-box" style="display:grid;gap:4px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div>Khách hàng: <strong id="sc-name">—</strong> (<span id="sc-email">—</span>)</div>
-          <div>Điện thoại: <span id="sc-phone">—</span> · Chủ đề: <strong id="sc-topic">—</strong></div>
-          <div>Thời gian gửi: <span id="sc-time">—</span> · Trạng thái hiện tại: <span id="sc-current-status">—</span></div>
-          <div id="sc-handled-info" style="font-size:12px;color:#8c6f5a;"></div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="sc-current-status">—</span>
+            <button type="button" class="btn btn--outline btn--sm" id="sc-refresh-btn">Làm mới</button>
+          </div>
         </div>
-        <div class="bm-detail-box">
-          <h4>Nội dung khách hàng gửi</h4>
-          <div id="sc-message" style="white-space:pre-wrap;"></div>
-        </div>
-        <div class="bm-field">
-          <label for="sc-status">Trạng thái xử lý <span class="bm-req">*</span></label>
-          <select id="sc-status" name="status" class="form-input" aria-describedby="sc-status-error">
-            <option value="new">Mới tiếp nhận</option>
-            <option value="in_progress">Đang xử lý</option>
-            <option value="resolved">Đã xử lý</option>
-          </select>
-          <div id="sc-status-error" class="bm-field-error" role="alert" hidden></div>
-        </div>
-        <div class="bm-field">
-          <label for="sc-reply">Nội dung phản hồi / Ghi chú hỗ trợ</label>
-          <textarea id="sc-reply" name="reply" class="form-input" rows="3" maxlength="2000" placeholder="Nhập nội dung đã tư vấn hoặc hướng xử lý..." aria-describedby="sc-reply-error"></textarea>
-          <div id="sc-reply-error" class="bm-field-error" role="alert" hidden></div>
-          <small style="color:#8c6f5a;">Lưu ý: Nội dung được lưu vào hệ thống quản trị; không tự động gửi email ra bên ngoài.</small>
-        </div>
+        <div>Điện thoại: <span id="sc-phone">—</span> · Chủ đề: <strong id="sc-topic">—</strong></div>
+        <div>Thời gian gửi: <span id="sc-time">—</span></div>
+        <div id="sc-handled-info" style="font-size:12px;color:#8c6f5a;"></div>
       </div>
-      <div class="bm-ws-modal__foot">
-        <button type="button" class="btn btn--outline btn--sm js-ws-modal-close">Hủy bỏ</button>
-        <button type="submit" class="btn btn--primary btn--sm" id="sc-submit-btn">Lưu &amp; Hoàn tất</button>
+
+      <div class="bm-support-chat" aria-label="Lịch sử trò chuyện hỗ trợ khách hàng">
+        <div class="bm-support-chat__bar">
+          <strong style="font-size:13px;color:#70452b;">Hội thoại với khách hàng (trái: Khách · phải: Nhân viên / Admin)</strong>
+          <span id="sc-chat-sync-state" style="font-size:11.5px;color:#8c6f5a;"></span>
+        </div>
+        <div id="sc-chat-messages" class="bm-support-chat__messages" aria-live="polite"></div>
+        <div id="sc-guest-notice" class="bm-support-chat__notice" hidden>
+          Yêu cầu này do khách chưa đăng nhập gửi nên không có hộp thư 2 chiều trên web. Vui lòng liên hệ qua SĐT/Email và lưu ghi chú nội bộ bên dưới.
+        </div>
+        <form id="staff-contact-chat-form" class="bm-support-chat__compose" novalidate>
+          <textarea id="sc-chat-input" class="form-input" rows="2" maxlength="2000" placeholder="Nhập tin nhắn gửi trực tiếp cho khách hàng..." aria-label="Tin nhắn gửi cho khách hàng"></textarea>
+          <button type="submit" class="btn btn--primary btn--sm" id="sc-chat-send-btn">Gửi tin nhắn</button>
+        </form>
       </div>
-    </form>
+
+      <form id="staff-contact-form" class="bm-support-internal-box" novalidate>
+        <input type="hidden" id="sc-contact-id" name="contact_id">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:13.5px;color:#70452b;">Trạng thái xử lý &amp; Ghi chú nội bộ</strong>
+          <span style="font-size:11.5px;color:#b45309;font-weight:600;">Chỉ Admin/Staff thấy — không hiển thị cho khách</span>
+        </div>
+        <div class="bm-form-grid">
+          <div class="bm-field">
+            <label for="sc-status">Trạng thái xử lý <span class="bm-req">*</span></label>
+            <select id="sc-status" name="status" class="form-input" aria-describedby="sc-status-error">
+              <option value="new">Mới tiếp nhận</option>
+              <option value="in_progress">Đang xử lý</option>
+              <option value="resolved">Đã xử lý</option>
+            </select>
+            <div id="sc-status-error" class="bm-field-error" role="alert" hidden></div>
+          </div>
+          <div class="bm-field">
+            <label for="sc-reply">Ghi chú nội bộ</label>
+            <textarea id="sc-reply" name="reply" class="form-input" rows="2" maxlength="2000" placeholder="Ghi chú xử lý nội bộ (không gửi cho khách)..." aria-describedby="sc-reply-error"></textarea>
+            <div id="sc-reply-error" class="bm-field-error" role="alert" hidden></div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="submit" class="btn btn--outline btn--sm" id="sc-submit-btn">Lưu trạng thái &amp; ghi chú nội bộ</button>
+        </div>
+      </form>
+    </div>
+    <div class="bm-ws-modal__foot">
+      <button type="button" class="btn btn--outline btn--sm js-ws-modal-close">Đóng hộp thoại</button>
+    </div>
   </div>
 </div>
 

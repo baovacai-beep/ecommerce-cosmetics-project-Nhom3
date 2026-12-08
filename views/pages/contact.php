@@ -32,6 +32,9 @@ $faqs = [
       </p>
       <div style="display:flex;flex-wrap:wrap;gap:10px;">
         <a href="#contact-form" class="btn btn--primary">Gửi tin nhắn ngay</a>
+        <?php if (!empty($currentUser)): ?>
+          <a href="<?= App::e(App::url('?c=auth&a=profile#section-profile-support')) ?>" class="btn btn--outline-dark">Hộp thư hỗ trợ của tôi</a>
+        <?php endif; ?>
         <a href="<?= App::e(App::url('?c=order&a=orders')) ?>" class="btn btn--outline-dark">Tra cứu đơn hàng</a>
       </div>
     </div>
@@ -217,7 +220,10 @@ document.addEventListener("DOMContentLoaded", function () {
           fb.hidden = false;
           fb.style.background = "#dcfce7";
           fb.style.color = "#15803d";
-          fb.textContent = res.message;
+          const supportInboxUrl = <?= json_encode(!empty($currentUser) ? App::url('?c=auth&a=profile#section-profile-support') : '') ?>;
+          fb.innerHTML = window.BakeApp.escapeHtml(res.message || "") + (supportInboxUrl
+            ? ` <a href="${window.BakeApp.escapeHtml(supportInboxUrl)}" style="color:#70452b;text-decoration:underline;margin-left:6px;">Mở hộp thư hỗ trợ &rarr;</a>`
+            : "");
         }
         form.reset();
         if (typeof window.BakeApp.showNoticeModal === "function") {

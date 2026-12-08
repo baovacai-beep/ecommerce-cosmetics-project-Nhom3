@@ -1273,30 +1273,48 @@ $linkableProducts = array_map(static function (array $p): array {
             </div>
             <div class="bm-field"><label for="ap-brand">Thương hiệu</label><input type="text" id="ap-brand" name="brand_name" class="form-input" value="BakeMate"></div>
             <div class="bm-field"><label for="ap-origin">Xuất xứ</label><input type="text" id="ap-origin" name="origin" class="form-input" value="Việt Nam"></div>
+            <div class="bm-field"><label for="ap-unit-label">Đơn vị tính (hiển thị tồn kho)</label><input type="text" id="ap-unit-label" name="unit_label" class="form-input" maxlength="40" value="gói" placeholder="VD: gói, túi, hộp, cái, chai"></div>
           </div>
-          <div class="bm-field"><label for="ap-desc">Mô tả sản phẩm</label><textarea id="ap-desc" name="description" class="form-input" rows="3"></textarea></div>
-        </div>
-
-        <div class="bm-form-section">
-          <h4 class="bm-form-section__title">2. Hình ảnh sản phẩm</h4>
-          <div id="ap-existing-images" class="bm-img-thumbs"></div>
-          <div class="bm-field">
-            <label for="ap-files">Tải thêm ảnh mới (JPG, PNG, WEBP, tối đa 3MB/ảnh)</label>
-            <input type="file" id="ap-files" name="product_images[]" accept="image/jpeg,image/png,image/webp" multiple class="form-input">
-          </div>
+          <div class="bm-field"><label for="ap-desc">Mô tả chi tiết sản phẩm</label><textarea id="ap-desc" name="description" class="form-input" rows="3"></textarea></div>
         </div>
 
         <div class="bm-form-section">
           <div class="bm-panel-head" style="margin-bottom:0;">
-            <h4 class="bm-form-section__title">3. Biến thể, Quy cách, Giá bán &amp; Tồn kho</h4>
-            <button type="button" class="btn btn--outline btn--sm" id="btn-ap-add-variant">+ Thêm biến thể</button>
+            <h4 class="bm-form-section__title">2. Thông số kỹ thuật &amp; Hướng dẫn sử dụng / bảo quản</h4>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn--outline btn--sm js-ap-preset-spec" data-key="Hướng dẫn sử dụng">+ HDSD</button>
+              <button type="button" class="btn btn--outline btn--sm js-ap-preset-spec" data-key="Hướng dẫn bảo quản">+ Bảo quản</button>
+              <button type="button" class="btn btn--outline btn--sm" id="btn-ap-add-spec">+ Thêm dòng</button>
+            </div>
           </div>
-          <div id="ap-variants-list" class="bm-row-editor"></div>
-          <p class="bm-card-sub">Cập nhật số lượng của biến thể đã lưu trong bảng tồn kho để ghi nhận lịch sử.</p>
+          <div id="ap-specs-list" class="bm-row-editor"></div>
+          <p class="bm-card-sub">Hiển thị trong bảng “Thông số kỹ thuật &amp; Hướng dẫn bảo quản” ở trang chi tiết sản phẩm.</p>
         </div>
 
         <div class="bm-form-section">
-          <h4 class="bm-form-section__title">4. Thuộc tính &amp; Hiển thị</h4>
+          <h4 class="bm-form-section__title">3. Bộ sưu tập hình ảnh sản phẩm</h4>
+          <div id="ap-existing-images" class="bm-img-thumbs bm-img-gallery-editor"></div>
+          <div class="bm-field">
+            <label for="ap-files">Tải thêm ảnh mới (JPG, PNG, WEBP · tối đa 3MB/ảnh · tổng 6MB/lần tải · tối đa 8 ảnh/sản phẩm)</label>
+            <input type="file" id="ap-files" name="product_images[]" accept="image/jpeg,image/png,image/webp" multiple class="form-input">
+          </div>
+          <p class="bm-card-sub">Ảnh đầu tiên là ảnh đại diện trên cửa hàng. Có thể chọn “Ảnh chính”, đổi thứ tự hoặc xóa ảnh trước khi lưu.</p>
+        </div>
+
+        <div class="bm-form-section">
+          <div class="bm-panel-head" style="margin-bottom:0;">
+            <h4 class="bm-form-section__title">4. Biến thể, Quy cách, Giá bán &amp; Tồn kho</h4>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn--outline btn--sm" id="btn-ap-open-stock-table" hidden>Mở điều chỉnh tồn kho (có lịch sử)</button>
+              <button type="button" class="btn btn--outline btn--sm" id="btn-ap-add-variant">+ Thêm biến thể</button>
+            </div>
+          </div>
+          <div id="ap-variants-list" class="bm-row-editor"></div>
+          <p class="bm-card-sub">Tồn kho biến thể đã lưu được khóa chỉ đọc tại đây để bắt buộc ghi nhận lịch sử điều chỉnh trong bảng tồn kho.</p>
+        </div>
+
+        <div class="bm-form-section">
+          <h4 class="bm-form-section__title">5. Thuộc tính &amp; Hiển thị</h4>
           <div class="bm-form-grid">
             <div class="bm-field">
               <label for="ap-status">Trạng thái kinh doanh</label>
@@ -1479,24 +1497,70 @@ $linkableProducts = array_map(static function (array $p): array {
   <div class="bm-ws-modal" role="dialog" aria-modal="true"><div class="bm-ws-modal__head"><h3>Chi tiết đánh giá sản phẩm</h3><button type="button" class="bm-ws-modal__close js-ws-modal-close">&times;</button></div><div class="bm-ws-modal__body" id="arv-body"></div><div class="bm-ws-modal__foot"><button type="button" class="btn btn--outline btn--sm js-ws-modal-close">Đóng</button></div></div>
 </div>
 
-<!-- 10. Chi tiết & Phản hồi liên hệ -->
+<!-- 10. Hộp thoại hỗ trợ khách hàng 2 chiều & Ghi chú nội bộ (Admin) -->
 <div class="bm-ws-modal-backdrop" id="admin-contact-modal" hidden>
-  <div class="bm-ws-modal" role="dialog" aria-modal="true"><div class="bm-ws-modal__head"><h3>Chi tiết tin nhắn liên hệ</h3><button type="button" class="bm-ws-modal__close js-ws-modal-close">&times;</button></div>
-    <form id="admin-contact-form">
-      <div class="bm-ws-modal__body">
-        <input type="hidden" id="acnt-id">
-        <div class="bm-detail-box">
+  <div class="bm-ws-modal bm-ws-modal--lg" role="dialog" aria-modal="true" aria-labelledby="admin-contact-modal-title">
+    <div class="bm-ws-modal__head">
+      <h3 id="admin-contact-modal-title">Hộp thoại hỗ trợ khách hàng</h3>
+      <button type="button" class="bm-ws-modal__close js-ws-modal-close" aria-label="Đóng">&times;</button>
+    </div>
+    <div class="bm-ws-modal__body">
+      <div class="bm-detail-box" style="display:grid;gap:4px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div>Khách hàng: <strong id="acnt-name">—</strong> (<span id="acnt-email">—</span>)</div>
-          <div>Điện thoại: <span id="acnt-phone">—</span> · Chủ đề: <strong id="acnt-topic">—</strong></div>
-          <div>Thời gian: <span id="acnt-time">—</span></div>
-          <div id="acnt-handled" style="font-size:12px;color:#8c6f5a;"></div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="acnt-status-pill"></span>
+            <button type="button" class="btn btn--outline btn--sm" id="acnt-refresh-btn">Làm mới</button>
+          </div>
         </div>
-        <div class="bm-detail-box"><h4>Nội dung</h4><div id="acnt-msg" style="white-space:pre-wrap;"></div></div>
-        <div class="bm-field"><label for="acnt-status">Trạng thái</label><select id="acnt-status" class="form-input"><option value="new">Mới tiếp nhận</option><option value="in_progress">Đang xử lý</option><option value="resolved">Đã xử lý</option></select></div>
-        <div class="bm-field"><label for="acnt-reply">Nội dung phản hồi</label><textarea id="acnt-reply" class="form-input" rows="3" placeholder="Nhập ghi chú xử lý / phản hồi..."></textarea><small style="color:#8c6f5a;">Lưu ý: Nội dung được lưu trong hệ thống quản trị; không tự động gửi email ra ngoài.</small></div>
+        <div>Điện thoại: <span id="acnt-phone">—</span> · Chủ đề: <strong id="acnt-topic">—</strong></div>
+        <div>Thời gian gửi: <span id="acnt-time">—</span></div>
+        <div id="acnt-handled" style="font-size:12px;color:#8c6f5a;"></div>
       </div>
-      <div class="bm-ws-modal__foot"><button type="button" class="btn btn--outline btn--sm js-ws-modal-close">Hủy bỏ</button><button type="submit" class="btn btn--primary btn--sm" id="acnt-submit-btn">Lưu &amp; Hoàn tất</button></div>
-    </form>
+
+      <div class="bm-support-chat" aria-label="Lịch sử trò chuyện hỗ trợ khách hàng">
+        <div class="bm-support-chat__bar">
+          <strong style="font-size:13px;color:#70452b;">Hội thoại với khách hàng (trái: Khách · phải: Nhân viên / Admin)</strong>
+          <span id="acnt-chat-sync-state" style="font-size:11.5px;color:#8c6f5a;"></span>
+        </div>
+        <div id="acnt-chat-messages" class="bm-support-chat__messages" aria-live="polite"></div>
+        <div id="acnt-guest-notice" class="bm-support-chat__notice" hidden>
+          Yêu cầu này do khách chưa đăng nhập gửi nên không có hộp thư 2 chiều trên web. Vui lòng liên hệ qua SĐT/Email và lưu ghi chú nội bộ bên dưới.
+        </div>
+        <form id="admin-contact-chat-form" class="bm-support-chat__compose" novalidate>
+          <textarea id="acnt-chat-input" class="form-input" rows="2" maxlength="2000" placeholder="Nhập tin nhắn gửi trực tiếp cho khách hàng..." aria-label="Tin nhắn gửi cho khách hàng"></textarea>
+          <button type="submit" class="btn btn--primary btn--sm" id="acnt-chat-send-btn">Gửi tin nhắn</button>
+        </form>
+      </div>
+
+      <form id="admin-contact-form" class="bm-support-internal-box">
+        <input type="hidden" id="acnt-id">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:13.5px;color:#70452b;">Trạng thái xử lý &amp; Ghi chú nội bộ</strong>
+          <span style="font-size:11.5px;color:#b45309;font-weight:600;">Chỉ Admin/Staff thấy — không hiển thị cho khách</span>
+        </div>
+        <div class="bm-form-grid">
+          <div class="bm-field">
+            <label for="acnt-status">Trạng thái yêu cầu</label>
+            <select id="acnt-status" class="form-input">
+              <option value="new">Mới tiếp nhận</option>
+              <option value="in_progress">Đang xử lý</option>
+              <option value="resolved">Đã xử lý</option>
+            </select>
+          </div>
+          <div class="bm-field">
+            <label for="acnt-reply">Ghi chú nội bộ</label>
+            <textarea id="acnt-reply" class="form-input" rows="2" maxlength="2000" placeholder="Ghi chú bàn giao nội bộ giữa nhân viên và quản trị viên..."></textarea>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="submit" class="btn btn--outline btn--sm" id="acnt-submit-btn">Lưu trạng thái &amp; ghi chú nội bộ</button>
+        </div>
+      </form>
+    </div>
+    <div class="bm-ws-modal__foot">
+      <button type="button" class="btn btn--outline btn--sm js-ws-modal-close">Đóng hộp thoại</button>
+    </div>
   </div>
 </div>
 

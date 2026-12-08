@@ -32,7 +32,12 @@ class OrderController extends Controller
         $uid = $user ? (int) $user['id'] : null;
 
         $summary = $orderModel->getCartSummary($uid, true);
-        $addresses = $uid ? $userModel->getAddresses($uid) : ($_SESSION['bakemate_guest_addresses'] ?? []);
+        $addresses = $uid
+            ? $userModel->getAddresses($uid)
+            : $this->normalizeGuestAddresses((array) ($_SESSION['bakemate_guest_addresses'] ?? []));
+        if (!$uid) {
+            $_SESSION['bakemate_guest_addresses'] = $addresses;
+        }
 
         $this->view('pages/checkout', [
             'pageTitle' => 'Thanh toán đơn hàng | BakeMate',
@@ -40,6 +45,7 @@ class OrderController extends Controller
             'summary' => $summary,
             'addresses' => $addresses,
             'addressesJson' => json_encode(array_values($addresses), JSON_UNESCAPED_UNICODE),
+            'isLoggedIn' => $uid !== null,
             'vnpayIsLive' => VnPayService::isConfigured(),
             'bankVerifyIsLive' => SePayService::isConfigured() || (trim((string) (CassoService::getConfig()['api_key'] ?? '')) !== ''),
             'isLocalDemoMode' => App::isLocalDemoMode($orderModel->getConnection()),
@@ -344,55 +350,297 @@ class OrderController extends Controller
         ], 'OK');
     }
 
-    public function ajaxSaveAddress(): void
+    private function parseStrictAddressId(mixed $raw): ?int
     {
-        $this->requirePostJson();
-        $in = $this->jsonInput();
+        if (is_bool($raw) || $raw === null) {
+            return null;
+        }
+        $val = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return $val !== false ? (int) $val : null;
+    }
+
+    private function normalizeAddressPhone(string $raw): string
+    {
+        $clean = preg_replace('/[\s.-]/', '', trim($raw)) ?? '';
+        if (str_starts_with($clean, '+84')) {
+            $clean = '0' . substr($clean, 3);
+        } elseif (str_starts_with($clean, '84') && strlen($clean) === 11) {
+            $clean = '0' . substr($clean, 2);
+        }
+        return $clean;
+    }
+
+    private function validateAddressPayload(array $in, bool $defaultIfMissing = true): array
+    {
         $name = trim((string) ($in['recipient_name'] ?? ''));
-        $phone = preg_replace('/[\s.-]/', '', trim((string) ($in['phone'] ?? ''))) ?? '';
+        $phone = $this->normalizeAddressPhone((string) ($in['phone'] ?? ''));
         $province = trim((string) ($in['province'] ?? ''));
         $district = trim((string) ($in['district'] ?? ''));
         $ward = trim((string) ($in['ward'] ?? ''));
         $street = trim((string) ($in['street_address'] ?? ''));
 
-        if (mb_strlen($name, 'UTF-8') < 2 || !preg_match('/^(0[35789])[0-9]{8}$/', $phone) || $province === '' || $district === '' || $ward === '' || mb_strlen($street, 'UTF-8') < 4) {
-            $this->jsonResponse('error', 422, [], 'Vui lòng điền đầy đủ thông tin địa chỉ nhận hàng và số điện thoại hợp lệ.');
+        if (mb_strlen($name, 'UTF-8') < 2 || mb_strlen($name, 'UTF-8') > 120) {
+            $this->jsonResponse('error', 422, [], 'Họ và tên người nhận phải từ 2 đến 120 ký tự.');
+        }
+        if (!preg_match('/^(0[35789])[0-9]{8}$/', $phone)) {
+            $this->jsonResponse('error', 422, [], 'Số điện thoại nhận hàng phải gồm 10 chữ số hợp lệ tại Việt Nam.');
+        }
+        if (
+            $province === '' || mb_strlen($province, 'UTF-8') > 100
+            || $district === '' || mb_strlen($district, 'UTF-8') > 100
+            || $ward === '' || mb_strlen($ward, 'UTF-8') > 100
+        ) {
+            $this->jsonResponse('error', 422, [], 'Vui lòng chọn đầy đủ Tỉnh/Thành phố, Quận/Huyện và Phường/Xã.');
+        }
+        if (mb_strlen($street, 'UTF-8') < 4 || mb_strlen($street, 'UTF-8') > 255) {
+            $this->jsonResponse('error', 422, [], 'Số nhà, tên đường cụ thể phải từ 4 đến 255 ký tự.');
+        }
+
+        $isDefault = array_key_exists('is_default', $in)
+            ? Model::parseBoolFlag($in['is_default'], false)
+            : $defaultIfMissing;
+
+        return [
+            'recipient_name' => $name,
+            'phone' => $phone,
+            'province' => $province,
+            'district' => $district,
+            'ward' => $ward,
+            'street_address' => $street,
+            'is_default' => $isDefault ? 1 : 0,
+        ];
+    }
+
+    private function normalizeGuestAddresses(array $rawList): array
+    {
+        $list = [];
+        $seen = [];
+        foreach ($rawList as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $id = $this->parseStrictAddressId($item['id'] ?? null);
+            if ($id === null || isset($seen[$id])) {
+                continue;
+            }
+            $seen[$id] = true;
+            $item['id'] = $id;
+            $item['is_default'] = !empty($item['is_default']) ? 1 : 0;
+            $list[] = $item;
+        }
+        if (!empty($list)) {
+            $hasDefault = false;
+            foreach ($list as $it) {
+                if (!empty($it['is_default'])) {
+                    $hasDefault = true;
+                    break;
+                }
+            }
+            if (!$hasDefault) {
+                $list[0]['is_default'] = 1;
+            }
+            usort($list, static function (array $a, array $b): int {
+                $defCmp = ((int) ($b['is_default'] ?? 0)) <=> ((int) ($a['is_default'] ?? 0));
+                if ($defCmp !== 0) {
+                    return $defCmp;
+                }
+                return ((int) ($b['id'] ?? 0)) <=> ((int) ($a['id'] ?? 0));
+            });
+        }
+        return array_values($list);
+    }
+
+    private function nextGuestAddressId(array $list): int
+    {
+        $maxId = (int) ($_SESSION['bakemate_guest_addr_seq'] ?? 0);
+        foreach ($list as $it) {
+            $id = (int) ($it['id'] ?? 0);
+            if ($id > $maxId) {
+                $maxId = $id;
+            }
+        }
+        $next = $maxId + 1;
+        $_SESSION['bakemate_guest_addr_seq'] = $next;
+        return $next;
+    }
+
+    public function ajaxSaveAddress(): void
+    {
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $validated = $this->validateAddressPayload($in, true);
+
+        $user = Rbac::currentUser();
+        if ($user) {
+            $userModel = $this->model('UserModel');
+            $uid = (int) $user['id'];
+            $addr = $userModel->saveAddress($uid, $validated);
+            $addresses = $userModel->getAddresses($uid);
+        } else {
+            $list = $this->normalizeGuestAddresses((array) ($_SESSION['bakemate_guest_addresses'] ?? []));
+            if (count($list) >= 10) {
+                $this->jsonResponse('error', 422, [], 'Phiên khách vãng lai chỉ lưu tối đa 10 địa chỉ tạm thời. Hãy xóa bớt hoặc đăng nhập để lưu lâu dài.');
+            }
+            $wantDefault = !empty($validated['is_default']) || empty($list);
+            if ($wantDefault) {
+                foreach ($list as &$old) {
+                    $old['is_default'] = 0;
+                }
+                unset($old);
+            }
+            $addr = [
+                'id' => $this->nextGuestAddressId($list),
+                'recipient_name' => $validated['recipient_name'],
+                'phone' => $validated['phone'],
+                'province' => $validated['province'],
+                'district' => $validated['district'],
+                'ward' => $validated['ward'],
+                'street_address' => $validated['street_address'],
+                'zone_type' => ShippingService::resolveZone($validated['province'], $validated['district']),
+                'is_default' => $wantDefault ? 1 : 0,
+            ];
+            array_unshift($list, $addr);
+            $addresses = $this->normalizeGuestAddresses($list);
+            $_SESSION['bakemate_guest_addresses'] = $addresses;
+        }
+
+        $this->jsonResponse('success', 200, [
+            'address' => $addr,
+            'addresses' => $addresses,
+        ], 'Đã lưu địa chỉ nhận hàng.');
+    }
+
+    public function ajaxUpdateAddress(): void
+    {
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $addrId = $this->parseStrictAddressId($in['address_id'] ?? $in['id'] ?? null);
+        if ($addrId === null) {
+            $this->jsonResponse('error', 422, [], 'Mã địa chỉ phải là số nguyên dương hợp lệ.');
+        }
+        $validated = $this->validateAddressPayload($in, false);
+
+        $user = Rbac::currentUser();
+        if ($user) {
+            $userModel = $this->model('UserModel');
+            $uid = (int) $user['id'];
+            $updated = $userModel->updateAddress($uid, $addrId, $validated);
+            if ($updated === null) {
+                $this->jsonResponse('error', 404, [], 'Không tìm thấy địa chỉ thuộc tài khoản của bạn.');
+            }
+            $addresses = $userModel->getAddresses($uid);
+        } else {
+            $list = $this->normalizeGuestAddresses((array) ($_SESSION['bakemate_guest_addresses'] ?? []));
+            $targetIdx = null;
+            $hasOtherDefault = false;
+            foreach ($list as $idx => $item) {
+                if ((int) ($item['id'] ?? 0) === $addrId) {
+                    $targetIdx = $idx;
+                } elseif (!empty($item['is_default'])) {
+                    $hasOtherDefault = true;
+                }
+            }
+            if ($targetIdx === null) {
+                $this->jsonResponse('error', 404, [], 'Không tìm thấy địa chỉ trong phiên hiện tại.');
+            }
+            $wasDefault = !empty($list[$targetIdx]['is_default']);
+            $isDefault = (!empty($validated['is_default']) || ($wasDefault && !$hasOtherDefault) || !$hasOtherDefault) ? 1 : 0;
+            if ($isDefault === 1) {
+                foreach ($list as &$old) {
+                    $old['is_default'] = 0;
+                }
+                unset($old);
+            }
+            $updated = [
+                'id' => $addrId,
+                'recipient_name' => $validated['recipient_name'],
+                'phone' => $validated['phone'],
+                'province' => $validated['province'],
+                'district' => $validated['district'],
+                'ward' => $validated['ward'],
+                'street_address' => $validated['street_address'],
+                'zone_type' => ShippingService::resolveZone($validated['province'], $validated['district']),
+                'is_default' => $isDefault,
+            ];
+            $list[$targetIdx] = $updated;
+            $addresses = $this->normalizeGuestAddresses($list);
+            $_SESSION['bakemate_guest_addresses'] = $addresses;
+        }
+
+        $this->jsonResponse('success', 200, [
+            'address' => $updated,
+            'addresses' => $addresses,
+        ], 'Đã cập nhật địa chỉ nhận hàng thành công.');
+    }
+
+    public function ajaxSetDefaultAddress(): void
+    {
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $addrId = $this->parseStrictAddressId($in['address_id'] ?? null);
+        if ($addrId === null) {
+            $this->jsonResponse('error', 422, [], 'Mã địa chỉ phải là số nguyên dương hợp lệ.');
         }
 
         $user = Rbac::currentUser();
         if ($user) {
             $userModel = $this->model('UserModel');
-            $addr = $userModel->saveAddress((int) $user['id'], [
-                'recipient_name' => $name,
-                'phone' => $phone,
-                'province' => $province,
-                'district' => $district,
-                'ward' => $ward,
-                'street_address' => $street,
-                'is_default' => 1,
-            ]);
-        } else {
-            $addr = [
-                'id' => time(),
-                'recipient_name' => $name,
-                'phone' => $phone,
-                'province' => $province,
-                'district' => $district,
-                'ward' => $ward,
-                'street_address' => $street,
-                'zone_type' => ShippingService::resolveZone($province, $district),
-                'is_default' => 1,
-            ];
-            $list = $_SESSION['bakemate_guest_addresses'] ?? [];
-            foreach ($list as &$old) {
-                $old['is_default'] = 0;
+            $uid = (int) $user['id'];
+            if (!$userModel->setDefaultAddress($uid, $addrId)) {
+                $this->jsonResponse('error', 404, [], 'Không tìm thấy địa chỉ thuộc tài khoản của bạn.');
             }
-            unset($old);
-            array_unshift($list, $addr);
-            $_SESSION['bakemate_guest_addresses'] = $list;
+            $addresses = $userModel->getAddresses($uid);
+        } else {
+            $list = $this->normalizeGuestAddresses((array) ($_SESSION['bakemate_guest_addresses'] ?? []));
+            $found = false;
+            foreach ($list as &$item) {
+                if ((int) ($item['id'] ?? 0) === $addrId) {
+                    $item['is_default'] = 1;
+                    $found = true;
+                } else {
+                    $item['is_default'] = 0;
+                }
+            }
+            unset($item);
+            if (!$found) {
+                $this->jsonResponse('error', 404, [], 'Không tìm thấy địa chỉ trong phiên hiện tại.');
+            }
+            $addresses = $this->normalizeGuestAddresses($list);
+            $_SESSION['bakemate_guest_addresses'] = $addresses;
         }
 
-        $this->jsonResponse('success', 200, ['address' => $addr], 'Đã lưu địa chỉ nhận hàng.');
+        $this->jsonResponse('success', 200, ['addresses' => $addresses], 'Đã đặt làm địa chỉ giao hàng mặc định.');
+    }
+
+    public function ajaxDeleteAddress(): void
+    {
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $addrId = $this->parseStrictAddressId($in['address_id'] ?? null);
+        if ($addrId === null) {
+            $this->jsonResponse('error', 422, [], 'Mã địa chỉ phải là số nguyên dương hợp lệ.');
+        }
+
+        $user = Rbac::currentUser();
+        if ($user) {
+            $userModel = $this->model('UserModel');
+            $uid = (int) $user['id'];
+            if (!$userModel->deleteAddress($uid, $addrId)) {
+                $this->jsonResponse('error', 404, [], 'Không tìm thấy địa chỉ cần xóa.');
+            }
+            $addresses = $userModel->getAddresses($uid);
+        } else {
+            $list = $this->normalizeGuestAddresses((array) ($_SESSION['bakemate_guest_addresses'] ?? []));
+            $before = count($list);
+            $list = array_values(array_filter($list, static fn(array $it): bool => (int) ($it['id'] ?? 0) !== $addrId));
+            if (count($list) === $before) {
+                $this->jsonResponse('error', 404, [], 'Không tìm thấy địa chỉ cần xóa trong phiên hiện tại.');
+            }
+            $addresses = $this->normalizeGuestAddresses($list);
+            $_SESSION['bakemate_guest_addresses'] = $addresses;
+        }
+
+        $this->jsonResponse('success', 200, ['addresses' => $addresses], 'Đã xóa địa chỉ khỏi sổ địa chỉ.');
     }
 
     public function ajaxPlaceOrder(): void

@@ -541,17 +541,75 @@
     const stockForm = document.getElementById("staff-stock-form");
     const oldQtyEl = document.getElementById("ss-old-qty");
     const newQtyEl = document.getElementById("ss-new-qty");
+    const deltaWrapEl = document.getElementById("ss-delta-wrap");
+    const deltaQtyEl = document.getElementById("ss-delta-qty");
+    const deltaLabelEl = document.getElementById("ss-delta-label");
     const noteEl = document.getElementById("ss-note");
     const diffPreviewEl = document.getElementById("ss-diff-preview");
+    let stockAdjustMode = "set";
 
     function syncStockDiffPreview() {
       const oldV = Number(oldQtyEl?.textContent || 0);
       const raw = newQtyEl?.value ?? "";
       const newV = raw === "" ? oldV : Number(raw);
       if (diffPreviewEl) {
-        diffPreviewEl.textContent = `${oldV} → ${Number.isNaN(newV) ? "?" : newV}`;
+        if (Number.isNaN(newV)) {
+          diffPreviewEl.textContent = `${oldV} → ?`;
+        } else {
+          const delta = newV - oldV;
+          const deltaTxt = delta > 0 ? ` (+${delta})` : (delta < 0 ? ` (${delta})` : " (không đổi)");
+          diffPreviewEl.textContent = `${oldV} → ${newV}${deltaTxt}`;
+        }
       }
     }
+
+    function setStockAdjustMode(mode) {
+      stockAdjustMode = mode;
+      document.querySelectorAll(".js-ss-mode-btn").forEach((b) => {
+        const active = b.dataset.mode === mode;
+        b.classList.toggle("is-active", active);
+        b.classList.toggle("btn--primary", active);
+        b.classList.toggle("btn--outline", !active);
+      });
+      if (deltaWrapEl) deltaWrapEl.hidden = mode === "set";
+      if (deltaLabelEl) deltaLabelEl.textContent = mode === "add" ? "Số lượng nhập thêm (+)" : "Số lượng xuất / giảm (−)";
+      if (deltaQtyEl) deltaQtyEl.value = "";
+      if (newQtyEl) {
+        newQtyEl.readOnly = mode !== "set";
+        if (mode !== "set") newQtyEl.value = String(Number(oldQtyEl?.textContent || 0));
+      }
+      setFieldError(newQtyEl, "ss-new-qty-error", "");
+      syncStockDiffPreview();
+    }
+
+    document.getElementById("ss-mode-group")?.addEventListener("click", (e) => {
+      const btn = e.target.closest(".js-ss-mode-btn");
+      if (!btn) return;
+      setStockAdjustMode(btn.dataset.mode || "set");
+      if (stockAdjustMode !== "set") deltaQtyEl?.focus();
+    });
+
+    deltaQtyEl?.addEventListener("input", () => {
+      const oldV = Number(oldQtyEl?.textContent || 0);
+      const rawD = (deltaQtyEl.value || "").trim();
+      const d = Number(rawD);
+      if (rawD === "" || !/^\d+$/.test(rawD) || d <= 0) {
+        if (newQtyEl) newQtyEl.value = String(oldV);
+        setFieldError(newQtyEl, "ss-new-qty-error", "");
+        syncStockDiffPreview();
+        return;
+      }
+      const next = stockAdjustMode === "add" ? oldV + d : oldV - d;
+      if (next < 0) {
+        if (newQtyEl) newQtyEl.value = String(next);
+        setFieldError(newQtyEl, "ss-new-qty-error", "Không thể giảm tồn kho xuống số âm.");
+      } else {
+        if (newQtyEl) newQtyEl.value = String(next);
+        setFieldError(newQtyEl, "ss-new-qty-error", "");
+      }
+      syncStockDiffPreview();
+    });
+
     newQtyEl?.addEventListener("input", () => {
       syncStockDiffPreview();
       setFieldError(newQtyEl, "ss-new-qty-error", "");
@@ -576,6 +634,7 @@
       document.getElementById("ss-sku").textContent = btn.dataset.sku || "—";
       if (oldQtyEl) oldQtyEl.textContent = btn.dataset.stock || "0";
       if (newQtyEl) newQtyEl.value = btn.dataset.stock || "0";
+      setStockAdjustMode("set");
       syncStockDiffPreview();
       ws.markFormDirty(stockForm, false);
       ws.openModal("staff-stock-modal");
@@ -694,21 +753,110 @@
     filterContacts(true);
 
     const contactForm = document.getElementById("staff-contact-form");
+    const contactChatForm = document.getElementById("staff-contact-chat-form");
     const scStatusEl = document.getElementById("sc-status");
     const scReplyEl = document.getElementById("sc-reply");
+    const scChatBoxEl = document.getElementById("sc-chat-messages");
+    const scChatInputEl = document.getElementById("sc-chat-input");
+    const scChatSendBtn = document.getElementById("sc-chat-send-btn");
+    const scGuestNoticeEl = document.getElementById("sc-guest-notice");
+    const scSyncStateEl = document.getElementById("sc-chat-sync-state");
+    const scModalEl = document.getElementById("staff-contact-modal");
     ws.attachDirtyTracking(contactForm);
 
     scStatusEl?.addEventListener("change", () => setFieldError(scStatusEl, "sc-status-error", ""));
     scReplyEl?.addEventListener("input", () => setFieldError(scReplyEl, "sc-reply-error", ""));
 
-    document.addEventListener("click", (e) => {
-      const btn = e.target.closest(".js-staff-open-contact");
-      if (!btn || !contactForm) return;
-      clearFormErrors([
-        ["sc-status", "sc-status-error"],
-        ["sc-reply", "sc-reply-error"],
-      ]);
-      const c = JSON.parse(btn.dataset.contact || "{}");
+    let activeStaffContactId = 0;
+    let staffChatGen = 0;
+    let staffServerCursorId = 0;
+    let activeStaffContactData = null;
+    let staffChatPollTimer = null;
+    let staffPollInFlight = false;
+    let staffPendingRefresh = false;
+    let staffSendInFlightGen = 0;
+    const staffChatMessages = new Map();
+    const STAFF_CHAT_MAX_PAGES = 5;
+
+    function stopStaffChatPoll() {
+      if (staffChatPollTimer) {
+        clearInterval(staffChatPollTimer);
+        staffChatPollTimer = null;
+      }
+    }
+
+    function isCurrentStaffChat(reqContactId, reqGen) {
+      return reqContactId > 0 && reqContactId === activeStaffContactId && reqGen === staffChatGen && Boolean(scModalEl && !scModalEl.hidden);
+    }
+
+    function resetStaffChatState() {
+      staffChatGen++;
+      activeStaffContactId = 0;
+      staffServerCursorId = 0;
+      activeStaffContactData = null;
+      staffPollInFlight = false;
+      staffPendingRefresh = false;
+      staffSendInFlightGen = 0;
+      staffChatMessages.clear();
+      stopStaffChatPoll();
+      if (scChatSendBtn) ws.setButtonLoading(scChatSendBtn, false);
+    }
+
+    if (scModalEl && typeof MutationObserver !== "undefined") {
+      new MutationObserver(() => {
+        if (scModalEl.hidden && activeStaffContactId > 0) {
+          resetStaffChatState();
+        }
+      }).observe(scModalEl, { attributes: true, attributeFilter: ["hidden"] });
+    }
+
+    function renderStaffChatBubble(item) {
+      const isCustomer = String(item.sender_role || "customer") === "customer";
+      const roleLabel = item.sender_role === "admin" ? "Quản trị viên" : (item.sender_role === "staff" ? "Nhân viên" : "Khách hàng");
+      return `
+        <div class="bm-chat-msg ${isCustomer ? "bm-chat-msg--left" : "bm-chat-msg--right"}" data-msg-id="${Number(item.id || 0)}">
+          <div class="bm-chat-msg__meta">
+            <strong>${ws.escapeHtml(item.sender_name || roleLabel)}</strong>
+            <span>&middot; ${ws.escapeHtml(roleLabel)}</span>
+            <span>&middot; ${ws.escapeHtml(ws.formatDateTime(item.created_at))}</span>
+          </div>
+          <div class="bm-chat-msg__bubble">${ws.escapeHtml(item.message || "")}</div>
+        </div>
+      `;
+    }
+
+    function renderStaffChatOrdered(forceScroll = false) {
+      if (!scChatBoxEl) return;
+      const wasNearBottom = (scChatBoxEl.scrollHeight - scChatBoxEl.scrollTop - scChatBoxEl.clientHeight) < 80;
+      const ordered = [...staffChatMessages.values()].sort((a, b) => Number(a.id || 0) - Number(b.id || 0));
+      scChatBoxEl.innerHTML = ordered.map(renderStaffChatBubble).join("");
+      if (forceScroll || wasNearBottom) {
+        scChatBoxEl.scrollTop = scChatBoxEl.scrollHeight;
+      }
+    }
+
+    function syncStaffContactRow(updated) {
+      if (!updated) return;
+      const row = document.querySelector(`.js-staff-contact-row[data-contact-id="${Number(updated.id)}"]`);
+      if (row) {
+        row.dataset.status = updated.status;
+        const stInfo = ws.CONTACT_STATUS[updated.status] || { label: updated.status, color: "gray" };
+        const statusCell = row.querySelector(".js-staff-contact-status-cell");
+        if (statusCell) {
+          statusCell.innerHTML = `
+            ${ws.badge(stInfo.label, stInfo.color)}
+            ${updated.handled_by_name ? `<div style="font-size:11px;color:#8c6f5a;margin-top:2px;">Bởi: ${ws.escapeHtml(updated.handled_by_name)}</div>` : ""}`;
+        }
+        const openBtn = row.querySelector(".js-staff-open-contact");
+        if (openBtn) {
+          openBtn.dataset.contact = JSON.stringify(updated);
+        }
+      }
+    }
+
+    function applyStaffContactHeader(c) {
+      if (!c) return;
+      activeStaffContactData = c;
       const curSt = ws.CONTACT_STATUS[c.status] || { label: c.status || "Mới tiếp nhận", color: "gray" };
       document.getElementById("sc-contact-id").value = c.id || 0;
       document.getElementById("sc-name").textContent = c.full_name || "—";
@@ -718,17 +866,196 @@
       document.getElementById("sc-time").textContent = ws.formatDateTime(c.created_at);
       const curBadgeWrap = document.getElementById("sc-current-status");
       if (curBadgeWrap) curBadgeWrap.innerHTML = ws.badge(curSt.label, curSt.color);
-      document.getElementById("sc-message").textContent = c.message || "";
-      if (scStatusEl) scStatusEl.value = c.status === "new" ? "resolved" : (c.status || "resolved");
-      if (scReplyEl) scReplyEl.value = c.staff_reply || "";
+      if (scStatusEl) scStatusEl.value = c.status || "new";
       const hInfo = document.getElementById("sc-handled-info");
       if (hInfo) {
         hInfo.textContent = c.handled_by_name
-          ? `Đã xử lý bởi: ${c.handled_by_name}${c.handled_at ? " lúc " + ws.formatDateTime(c.handled_at) : ""}`
+          ? `Cập nhật bởi: ${c.handled_by_name}${c.handled_at ? " lúc " + ws.formatDateTime(c.handled_at) : ""}`
           : "Chưa có nhân viên xử lý";
       }
+      const canChat = Boolean(c.is_registered_customer ?? c.user_id);
+      if (scGuestNoticeEl) scGuestNoticeEl.hidden = canChat;
+      if (scChatInputEl) {
+        scChatInputEl.disabled = !canChat;
+        scChatInputEl.placeholder = canChat
+          ? "Nhập tin nhắn gửi trực tiếp cho khách hàng..."
+          : "Khách chưa đăng nhập — chỉ lưu ghi chú nội bộ bên dưới.";
+      }
+      if (scChatSendBtn && staffSendInFlightGen !== staffChatGen) {
+        scChatSendBtn.disabled = !canChat;
+      }
+    }
+
+    async function loadStaffContactThread(reqContactId, reqGen, incremental = false) {
+      if (!scChatBoxEl || !isCurrentStaffChat(reqContactId, reqGen)) {
+        if (!scModalEl || scModalEl.hidden) stopStaffChatPoll();
+        return;
+      }
+      if (incremental && document.visibilityState !== "visible") return;
+      if (staffPollInFlight) {
+        staffPendingRefresh = true;
+        return;
+      }
+      staffPollInFlight = true;
+      if (!incremental && staffChatMessages.size === 0) {
+        scChatBoxEl.innerHTML = `<div class="bm-empty-state" style="padding:18px;">Đang tải lịch sử hội thoại...</div>`;
+      }
+      try {
+        let fetchAfter = incremental ? staffServerCursorId : 0;
+        let hasMore = false;
+        let pagesFetched = 0;
+        let addedAny = false;
+        let resetDone = false;
+
+        while (pagesFetched < STAFF_CHAT_MAX_PAGES) {
+          const res = await app.getJson("staff", "ajaxContactThread", {
+            contact_id: reqContactId,
+            after_id: fetchAfter,
+          });
+          if (!isCurrentStaffChat(reqContactId, reqGen)) return;
+          const d = res.data || {};
+          const contact = d.contact || activeStaffContactData;
+          applyStaffContactHeader(contact);
+          if (!incremental && !resetDone) {
+            staffChatMessages.clear();
+            staffServerCursorId = 0;
+            resetDone = true;
+          }
+          if (!staffChatMessages.has(0) && contact) {
+            staffChatMessages.set(0, {
+              id: 0,
+              sender_role: "customer",
+              sender_name: contact.full_name || "Khách hàng",
+              message: contact.message || "",
+              created_at: contact.created_at || "",
+            });
+            addedAny = true;
+          }
+          const msgs = Array.isArray(d.messages) ? d.messages : [];
+          let pageMaxId = fetchAfter;
+          for (const m of msgs) {
+            const mid = Number(m.id || 0);
+            if (mid <= 0) continue;
+            if (!staffChatMessages.has(mid)) addedAny = true;
+            staffChatMessages.set(mid, m);
+            if (mid > pageMaxId) pageMaxId = mid;
+          }
+          if (pageMaxId > staffServerCursorId) {
+            staffServerCursorId = pageMaxId;
+          }
+          fetchAfter = staffServerCursorId;
+          hasMore = Boolean(d.has_more);
+          pagesFetched++;
+          if (!hasMore || msgs.length === 0) break;
+        }
+
+        if (!isCurrentStaffChat(reqContactId, reqGen)) return;
+        if (!incremental || addedAny) {
+          renderStaffChatOrdered(!incremental);
+        }
+        if (scSyncStateEl) {
+          scSyncStateEl.textContent = hasMore ? "Còn tin nhắn mới hơn — nhấn Làm mới để tải tiếp" : "Đã đồng bộ";
+        }
+      } catch (err) {
+        if (!isCurrentStaffChat(reqContactId, reqGen)) return;
+        if (!incremental && staffChatMessages.size === 0) {
+          scChatBoxEl.innerHTML = `<div class="bm-empty-state" style="color:#b91c1c;">${ws.escapeHtml(err.message || "Không thể tải hội thoại.")}</div>`;
+        }
+        if (scSyncStateEl) scSyncStateEl.textContent = "Lỗi tải dữ liệu";
+      } finally {
+        if (reqGen === staffChatGen) {
+          staffPollInFlight = false;
+          if (staffPendingRefresh && isCurrentStaffChat(reqContactId, reqGen)) {
+            staffPendingRefresh = false;
+            void loadStaffContactThread(reqContactId, reqGen, true);
+          }
+        }
+      }
+    }
+
+    document.getElementById("sc-refresh-btn")?.addEventListener("click", () => {
+      if (activeStaffContactId > 0) {
+        void loadStaffContactThread(activeStaffContactId, staffChatGen, staffServerCursorId > 0);
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest(".js-staff-open-contact");
+      if (!btn || !contactForm) return;
+      clearFormErrors([
+        ["sc-status", "sc-status-error"],
+        ["sc-reply", "sc-reply-error"],
+      ]);
+      resetStaffChatState();
+      const c = JSON.parse(btn.dataset.contact || "{}");
+      const nextContactId = Number(c.id || 0);
+      const nextGen = ++staffChatGen;
+      activeStaffContactId = nextContactId;
+      if (scReplyEl) scReplyEl.value = c.staff_reply || "";
+      if (scChatInputEl) scChatInputEl.value = "";
+      applyStaffContactHeader(c);
       ws.markFormDirty(contactForm, false);
       ws.openModal("staff-contact-modal");
+      void loadStaffContactThread(nextContactId, nextGen, false);
+      staffChatPollTimer = setInterval(() => {
+        if (!isCurrentStaffChat(nextContactId, nextGen)) {
+          stopStaffChatPoll();
+          return;
+        }
+        void loadStaffContactThread(nextContactId, nextGen, true);
+      }, 8000);
+    });
+
+    contactChatForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const reqContactId = activeStaffContactId;
+      const reqGen = staffChatGen;
+      if (!isCurrentStaffChat(reqContactId, reqGen) || staffSendInFlightGen === reqGen) return;
+      const text = (scChatInputEl?.value || "").trim();
+      if (!text) {
+        app.showToast("Vui lòng nhập nội dung tin nhắn gửi cho khách hàng.", "error");
+        scChatInputEl?.focus();
+        return;
+      }
+      staffSendInFlightGen = reqGen;
+      ws.setButtonLoading(scChatSendBtn, true, "Đang gửi...");
+      try {
+        const res = await app.postJson("staff", "ajaxSendContactMessage", {
+          contact_id: reqContactId,
+          message: text,
+        });
+        const d = res.data || {};
+        if (d.contact) syncStaffContactRow(d.contact);
+        if (d.stats) applyStaffStats(d.stats);
+        filterContacts(false);
+
+        if (!isCurrentStaffChat(reqContactId, reqGen)) return;
+        if (d.message_item && Number(d.message_item.id || 0) > 0) {
+          // Gộp lạc quan theo thứ tự ID, không tự đẩy staffServerCursorId
+          staffChatMessages.set(Number(d.message_item.id), d.message_item);
+          renderStaffChatOrdered(true);
+        }
+        if (d.contact) applyStaffContactHeader(d.contact);
+        if (scChatInputEl && scChatInputEl.value.trim() === text) scChatInputEl.value = "";
+        app.showToast(res.message || "Đã gửi tin nhắn hỗ trợ đến khách hàng.", "success");
+        void loadStaffContactThread(reqContactId, reqGen, true);
+      } catch (err) {
+        if (isCurrentStaffChat(reqContactId, reqGen)) {
+          app.showToast(err.message || "Không thể gửi tin nhắn.", "error");
+        }
+      } finally {
+        if (reqGen === staffChatGen) {
+          staffSendInFlightGen = 0;
+          ws.setButtonLoading(scChatSendBtn, false);
+        }
+      }
+    });
+
+    scChatInputEl?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        contactChatForm?.requestSubmit();
+      }
     });
 
     contactForm?.addEventListener("submit", async (e) => {
@@ -747,7 +1074,7 @@
         return;
       }
       if (reply.length > 2000) {
-        setFieldError(scReplyEl, "sc-reply-error", "Nội dung phản hồi không được vượt quá 2000 ký tự.");
+        setFieldError(scReplyEl, "sc-reply-error", "Ghi chú nội bộ không được vượt quá 2000 ký tự.");
         scReplyEl?.focus();
         return;
       }
@@ -763,27 +1090,14 @@
           reply,
         });
         ws.markFormDirty(contactForm, false);
-        await ws.closeModal("staff-contact-modal", true);
         app.showToast(res.message, "success");
 
         const data = res.data || {};
-        const updated = data.contact;
-        if (updated) {
-          const row = document.querySelector(`.js-staff-contact-row[data-contact-id="${Number(updated.id)}"]`);
-          if (row) {
-            row.dataset.status = updated.status;
-            const stInfo = ws.CONTACT_STATUS[updated.status] || { label: updated.status, color: "gray" };
-            const statusCell = row.querySelector(".js-staff-contact-status-cell");
-            if (statusCell) {
-              statusCell.innerHTML = `
-                ${ws.badge(stInfo.label, stInfo.color)}
-                ${updated.handled_by_name ? `<div style="font-size:11px;color:#8c6f5a;margin-top:2px;">Bởi: ${ws.escapeHtml(updated.handled_by_name)}</div>` : ""}`;
-            }
-            const openBtn = row.querySelector(".js-staff-open-contact");
-            if (openBtn) {
-              openBtn.dataset.contact = JSON.stringify(updated);
-            }
+        if (data.contact) {
+          if (Number(data.contact.id || 0) === activeStaffContactId && scModalEl && !scModalEl.hidden) {
+            applyStaffContactHeader(data.contact);
           }
+          syncStaffContactRow(data.contact);
         }
         if (data.stats) applyStaffStats(data.stats);
         filterContacts(false);
