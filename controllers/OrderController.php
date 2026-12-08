@@ -48,16 +48,16 @@ class OrderController extends Controller
         ]);
     }
 
-    private function buildAbsoluteUrl(string $path): string
+    private function buildAbsoluteUrl(string $path): ?string
     {
-        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $host = (string) ($_SERVER['HTTP_HOST'] ?? '127.0.0.1');
-        return $scheme . '://' . $host . App::url($path);
+        return App::absoluteUrl($path);
     }
 
     private function resolveClientIp(): string
     {
-        $raw = trim((string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'));
+        $raw = App::isTrustedProxyRequest()
+            ? trim((string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'))
+            : trim((string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'));
         if (str_contains($raw, ',')) {
             $raw = trim(explode(',', $raw)[0]);
         }
@@ -84,13 +84,15 @@ class OrderController extends Controller
         ) {
             if (VnPayService::isConfigured()) {
                 $returnUrl = $this->buildAbsoluteUrl('?c=order&a=vnpayReturn');
-                $vnpayRetryUrl = VnPayService::buildPaymentUrl(
-                    (string) $order['order_code'],
-                    (int) $order['total_amount'],
-                    $returnUrl,
-                    $this->resolveClientIp()
-                );
-            } else {
+                if ($returnUrl !== null) {
+                    $vnpayRetryUrl = VnPayService::buildPaymentUrl(
+                        (string) $order['order_code'],
+                        (int) $order['total_amount'],
+                        $returnUrl,
+                        $this->resolveClientIp()
+                    );
+                }
+            } elseif (VnPayService::isLocalSandboxAllowed($orderModel->getConnection())) {
                 $vnpayRetryUrl = App::url('?c=order&a=vnpaySandbox&code=' . urlencode((string) $order['order_code']));
             }
         }
@@ -397,6 +399,15 @@ class OrderController extends Controller
     {
         $this->requirePostJson();
         $in = $this->jsonInput();
+
+        $reqPayMethod = trim((string) ($in['payment_method'] ?? 'cod'));
+        $reqProvider = strtoupper(trim((string) ($in['ewallet_provider'] ?? 'VNPAY')));
+        if ($reqPayMethod === 'ewallet' && $reqProvider === 'VNPAY' && VnPayService::isConfigured()) {
+            if ($this->buildAbsoluteUrl('?c=order&a=vnpayReturn') === null) {
+                $this->jsonResponse('error', 503, [], 'Cổng thanh toán VNPay tạm thời chưa sẵn sàng do thiếu cấu hình URL triển khai hợp lệ.');
+            }
+        }
+
         $orderModel = $this->model('OrderModel');
         $user = Rbac::currentUser();
         $res = $orderModel->placeOrder($in, $user ? (int) $user['id'] : null);
@@ -417,14 +428,16 @@ class OrderController extends Controller
         ) {
             if (VnPayService::isConfigured()) {
                 $returnUrl = $this->buildAbsoluteUrl('?c=order&a=vnpayReturn');
-                $vnpUrl = VnPayService::buildPaymentUrl(
-                    $orderCode,
-                    (int) ($payPayload['amount'] ?? 0),
-                    $returnUrl,
-                    $this->resolveClientIp()
-                );
-                if ($vnpUrl !== '') {
-                    $redirectUrl = $vnpUrl;
+                if ($returnUrl !== null) {
+                    $vnpUrl = VnPayService::buildPaymentUrl(
+                        $orderCode,
+                        (int) ($payPayload['amount'] ?? 0),
+                        $returnUrl,
+                        $this->resolveClientIp()
+                    );
+                    if ($vnpUrl !== '') {
+                        $redirectUrl = $vnpUrl;
+                    }
                 }
             } elseif (VnPayService::isLocalSandboxAllowed($orderModel->getConnection())) {
                 $redirectUrl = App::url('?c=order&a=vnpaySandbox&code=' . urlencode($orderCode));
@@ -624,10 +637,14 @@ class OrderController extends Controller
             $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']));
         }
         if (VnPayService::isConfigured()) {
+            $returnUrl = $this->buildAbsoluteUrl('?c=order&a=vnpayReturn');
+            if ($returnUrl === null) {
+                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']) . '&vnpay=error&vnpay_msg=' . urlencode('Không thể khởi tạo liên kết thanh toán VNPay do thiếu cấu hình URL triển khai hợp lệ.'));
+            }
             $vnpUrl = VnPayService::buildPaymentUrl(
                 (string) $order['order_code'],
                 (int) $order['total_amount'],
-                $this->buildAbsoluteUrl('?c=order&a=vnpayReturn'),
+                $returnUrl,
                 $this->resolveClientIp()
             );
             header('Location: ' . $vnpUrl);
