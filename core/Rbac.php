@@ -170,8 +170,16 @@ class Rbac
             $currentUser = self::currentUser();
             $pageTitle = 'Không có quyền truy cập | BakeMate';
             $activeNav = '';
+            $roleLabels = [
+                'admin' => 'Quản trị viên',
+                'staff' => 'Nhân viên',
+                'customer' => 'Khách hàng',
+                'guest' => 'Khách vãng lai',
+            ];
+            $allowedNames = array_map(static fn(string $r): string => $roleLabels[$r] ?? $r, $allowed);
+            $roleName = $roleLabels[$role] ?? $role;
             $errorTitle = 'Bạn không có quyền truy cập khu vực này';
-            $errorDesc = 'Trang bạn yêu cầu dành riêng cho ' . implode(' / ', array_map('strtoupper', $allowed)) . '. Tài khoản hiện tại của bạn đang có vai trò ' . strtoupper($role) . '.';
+            $errorDesc = 'Trang bạn yêu cầu dành riêng cho ' . implode(' / ', $allowedNames) . '. Tài khoản hiện tại của bạn đang có vai trò ' . $roleName . '.';
             require $viewsRoot . 'layouts' . DIRECTORY_SEPARATOR . 'header.php';
             require $viewsRoot . 'layouts' . DIRECTORY_SEPARATOR . 'navbar.php';
             require $viewsRoot . 'pages' . DIRECTORY_SEPARATOR . '403.php';

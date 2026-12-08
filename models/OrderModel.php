@@ -947,7 +947,13 @@ class OrderModel extends Model
             $currentStatus = (string) $order['status'];
             if ($newStatus === $currentStatus) {
                 $this->db->commit();
-                return ['ok' => true, 'status' => $newStatus, 'payment_status' => $order['payment_status'], 'message' => 'Đơn hàng đã ở trạng thái này.'];
+                return [
+                    'ok' => true,
+                    'status' => $newStatus,
+                    'payment_status' => (string) ($order['payment_status'] ?? 'unpaid'),
+                    'can_manual_confirm' => self::canManuallyConfirmPayment($order),
+                    'message' => 'Đơn hàng đã ở trạng thái này.',
+                ];
             }
             if (!in_array($newStatus, $allowedTransitions[$currentStatus] ?? [], true)) {
                 $this->db->rollBack();
@@ -955,6 +961,20 @@ class OrderModel extends Model
             }
 
             if ($newStatus === 'cancelled' && $currentStatus !== 'cancelled') {
+                $actorRole = strtolower(trim((string) ($actor['role'] ?? '')));
+                if ($actorRole === 'staff') {
+                    $pendingCancelStmt = $this->db->prepare(
+                        "SELECT id FROM order_cancel_requests WHERE order_id = ? AND status = 'pending' LIMIT 1" . $this->forUpdateSuffix()
+                    );
+                    $pendingCancelStmt->execute([$orderId]);
+                    if ($pendingCancelStmt->fetch()) {
+                        $this->db->rollBack();
+                        return [
+                            'ok' => false,
+                            'message' => 'Đơn hàng đang có yêu cầu hủy từ khách hàng chờ Quản trị viên xét duyệt. Nhân viên không có quyền duyệt hoặc hủy thay yêu cầu này.',
+                        ];
+                    }
+                }
                 $this->restoreOrderStockInTx($orderId);
                 $this->db->prepare(
                     "UPDATE order_cancel_requests SET status = 'approved', admin_note = COALESCE(NULLIF(admin_note, ''), ?) WHERE order_id = ? AND status = 'pending'"
@@ -977,7 +997,19 @@ class OrderModel extends Model
             return ['ok' => false, 'message' => 'Không thể cập nhật trạng thái đơn hàng lúc này. Vui lòng thử lại sau.'];
         }
 
-        return ['ok' => true, 'status' => $newStatus, 'payment_status' => $order['payment_status'] ?? 'unpaid', 'message' => 'Đã cập nhật trạng thái đơn hàng thành công.'];
+        $updatedOrder = [
+            'status' => $newStatus,
+            'payment_status' => (string) ($order['payment_status'] ?? 'unpaid'),
+            'payment_method' => (string) ($order['payment_method'] ?? 'cod'),
+        ];
+
+        return [
+            'ok' => true,
+            'status' => $newStatus,
+            'payment_status' => $updatedOrder['payment_status'],
+            'can_manual_confirm' => self::canManuallyConfirmPayment($updatedOrder),
+            'message' => 'Đã cập nhật trạng thái đơn hàng thành công.',
+        ];
     }
 
     private function ensurePaymentTransactionsTable(): void
@@ -1280,36 +1312,63 @@ class OrderModel extends Model
 
     public function requestCancelOrder(int $orderId, ?int $userId, string $reason): array
     {
-        $stmt = $this->db->prepare('SELECT * FROM orders WHERE id = ? LIMIT 1');
-        $stmt->execute([$orderId]);
-        $order = $stmt->fetch();
-        if (!$order) {
+        if ($orderId <= 0) {
             return ['ok' => false, 'message' => 'Không tìm thấy đơn hàng.'];
         }
-        if ($userId !== null && (int) $order['user_id'] !== $userId) {
-            return ['ok' => false, 'message' => 'Bạn không có quyền gửi yêu cầu hủy đơn hàng này.'];
-        }
-        if ($userId === null) {
-            $guestCodes = $_SESSION['bakemate_guest_orders'] ?? [];
-            if (!empty($order['user_id']) || !is_array($guestCodes) || !in_array((string) $order['order_code'], $guestCodes, true)) {
+
+        $this->db->beginTransaction();
+        try {
+            // Luôn khóa hàng orders trước để đồng nhất thứ tự khóa với updateOrderStatus và handleCancelRequest
+            $stmt = $this->db->prepare('SELECT * FROM orders WHERE id = ?' . $this->forUpdateSuffix());
+            $stmt->execute([$orderId]);
+            $order = $stmt->fetch();
+            if (!$order) {
+                $this->db->rollBack();
+                return ['ok' => false, 'message' => 'Không tìm thấy đơn hàng.'];
+            }
+            if ($userId !== null && (int) $order['user_id'] !== $userId) {
+                $this->db->rollBack();
                 return ['ok' => false, 'message' => 'Bạn không có quyền gửi yêu cầu hủy đơn hàng này.'];
             }
+            if ($userId === null) {
+                $guestCodes = $_SESSION['bakemate_guest_orders'] ?? [];
+                if (!empty($order['user_id']) || !is_array($guestCodes) || !in_array((string) $order['order_code'], $guestCodes, true)) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'message' => 'Bạn không có quyền gửi yêu cầu hủy đơn hàng này.'];
+                }
+            }
+            if (!in_array((string) $order['status'], ['pending', 'preparing'], true)) {
+                $this->db->rollBack();
+                return ['ok' => false, 'message' => 'Đơn hàng đang giao, đã hoàn tất hoặc đã hủy nên không thể gửi yêu cầu hủy.'];
+            }
+
+            $pendingStmt = $this->db->prepare(
+                "SELECT id FROM order_cancel_requests WHERE order_id = ? AND status = 'pending' LIMIT 1" . $this->forUpdateSuffix()
+            );
+            $pendingStmt->execute([$orderId]);
+            if ($pendingStmt->fetch()) {
+                $this->db->rollBack();
+                return ['ok' => false, 'message' => 'Đơn hàng đã có yêu cầu hủy đang chờ xử lý.'];
+            }
+
+            $ins = $this->db->prepare('INSERT INTO order_cancel_requests (order_id, user_id, reason, status) VALUES (?, ?, ?, ?)');
+            $ins->execute([$orderId, $userId, trim($reason) ?: 'Khách hàng gửi yêu cầu hủy trực tuyến', 'pending']);
+            $this->db->commit();
+            return ['ok' => true, 'message' => 'Đã gửi yêu cầu hủy đơn tới nhân viên BakeMate.'];
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('OrderModel::requestCancelOrder failed [' . get_class($e) . ' code=' . (string) $e->getCode() . ']');
+            return ['ok' => false, 'message' => 'Không thể gửi yêu cầu hủy đơn lúc này. Vui lòng thử lại sau.'];
         }
-        if (!in_array((string) $order['status'], ['pending', 'preparing'], true)) {
-            return ['ok' => false, 'message' => 'Đơn hàng đang giao hoặc đã hoàn tất nên không thể hủy trực tiếp.'];
-        }
-        $pendingStmt = $this->db->prepare("SELECT id FROM order_cancel_requests WHERE order_id = ? AND status = 'pending' LIMIT 1");
-        $pendingStmt->execute([$orderId]);
-        if ($pendingStmt->fetch()) {
-            return ['ok' => false, 'message' => 'Đơn hàng đã có yêu cầu hủy đang chờ xử lý.'];
-        }
-        $ins = $this->db->prepare('INSERT INTO order_cancel_requests (order_id, user_id, reason, status) VALUES (?, ?, ?, ?)');
-        $ins->execute([$orderId, $userId, trim($reason) ?: 'Khách hàng gửi yêu cầu hủy trực tuyến', 'pending']);
-        return ['ok' => true, 'message' => 'Đã gửi yêu cầu hủy đơn tới nhân viên BakeMate.'];
     }
 
     public function handleCancelRequest(int $requestId, string $decision, string $adminNote = '', ?array $actor = null): array
     {
+        if ($requestId <= 0) {
+            return ['ok' => false, 'message' => 'Không tìm thấy yêu cầu hủy đơn.'];
+        }
         if (!in_array($decision, ['approve', 'reject'], true)) {
             return ['ok' => false, 'message' => 'Quyết định xử lý yêu cầu hủy không hợp lệ.'];
         }
@@ -1318,10 +1377,26 @@ class OrderModel extends Model
             return ['ok' => false, 'message' => 'Vui lòng nhập lý do từ chối yêu cầu hủy đơn trước khi xác nhận.'];
         }
 
+        // Tra cứu order_id không khóa trước, sau đó luôn khóa orders -> order_cancel_requests để tránh đảo thứ tự khóa (AB-BA deadlock)
+        $lookup = $this->db->prepare('SELECT order_id FROM order_cancel_requests WHERE id = ? LIMIT 1');
+        $lookup->execute([$requestId]);
+        $orderId = (int) $lookup->fetchColumn();
+        if ($orderId <= 0) {
+            return ['ok' => false, 'message' => 'Không tìm thấy yêu cầu hủy đơn.'];
+        }
+
         $this->db->beginTransaction();
         try {
-            $stmt = $this->db->prepare('SELECT * FROM order_cancel_requests WHERE id = ?' . $this->forUpdateSuffix());
-            $stmt->execute([$requestId]);
+            $ordStmt = $this->db->prepare('SELECT * FROM orders WHERE id = ?' . $this->forUpdateSuffix());
+            $ordStmt->execute([$orderId]);
+            $order = $ordStmt->fetch();
+            if (!$order) {
+                $this->db->rollBack();
+                return ['ok' => false, 'message' => 'Không tìm thấy đơn hàng liên quan.'];
+            }
+
+            $stmt = $this->db->prepare('SELECT * FROM order_cancel_requests WHERE id = ? AND order_id = ?' . $this->forUpdateSuffix());
+            $stmt->execute([$requestId, $orderId]);
             $req = $stmt->fetch();
             if (!$req) {
                 $this->db->rollBack();
@@ -1330,15 +1405,6 @@ class OrderModel extends Model
             if ((string) $req['status'] !== 'pending') {
                 $this->db->rollBack();
                 return ['ok' => false, 'message' => 'Yêu cầu hủy đơn này đã được xử lý trước đó, không thể thao tác lặp lại.'];
-            }
-
-            $orderId = (int) $req['order_id'];
-            $ordStmt = $this->db->prepare('SELECT * FROM orders WHERE id = ?' . $this->forUpdateSuffix());
-            $ordStmt->execute([$orderId]);
-            $order = $ordStmt->fetch();
-            if (!$order) {
-                $this->db->rollBack();
-                return ['ok' => false, 'message' => 'Không tìm thấy đơn hàng liên quan.'];
             }
 
             $status = $decision === 'approve' ? 'approved' : 'rejected';

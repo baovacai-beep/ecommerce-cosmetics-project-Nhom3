@@ -7,14 +7,35 @@
     const ws = window.BakeWorkspace;
     if (!app || !ws) return;
 
+    const root = document.getElementById("bm-staff-workspace");
+    const userRole = (root?.dataset.userRole || "staff").toLowerCase();
+    const isStaffOnlyRole = userRole === "staff";
+
     ws.initSidebarCollapse("bm-staff-workspace", "bm_staff_sidebar_collapsed");
     ws.bindModalCloseButtons();
 
     const breadcrumbCur = document.getElementById("bm-staff-breadcrumb-cur");
+    const validTabs = new Set(["overview", "orders", "stock", "contacts"]);
 
-    function switchStaffPanel(key) {
+    function setFieldError(inputEl, errorId, message) {
+      const errEl = document.getElementById(errorId);
+      if (inputEl) inputEl.classList.toggle("is-invalid", Boolean(message));
+      if (errEl) {
+        errEl.textContent = message || "";
+        errEl.hidden = !message;
+      }
+    }
+
+    function clearFormErrors(pairs) {
+      pairs.forEach(([inputId, errorId]) => {
+        setFieldError(document.getElementById(inputId), errorId, "");
+      });
+    }
+
+    function switchStaffPanel(key, updateHash) {
+      const targetKey = validTabs.has(key) ? key : "overview";
       document.querySelectorAll(".js-staff-tab-btn").forEach((btn) => {
-        const active = btn.dataset.tab === key;
+        const active = btn.dataset.tab === targetKey;
         btn.classList.toggle("is-active", active);
         btn.setAttribute("aria-current", active ? "page" : "false");
         if (active && breadcrumbCur) {
@@ -22,10 +43,30 @@
         }
       });
       document.querySelectorAll(".js-staff-panel").forEach((panel) => {
-        panel.hidden = panel.dataset.panel !== key;
+        panel.hidden = panel.dataset.panel !== targetKey;
       });
+      if (updateHash !== false && window.history?.replaceState) {
+        window.history.replaceState(null, "", `#${targetKey}`);
+      }
       document.querySelector(".bm-workspace-content")?.scrollTo({ top: 0 });
     }
+
+    const initialHash = window.location.hash.replace(/^#/, "");
+    if (validTabs.has(initialHash)) {
+      switchStaffPanel(initialHash, false);
+    }
+
+    window.addEventListener("hashchange", () => {
+      const nextHash = window.location.hash.replace(/^#/, "");
+      if (validTabs.has(nextHash)) {
+        switchStaffPanel(nextHash, false);
+      }
+    });
+
+    document.querySelector(".js-staff-brand-home")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      switchStaffPanel("overview");
+    });
 
     document.querySelectorAll(".js-staff-tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -33,31 +74,129 @@
       });
     });
 
-    // Điều hướng nhanh từ Dashboard KPI / card
+    function setNavCount(id, count) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const n = Math.max(0, Number(count || 0));
+      el.textContent = String(n);
+      el.hidden = n <= 0;
+    }
+
+    function applyStaffStats(stats) {
+      if (!stats) return;
+      const pending = Math.max(0, Number(stats.pending_orders || 0));
+      const preparing = Math.max(0, Number(stats.preparing_orders || 0));
+      const lowStock = Math.max(0, Number(stats.low_stock_variants || 0));
+      const newContacts = Math.max(0, Number(stats.new_contacts || 0));
+
+      const kPending = document.getElementById("staff-kpi-pending");
+      const kPreparing = document.getElementById("staff-kpi-preparing");
+      const kLow = document.getElementById("staff-kpi-low-stock");
+      const kContacts = document.getElementById("staff-kpi-new-contacts");
+
+      if (kPending) kPending.textContent = String(pending);
+      if (kPreparing) kPreparing.textContent = String(preparing);
+      if (kLow) kLow.textContent = String(lowStock);
+      if (kContacts) kContacts.textContent = String(newContacts);
+
+      setNavCount("staff-nav-pending-orders", pending);
+      setNavCount("staff-nav-low-stock", lowStock);
+      setNavCount("staff-nav-new-contacts", newContacts);
+    }
+
+    function renderOverviewOrders(items) {
+      const wrap = document.getElementById("staff-overview-orders-wrap");
+      if (!wrap || !Array.isArray(items)) return;
+      if (items.length === 0) {
+        wrap.innerHTML = '<div class="bm-empty-state">Hiện không có đơn hàng chờ xác nhận hoặc đang chuẩn bị.</div>';
+        return;
+      }
+      wrap.innerHTML = `
+        <div class="bm-table-scroll">
+          <table>
+            <thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Trạng thái</th><th style="text-align:right;">Thao tác</th></tr></thead>
+            <tbody>
+              ${items.slice(0, 8).map((po) => {
+                const st = ws.ORDER_STATUS[po.status] || { label: po.status, color: "gray" };
+                return `
+                  <tr>
+                    <td><button type="button" class="btn btn--outline btn--sm js-staff-order-detail" data-order-id="${Number(po.id)}">#${ws.escapeHtml(po.order_code)}</button></td>
+                    <td><strong>${ws.escapeHtml(po.customer_name)}</strong><div style="font-size:12px;color:#8c6f5a;">${ws.escapeHtml(po.customer_phone)}</div></td>
+                    <td>${ws.badge(st.label, st.color)}</td>
+                    <td style="text-align:right;"><button type="button" class="btn btn--primary btn--sm js-staff-order-detail" data-order-id="${Number(po.id)}">Chi tiết</button></td>
+                  </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    function renderOverviewLowStockFromItems(items) {
+      const wrap = document.getElementById("staff-overview-low-stock-wrap");
+      if (!wrap) return;
+      if (!Array.isArray(items) || items.length === 0) {
+        wrap.innerHTML = '<div class="bm-empty-state">Không có biến thể nào còn từ 1 đến 10 sản phẩm.</div>';
+        return;
+      }
+      wrap.innerHTML = `
+        <div class="bm-table-scroll">
+          <table>
+            <thead><tr><th>Sản phẩm &amp; Quy cách</th><th>Tồn</th><th style="text-align:right;">Cập nhật</th></tr></thead>
+            <tbody>
+              ${items.slice(0, 8).map((lv) => {
+                const qty = Number(lv.stock_qty ?? lv.stock ?? 0);
+                return `
+                  <tr>
+                    <td>
+                      <strong>${ws.escapeHtml(lv.product_name ?? lv.name ?? "")}</strong>
+                      <div style="font-size:12px;color:#8c6f5a;">${ws.escapeHtml(lv.sku_display ?? lv.sku ?? "")} · ${ws.escapeHtml(lv.short_label ?? lv.variant ?? "")}</div>
+                    </td>
+                    <td><span class="bm-badge bm-badge--${qty <= 0 ? "red" : "amber"}">${qty}</span></td>
+                    <td style="text-align:right;">
+                      <button type="button" class="btn btn--outline btn--sm js-staff-open-stock"
+                        data-product-id="${Number(lv.product_id ?? lv.pid ?? 0)}"
+                        data-option-index="${Number(lv.option_index ?? lv.opt ?? 0)}"
+                        data-name="${ws.escapeHtml(lv.product_name ?? lv.name ?? "")}"
+                        data-variant="${ws.escapeHtml(lv.short_label ?? lv.variant ?? "")}"
+                        data-sku="${ws.escapeHtml(lv.sku_display ?? lv.sku ?? "")}"
+                        data-stock="${qty}">Nhập kho</button>
+                    </td>
+                  </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    // Điều hướng nhanh từ Dashboard KPI / card (đặt lại bộ lọc khác để khớp đúng KPI)
     document.querySelectorAll(".js-staff-goto").forEach((btn) => {
       btn.addEventListener("click", () => {
         const target = btn.dataset.target || "overview";
         switchStaffPanel(target);
-        if (btn.dataset.orderStatus !== undefined) {
-          const sel = document.getElementById("staff-order-status");
-          if (sel) {
-            sel.value = btn.dataset.orderStatus;
-            filterOrders(1);
-          }
+        if (target === "orders" && btn.dataset.orderStatus !== undefined) {
+          const searchEl = document.getElementById("staff-order-search");
+          const payEl = document.getElementById("staff-order-pay");
+          const stEl = document.getElementById("staff-order-status");
+          if (searchEl) searchEl.value = "";
+          if (payEl) payEl.value = "";
+          if (stEl) stEl.value = btn.dataset.orderStatus;
+          filterOrders(true);
         }
-        if (btn.dataset.stockLevel !== undefined) {
-          const sel = document.getElementById("staff-stock-level");
-          if (sel) {
-            sel.value = btn.dataset.stockLevel;
-            filterStock(1);
-          }
+        if (target === "stock" && btn.dataset.stockLevel !== undefined) {
+          const searchEl = document.getElementById("staff-stock-search");
+          const catEl = document.getElementById("staff-stock-category");
+          const lvlEl = document.getElementById("staff-stock-level");
+          if (searchEl) searchEl.value = "";
+          if (catEl) catEl.value = "";
+          if (lvlEl) lvlEl.value = btn.dataset.stockLevel;
+          filterStock(true);
         }
-        if (btn.dataset.contactStatus !== undefined) {
-          const sel = document.getElementById("staff-contact-status");
-          if (sel) {
-            sel.value = btn.dataset.contactStatus;
-            filterContacts(1);
-          }
+        if (target === "contacts" && btn.dataset.contactStatus !== undefined) {
+          const searchEl = document.getElementById("staff-contact-search");
+          const stEl = document.getElementById("staff-contact-status");
+          if (searchEl) searchEl.value = "";
+          if (stEl) stEl.value = btn.dataset.contactStatus;
+          filterContacts(true);
         }
       });
     });
@@ -67,12 +206,14 @@
     const orderState = { page: 1 };
     const orderPager = document.getElementById("staff-orders-pager");
     const orderEmpty = document.getElementById("staff-orders-empty");
+    const orderResetBtn = document.getElementById("staff-orders-reset");
 
     function filterOrders(resetPage) {
       if (resetPage) orderState.page = 1;
       const q = (document.getElementById("staff-order-search")?.value || "").trim().toLocaleLowerCase("vi");
       const st = document.getElementById("staff-order-status")?.value || "";
       const pay = document.getElementById("staff-order-pay")?.value || "";
+      if (orderResetBtn) orderResetBtn.hidden = !(q || st || pay);
       const matched = orderRows.filter((row) => {
         const okQ = !q || (row.dataset.search || "").includes(q);
         const okSt = !st || row.dataset.status === st;
@@ -82,6 +223,16 @@
       if (orderEmpty) orderEmpty.hidden = matched.length > 0;
       ws.paginateItems(matched, orderRows, orderState, orderPager, 12);
     }
+
+    orderResetBtn?.addEventListener("click", () => {
+      const s = document.getElementById("staff-order-search");
+      const st = document.getElementById("staff-order-status");
+      const p = document.getElementById("staff-order-pay");
+      if (s) s.value = "";
+      if (st) st.value = "";
+      if (p) p.value = "";
+      filterOrders(true);
+    });
 
     orderPager?.addEventListener("click", (e) => {
       const btn = e.target.closest(".bm-page-btn");
@@ -98,92 +249,194 @@
     });
     filterOrders(true);
 
-    // Chuyển trạng thái đơn hàng
-    document.querySelectorAll(".js-staff-order-status").forEach((sel) => {
-      let currentStatus = sel.value;
-      sel.addEventListener("change", async () => {
-        const nextStatus = sel.value;
-        const orderCode = sel.dataset.code || "";
-        if (nextStatus === "cancelled") {
-          const ok = await app.showConfirm(
-            `Bạn chắc chắn muốn hủy trực tiếp đơn #${orderCode} và hoàn tồn kho?`,
-            "Xác nhận hủy đơn"
-          );
-          if (!ok) {
-            sel.value = currentStatus;
-            return;
-          }
+    function renderOrderRowState(row, nextStatus, nextPayStatus, canManualConfirm) {
+      if (!row) return;
+      const orderId = Number(row.dataset.orderId || 0);
+      const orderCode = row.dataset.code || "";
+      const method = row.dataset.method || "cod";
+      const amount = row.dataset.amount || "";
+      const hasPendingCancel = row.dataset.pendingCancel === "1";
+
+      row.dataset.status = nextStatus;
+      row.dataset.pay = nextPayStatus;
+
+      const payCell = row.querySelector(".js-staff-order-pay-cell");
+      if (payCell) {
+        const pmLabel = ws.PAYMENT_METHOD[method] || method.toUpperCase();
+        const pInfo = ws.PAYMENT_STATUS[nextPayStatus] || { label: nextPayStatus, color: "gray" };
+        payCell.innerHTML = `<div style="font-size:12px;color:#6f5440;margin-bottom:3px;">${ws.escapeHtml(pmLabel)}</div>${ws.badge(pInfo.label, pInfo.color)}`;
+      }
+
+      const statusCell = row.querySelector(".js-staff-order-status-cell");
+      if (statusCell) {
+        let nextList = Array.isArray(ws.STATUS_TRANSITIONS[nextStatus]) ? [...ws.STATUS_TRANSITIONS[nextStatus]] : [];
+        if (isStaffOnlyRole && hasPendingCancel) {
+          nextList = nextList.filter((s) => s !== "cancelled");
         }
-        try {
-          const res = await app.postJson("staff", "ajaxUpdateOrderStatus", {
-            order_id: Number(sel.dataset.orderId),
-            status: nextStatus,
-          });
-          app.showToast(res.message, "success");
-          window.location.reload();
-        } catch (err) {
-          sel.value = currentStatus;
-          app.showToast(err.message, "error");
+        const curInfo = ws.ORDER_STATUS[nextStatus] || { label: nextStatus, color: "gray" };
+        const pendingNoteHtml = hasPendingCancel && nextStatus !== "cancelled"
+          ? '<div class="bm-cancel-pending-note">Có yêu cầu hủy từ khách · Chờ Quản trị viên duyệt</div>'
+          : "";
+        if (nextList.length === 0) {
+          statusCell.innerHTML = `${ws.badge(curInfo.label, curInfo.color)}${pendingNoteHtml}`;
+        } else {
+          const opts = [nextStatus, ...nextList].map((code, idx) => {
+            const lbl = ws.ORDER_STATUS[code]?.label || code;
+            return `<option value="${ws.escapeHtml(code)}"${idx === 0 ? " selected" : ""}>${ws.escapeHtml(lbl)}</option>`;
+          }).join("");
+          statusCell.innerHTML = `
+            <select class="form-input js-staff-order-status" data-order-id="${orderId}" data-code="${ws.escapeHtml(orderCode)}" aria-label="Cập nhật trạng thái đơn #${ws.escapeHtml(orderCode)}" style="min-height:34px;padding:4px 8px;">${opts}</select>
+            ${pendingNoteHtml}`;
+        }
+      }
+
+      const actionsCell = row.querySelector(".js-staff-order-actions-cell");
+      if (actionsCell) {
+        const verifyBtnHtml = canManualConfirm
+          ? `<button type="button" class="btn btn--accent btn--sm js-staff-verify-pay" data-order-id="${orderId}" data-code="${ws.escapeHtml(orderCode)}" data-method="${ws.escapeHtml(method)}" data-amount="${ws.escapeHtml(amount)}">Xác nhận đã thu</button>`
+          : "";
+        actionsCell.innerHTML = `
+          <div class="bm-actions-cell">
+            ${verifyBtnHtml}
+            <button type="button" class="btn btn--outline btn--sm js-staff-order-detail" data-order-id="${orderId}">Chi tiết</button>
+          </div>`;
+      }
+    }
+
+    function syncVariantStocksFromServer(variantStocks) {
+      if (!Array.isArray(variantStocks)) return;
+      variantStocks.forEach((item) => {
+        const pid = Number(item.product_id || 0);
+        const optIdx = Number(item.option_index || 0);
+        const qty = Number(item.stock_qty || 0);
+        const prodStatus = item.stock_status || "in_stock";
+        const row = document.querySelector(`.js-staff-stock-row[data-product-id="${pid}"][data-option-index="${optIdx}"]`);
+        if (row) {
+          row.dataset.level = qty <= 0 ? "out" : (qty <= 10 ? "low" : "in");
+          row.dataset.stockStatus = prodStatus;
+          const cell = row.querySelector(".js-stock-badge-cell");
+          if (cell) cell.innerHTML = ws.stockBadge(qty, prodStatus);
+          const editBtn = row.querySelector(".js-staff-open-stock");
+          if (editBtn) editBtn.dataset.stock = String(qty);
         }
       });
-    });
+      filterStock(false);
+    }
 
-    // Xác nhận đã thu tiền
-    document.querySelectorAll(".js-staff-verify-pay").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        if (btn.disabled) return;
-        const amount = btn.dataset.amount || "";
-        const code = btn.dataset.code || "";
-        ws.setButtonLoading(btn, true, "Đang lưu...");
-        try {
-          const message = btn.dataset.method === "vietqr"
-            ? `Xác nhận đã đối chiếu sao kê và nhận đủ ${amount} cho đơn #${code}?`
-            : `Xác nhận đã thu đủ ${amount} tiền COD cho đơn #${code}?`;
-          if (!await app.showConfirm(message, "Xác nhận thanh toán")) return;
-          const res = await app.postJson("staff", "ajaxVerifyPayment", {
-            order_id: Number(btn.dataset.orderId),
-          });
-          app.showToast(res.message, "success");
-          window.location.reload();
-        } catch (err) {
-          app.showToast(err.message, "error");
-        } finally {
-          ws.setButtonLoading(btn, false);
+    // Chuyển trạng thái đơn hàng (delegated, chống bấm đúp, đồng bộ KPI & hoàn kho)
+    document.addEventListener("change", async (e) => {
+      const sel = e.target.closest(".js-staff-order-status");
+      if (!sel || sel.disabled) return;
+      const nextStatus = sel.value;
+      const previousStatus = sel.options[0]?.value || "";
+      if (nextStatus === previousStatus) return;
+
+      const orderId = Number(sel.dataset.orderId || 0);
+      const orderCode = sel.dataset.code || "";
+      const row = sel.closest(".js-staff-order-row");
+
+      if (nextStatus === "cancelled") {
+        const ok = await app.showConfirm(
+          `Bạn chắc chắn muốn hủy trực tiếp đơn #${orderCode} và hoàn tồn kho? Đơn đã thanh toán cần đối soát hoàn tiền riêng.`,
+          "Xác nhận hủy đơn"
+        );
+        if (!ok) {
+          sel.value = previousStatus;
+          return;
         }
-      });
+      }
+
+      sel.disabled = true;
+      try {
+        const res = await app.postJson("staff", "ajaxUpdateOrderStatus", {
+          order_id: orderId,
+          status: nextStatus,
+        });
+        const data = res.data || {};
+        renderOrderRowState(
+          row,
+          data.status || nextStatus,
+          data.payment_status || row?.dataset.pay || "unpaid",
+          Boolean(data.can_manual_confirm)
+        );
+        if (data.stats) applyStaffStats(data.stats);
+        if (data.pending_orders) renderOverviewOrders(data.pending_orders);
+        if (data.variant_stocks) syncVariantStocksFromServer(data.variant_stocks);
+        if (data.low_stock) renderOverviewLowStockFromItems(data.low_stock);
+        filterOrders(false);
+        app.showToast(res.message, "success");
+      } catch (err) {
+        sel.value = previousStatus;
+        sel.disabled = false;
+        app.showToast(err.message, "error");
+      }
     });
 
-    // Xem chi tiết đơn hàng
-    document.querySelectorAll(".js-staff-order-detail").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const oid = Number(btn.dataset.orderId);
-        const body = document.getElementById("staff-order-modal-body");
-        const title = document.getElementById("staff-order-modal-title");
-        if (body) body.innerHTML = `<div class="bm-empty-state">Đang tải chi tiết đơn hàng...</div>`;
-        ws.openModal("staff-order-modal");
-        try {
-          const res = await app.getJson("staff", "ajaxOrderDetail", { order_id: oid });
-          const order = res.data?.order;
-          if (!order) throw new Error("Không tìm thấy đơn hàng.");
-          if (title) title.textContent = `Chi tiết đơn hàng #${order.order_code}`;
-          if (body) body.innerHTML = ws.renderOrderDetailHtml(order);
-        } catch (err) {
-          if (body) body.innerHTML = `<div class="bm-empty-state" style="color:#b91c1c;">${app.escapeHtml(err.message)}</div>`;
-        }
-      });
+    // Xác nhận đã thu tiền (hỏi xác nhận TRƯỚC khi chuyển nút sang trạng thái Đang lưu)
+    document.addEventListener("click", async (e) => {
+      const btn = e.target.closest(".js-staff-verify-pay");
+      if (!btn || btn.disabled) return;
+      const amount = btn.dataset.amount || "";
+      const code = btn.dataset.code || "";
+      const method = btn.dataset.method || "cod";
+      const message = method === "vietqr"
+        ? `Xác nhận đã đối chiếu sao kê và nhận đủ ${amount} cho đơn #${code}?`
+        : `Xác nhận đã thu đủ ${amount} tiền COD cho đơn #${code}?`;
+
+      const ok = await app.showConfirm(message, "Xác nhận thanh toán");
+      if (!ok) return;
+
+      ws.setButtonLoading(btn, true, "Đang lưu...");
+      try {
+        const res = await app.postJson("staff", "ajaxVerifyPayment", {
+          order_id: Number(btn.dataset.orderId),
+        });
+        const data = res.data || {};
+        const row = btn.closest(".js-staff-order-row");
+        renderOrderRowState(row, row?.dataset.status || "shipping", "paid", false);
+        if (data.stats) applyStaffStats(data.stats);
+        filterOrders(false);
+        app.showToast(res.message, "success");
+      } catch (err) {
+        ws.setButtonLoading(btn, false);
+        app.showToast(err.message, "error");
+      }
     });
 
-    // 2. Bộ lọc + phân trang Tồn kho biến thể
+    // Xem chi tiết đơn hàng (delegated — hoạt động cho cả bảng Tổng quan và bảng Đơn hàng)
+    document.addEventListener("click", async (e) => {
+      const btn = e.target.closest(".js-staff-order-detail");
+      if (!btn) return;
+      const oid = Number(btn.dataset.orderId);
+      const body = document.getElementById("staff-order-modal-body");
+      const title = document.getElementById("staff-order-modal-title");
+      if (title) title.textContent = "Chi tiết đơn hàng";
+      if (body) body.innerHTML = '<div class="bm-empty-state">Đang tải chi tiết đơn hàng...</div>';
+      ws.openModal("staff-order-modal");
+      try {
+        const res = await app.getJson("staff", "ajaxOrderDetail", { order_id: oid });
+        const order = res.data?.order;
+        if (!order) throw new Error("Không tìm thấy đơn hàng.");
+        if (title) title.textContent = `Chi tiết đơn hàng #${order.order_code}`;
+        if (body) body.innerHTML = ws.renderOrderDetailHtml(order);
+      } catch (err) {
+        if (body) body.innerHTML = `<div class="bm-empty-state" style="color:#b91c1c;">${ws.escapeHtml(err.message)}</div>`;
+      }
+    });
+
+    // 2. Bộ lọc + phân trang Tồn kho biến thể (không giới hạn 12 sản phẩm)
     const stockRows = Array.from(document.querySelectorAll(".js-staff-stock-row"));
     const stockState = { page: 1 };
     const stockPager = document.getElementById("staff-stock-pager");
     const stockEmpty = document.getElementById("staff-stock-empty");
+    const stockResetBtn = document.getElementById("staff-stock-reset");
 
     function filterStock(resetPage) {
       if (resetPage) stockState.page = 1;
       const q = (document.getElementById("staff-stock-search")?.value || "").trim().toLocaleLowerCase("vi");
       const cat = document.getElementById("staff-stock-category")?.value || "";
       const lvl = document.getElementById("staff-stock-level")?.value || "";
+      if (stockResetBtn) stockResetBtn.hidden = !(q || cat || lvl);
       const matched = stockRows.filter((row) => {
         const okQ = !q || (row.dataset.search || "").includes(q);
         const okCat = !cat || row.dataset.category === cat;
@@ -193,6 +446,16 @@
       if (stockEmpty) stockEmpty.hidden = matched.length > 0;
       ws.paginateItems(matched, stockRows, stockState, stockPager, 15);
     }
+
+    stockResetBtn?.addEventListener("click", () => {
+      const s = document.getElementById("staff-stock-search");
+      const c = document.getElementById("staff-stock-category");
+      const l = document.getElementById("staff-stock-level");
+      if (s) s.value = "";
+      if (c) c.value = "";
+      if (l) l.value = "";
+      filterStock(true);
+    });
 
     stockPager?.addEventListener("click", (e) => {
       const btn = e.target.closest(".bm-page-btn");
@@ -209,26 +472,103 @@
     });
     filterStock(true);
 
+    // Modal lịch sử điều chỉnh tồn kho biến thể
+    document.addEventListener("click", async (e) => {
+      const btn = e.target.closest(".js-staff-stock-history");
+      if (!btn) return;
+      const pid = Number(btn.dataset.productId || 0);
+      const optIdx = Number(btn.dataset.optionIndex || 0);
+      const prodName = btn.dataset.name || "Biến thể";
+      const variantLabel = btn.dataset.variant || "";
+      const sku = btn.dataset.sku || "";
+      const titleEl = document.getElementById("staff-stock-history-title");
+      const bodyEl = document.getElementById("staff-stock-history-body");
+
+      if (titleEl) titleEl.textContent = `Lịch sử tồn kho · ${prodName} (${variantLabel})`;
+      if (bodyEl) bodyEl.innerHTML = '<div class="bm-empty-state">Đang tải lịch sử điều chỉnh tồn kho...</div>';
+      ws.openModal("staff-stock-history-modal");
+
+      try {
+        const res = await app.getJson("staff", "ajaxStockHistory", {
+          product_id: pid,
+          option_index: optIdx,
+        });
+        const history = res.data?.history;
+        if (history === null) {
+          if (bodyEl) bodyEl.innerHTML = '<div class="bm-empty-state">Cơ sở dữ liệu hiện chưa bật bảng lưu lịch sử điều chỉnh tồn kho.</div>';
+          return;
+        }
+        if (!Array.isArray(history) || history.length === 0) {
+          if (bodyEl) {
+            bodyEl.innerHTML = `
+              <div class="bm-detail-box">Sản phẩm: <strong>${ws.escapeHtml(prodName)}</strong> · SKU: <code>${ws.escapeHtml(sku)}</code> · Quy cách: <strong>${ws.escapeHtml(variantLabel)}</strong></div>
+              <div class="bm-empty-state">Chưa có bản ghi điều chỉnh tồn kho nào cho biến thể này.</div>`;
+          }
+          return;
+        }
+        if (bodyEl) {
+          bodyEl.innerHTML = `
+            <div class="bm-detail-box">Sản phẩm: <strong>${ws.escapeHtml(prodName)}</strong> · SKU: <code>${ws.escapeHtml(sku)}</code> · Quy cách: <strong>${ws.escapeHtml(variantLabel)}</strong></div>
+            <div class="bm-table-scroll">
+              <table>
+                <thead><tr><th>Thời gian</th><th>Người thực hiện</th><th>Thay đổi</th><th>Ghi chú</th></tr></thead>
+                <tbody>
+                  ${history.map((h) => {
+                    const oldQ = Number(h.old_qty || 0);
+                    const newQ = Number(h.new_qty || 0);
+                    const diff = newQ - oldQ;
+                    const diffBadge = diff > 0
+                      ? ws.badge(`+${diff}`, "green")
+                      : (diff < 0 ? ws.badge(String(diff), "red") : ws.badge("0", "gray"));
+                    return `
+                      <tr>
+                        <td>${ws.formatDateTime(h.created_at)}</td>
+                        <td>${ws.escapeHtml(h.adjusted_by_name || "Hệ thống")}</td>
+                        <td><strong>${oldQ} → ${newQ}</strong> ${diffBadge}</td>
+                        <td>${ws.escapeHtml(h.note || "—")}</td>
+                      </tr>`;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>`;
+        }
+      } catch (err) {
+        if (bodyEl) bodyEl.innerHTML = `<div class="bm-empty-state" style="color:#b91c1c;">${ws.escapeHtml(err.message)}</div>`;
+      }
+    });
+
     // Modal cập nhật tồn kho đúng biến thể
     const stockForm = document.getElementById("staff-stock-form");
     const oldQtyEl = document.getElementById("ss-old-qty");
     const newQtyEl = document.getElementById("ss-new-qty");
+    const noteEl = document.getElementById("ss-note");
     const diffPreviewEl = document.getElementById("ss-diff-preview");
 
     function syncStockDiffPreview() {
       const oldV = Number(oldQtyEl?.textContent || 0);
-      const newV = newQtyEl?.value === "" ? oldV : Number(newQtyEl.value);
+      const raw = newQtyEl?.value ?? "";
+      const newV = raw === "" ? oldV : Number(raw);
       if (diffPreviewEl) {
         diffPreviewEl.textContent = `${oldV} → ${Number.isNaN(newV) ? "?" : newV}`;
       }
     }
-    newQtyEl?.addEventListener("input", syncStockDiffPreview);
+    newQtyEl?.addEventListener("input", () => {
+      syncStockDiffPreview();
+      setFieldError(newQtyEl, "ss-new-qty-error", "");
+    });
+    noteEl?.addEventListener("input", () => {
+      setFieldError(noteEl, "ss-note-error", "");
+    });
     ws.attachDirtyTracking(stockForm);
 
     document.addEventListener("click", (e) => {
       const btn = e.target.closest(".js-staff-open-stock");
       if (!btn || !stockForm) return;
       stockForm.reset();
+      clearFormErrors([
+        ["ss-new-qty", "ss-new-qty-error"],
+        ["ss-note", "ss-note-error"],
+      ]);
       document.getElementById("ss-product-id").value = btn.dataset.productId || "0";
       document.getElementById("ss-option-index").value = btn.dataset.optionIndex || "0";
       document.getElementById("ss-prod-name").textContent = btn.dataset.name || "—";
@@ -243,19 +583,31 @@
 
     stockForm?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      clearFormErrors([
+        ["ss-new-qty", "ss-new-qty-error"],
+        ["ss-note", "ss-note-error"],
+      ]);
       const pid = Number(document.getElementById("ss-product-id")?.value || 0);
       const optIdx = Number(document.getElementById("ss-option-index")?.value || 0);
-      const rawQty = document.getElementById("ss-new-qty")?.value ?? "";
+      const rawQty = (newQtyEl?.value ?? "").trim();
       const qty = Number(rawQty);
-      const note = (document.getElementById("ss-note")?.value || "").trim();
+      const note = (noteEl?.value || "").trim();
 
-      if (rawQty === "" || !Number.isInteger(qty) || qty < 0) {
-        app.showToast("Số lượng tồn kho phải là số nguyên không âm (>= 0).", "error");
-        return;
+      let valid = true;
+      if (rawQty === "" || !/^\d+$/.test(rawQty) || !Number.isInteger(qty) || qty < 0 || qty > 4294967295) {
+        setFieldError(newQtyEl, "ss-new-qty-error", "Số lượng tồn kho phải là số nguyên không âm (0 – 4.294.967.295).");
+        newQtyEl?.focus();
+        valid = false;
       }
+      if (note.length > 500) {
+        setFieldError(noteEl, "ss-note-error", "Ghi chú điều chỉnh không được vượt quá 500 ký tự.");
+        if (valid) noteEl?.focus();
+        valid = false;
+      }
+      if (!valid) return;
 
       const submitBtn = document.getElementById("ss-submit-btn");
-      if (submitBtn.disabled) return;
+      if (!submitBtn || submitBtn.disabled) return;
       ws.setButtonLoading(submitBtn, true, "Đang cập nhật...");
       stockForm.setAttribute("aria-busy", "true");
       try {
@@ -270,21 +622,26 @@
         await ws.closeModal("staff-stock-modal", true);
         app.showToast(res.message, "success");
 
-        // Cập nhật đồng bộ trên bảng tồn kho, nút bấm, KPI và bảng cảnh báo Tổng quan
+        const data = res.data || {};
         const row = document.querySelector(`.js-staff-stock-row[data-product-id="${pid}"][data-option-index="${optIdx}"]`);
         if (row) {
           row.dataset.level = qty <= 0 ? "out" : (qty <= 10 ? "low" : "in");
+          row.dataset.stockStatus = data.product_stock_status || row.dataset.stockStatus || "in_stock";
           const cell = row.querySelector(".js-stock-badge-cell");
-          if (cell) cell.innerHTML = ws.stockBadge(qty, res.data.product_stock_status);
+          if (cell) cell.innerHTML = ws.stockBadge(qty, data.product_stock_status);
           const editBtn = row.querySelector(".js-staff-open-stock");
           if (editBtn) editBtn.dataset.stock = String(qty);
         }
         document.querySelectorAll(`.js-staff-open-stock[data-product-id="${pid}"][data-option-index="${optIdx}"]`).forEach((b) => {
           b.dataset.stock = String(qty);
         });
-        syncOverviewLowStock();
+        if (data.stats) applyStaffStats(data.stats);
+        if (data.low_stock) {
+          renderOverviewLowStockFromItems(data.low_stock);
+        }
         filterStock(false);
       } catch (err) {
+        setFieldError(newQtyEl, "ss-new-qty-error", err.message);
         app.showToast(err.message, "error");
       } finally {
         stockForm.removeAttribute("aria-busy");
@@ -292,71 +649,18 @@
       }
     });
 
-    function syncOverviewLowStock() {
-      const lowRows = stockRows.filter((r) => r.dataset.level === "low");
-      const lowCount = lowRows.length;
-      const kpiEl = document.getElementById("staff-kpi-low-stock");
-      if (kpiEl) kpiEl.textContent = String(lowCount);
-      const navBadge = document.getElementById("staff-nav-low-stock");
-      if (navBadge) {
-        navBadge.textContent = String(lowCount);
-        navBadge.hidden = lowCount <= 0;
-      }
-      const wrap = document.getElementById("staff-overview-low-stock-wrap");
-      if (!wrap) return;
-      if (lowCount === 0) {
-        wrap.innerHTML = '<div class="bm-empty-state">Không có biến thể nào còn từ 1 đến 10 sản phẩm.</div>';
-        return;
-      }
-      const items = lowRows.slice(0, 8).map((r) => {
-        const b = r.querySelector(".js-staff-open-stock");
-        return {
-          pid: b?.dataset.productId || "0",
-          opt: b?.dataset.optionIndex || "0",
-          name: b?.dataset.name || "",
-          variant: b?.dataset.variant || "",
-          sku: b?.dataset.sku || "",
-          stock: Number(b?.dataset.stock || 0),
-        };
-      });
-      wrap.innerHTML = `
-        <div class="bm-table-scroll">
-          <table>
-            <thead><tr><th>Sản phẩm &amp; Quy cách</th><th>Tồn</th><th style="text-align:right;">Cập nhật</th></tr></thead>
-            <tbody>
-              ${items.map((lv) => `
-                <tr>
-                  <td>
-                    <strong>${ws.escapeHtml(lv.name)}</strong>
-                    <div style="font-size:12px;color:#8c6f5a;">${ws.escapeHtml(lv.sku)} · ${ws.escapeHtml(lv.variant)}</div>
-                  </td>
-                  <td><span class="bm-badge bm-badge--${lv.stock <= 0 ? "red" : "amber"}">${lv.stock}</span></td>
-                  <td style="text-align:right;">
-                    <button type="button" class="btn btn--outline btn--sm js-staff-open-stock"
-                      data-product-id="${ws.escapeHtml(lv.pid)}"
-                      data-option-index="${ws.escapeHtml(lv.opt)}"
-                      data-name="${ws.escapeHtml(lv.name)}"
-                      data-variant="${ws.escapeHtml(lv.variant)}"
-                      data-sku="${ws.escapeHtml(lv.sku)}"
-                      data-stock="${lv.stock}">Nhập kho</button>
-                  </td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
-        </div>`;
-    }
-
     // 3. Bộ lọc + phân trang Hỗ trợ khách hàng
     const contactRows = Array.from(document.querySelectorAll(".js-staff-contact-row"));
     const contactState = { page: 1 };
     const contactPager = document.getElementById("staff-contacts-pager");
     const contactEmpty = document.getElementById("staff-contacts-empty");
+    const contactResetBtn = document.getElementById("staff-contacts-reset");
 
     function filterContacts(resetPage) {
       if (resetPage) contactState.page = 1;
       const q = (document.getElementById("staff-contact-search")?.value || "").trim().toLocaleLowerCase("vi");
       const st = document.getElementById("staff-contact-status")?.value || "";
+      if (contactResetBtn) contactResetBtn.hidden = !(q || st);
       const matched = contactRows.filter((row) => {
         const okQ = !q || (row.dataset.search || "").includes(q);
         const okSt = !st || row.dataset.status === st;
@@ -365,6 +669,14 @@
       if (contactEmpty) contactEmpty.hidden = matched.length > 0;
       ws.paginateItems(matched, contactRows, contactState, contactPager, 12);
     }
+
+    contactResetBtn?.addEventListener("click", () => {
+      const s = document.getElementById("staff-contact-search");
+      const st = document.getElementById("staff-contact-status");
+      if (s) s.value = "";
+      if (st) st.value = "";
+      filterContacts(true);
+    });
 
     contactPager?.addEventListener("click", (e) => {
       const btn = e.target.closest(".bm-page-btn");
@@ -382,47 +694,101 @@
     filterContacts(true);
 
     const contactForm = document.getElementById("staff-contact-form");
+    const scStatusEl = document.getElementById("sc-status");
+    const scReplyEl = document.getElementById("sc-reply");
     ws.attachDirtyTracking(contactForm);
 
-    document.querySelectorAll(".js-staff-open-contact").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const c = JSON.parse(btn.dataset.contact || "{}");
-        document.getElementById("sc-contact-id").value = c.id || 0;
-        document.getElementById("sc-name").textContent = c.full_name || "—";
-        document.getElementById("sc-email").textContent = c.email || "—";
-        document.getElementById("sc-phone").textContent = c.phone || "Không có";
-        document.getElementById("sc-topic").textContent = c.topic || "—";
-        document.getElementById("sc-time").textContent = ws.formatDateTime(c.created_at);
-        document.getElementById("sc-message").textContent = c.message || "";
-        document.getElementById("sc-status").value = c.status === "new" ? "resolved" : (c.status || "resolved");
-        document.getElementById("sc-reply").value = c.staff_reply || "";
-        const hInfo = document.getElementById("sc-handled-info");
-        if (hInfo) {
-          hInfo.textContent = c.handled_by_name
-            ? `Đã xử lý bởi: ${c.handled_by_name}${c.handled_at ? " lúc " + ws.formatDateTime(c.handled_at) : ""}`
-            : "";
-        }
-        ws.markFormDirty(contactForm, false);
-        ws.openModal("staff-contact-modal");
-      });
+    scStatusEl?.addEventListener("change", () => setFieldError(scStatusEl, "sc-status-error", ""));
+    scReplyEl?.addEventListener("input", () => setFieldError(scReplyEl, "sc-reply-error", ""));
+
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest(".js-staff-open-contact");
+      if (!btn || !contactForm) return;
+      clearFormErrors([
+        ["sc-status", "sc-status-error"],
+        ["sc-reply", "sc-reply-error"],
+      ]);
+      const c = JSON.parse(btn.dataset.contact || "{}");
+      const curSt = ws.CONTACT_STATUS[c.status] || { label: c.status || "Mới tiếp nhận", color: "gray" };
+      document.getElementById("sc-contact-id").value = c.id || 0;
+      document.getElementById("sc-name").textContent = c.full_name || "—";
+      document.getElementById("sc-email").textContent = c.email || "—";
+      document.getElementById("sc-phone").textContent = c.phone || "Không có";
+      document.getElementById("sc-topic").textContent = c.topic || "—";
+      document.getElementById("sc-time").textContent = ws.formatDateTime(c.created_at);
+      const curBadgeWrap = document.getElementById("sc-current-status");
+      if (curBadgeWrap) curBadgeWrap.innerHTML = ws.badge(curSt.label, curSt.color);
+      document.getElementById("sc-message").textContent = c.message || "";
+      if (scStatusEl) scStatusEl.value = c.status === "new" ? "resolved" : (c.status || "resolved");
+      if (scReplyEl) scReplyEl.value = c.staff_reply || "";
+      const hInfo = document.getElementById("sc-handled-info");
+      if (hInfo) {
+        hInfo.textContent = c.handled_by_name
+          ? `Đã xử lý bởi: ${c.handled_by_name}${c.handled_at ? " lúc " + ws.formatDateTime(c.handled_at) : ""}`
+          : "Chưa có nhân viên xử lý";
+      }
+      ws.markFormDirty(contactForm, false);
+      ws.openModal("staff-contact-modal");
     });
 
     contactForm?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      clearFormErrors([
+        ["sc-status", "sc-status-error"],
+        ["sc-reply", "sc-reply-error"],
+      ]);
+      const contactId = Number(document.getElementById("sc-contact-id")?.value || 0);
+      const status = scStatusEl?.value || "resolved";
+      const reply = (scReplyEl?.value || "").trim();
+
+      if (!["new", "in_progress", "resolved"].includes(status)) {
+        setFieldError(scStatusEl, "sc-status-error", "Vui lòng chọn trạng thái xử lý hợp lệ.");
+        scStatusEl?.focus();
+        return;
+      }
+      if (reply.length > 2000) {
+        setFieldError(scReplyEl, "sc-reply-error", "Nội dung phản hồi không được vượt quá 2000 ký tự.");
+        scReplyEl?.focus();
+        return;
+      }
+
       const submitBtn = document.getElementById("sc-submit-btn");
+      if (!submitBtn || submitBtn.disabled) return;
       ws.setButtonLoading(submitBtn, true, "Đang lưu...");
       contactForm.setAttribute("aria-busy", "true");
       try {
         const res = await app.postJson("staff", "ajaxReplyContact", {
-          contact_id: Number(document.getElementById("sc-contact-id").value),
-          status: document.getElementById("sc-status").value,
-          reply: document.getElementById("sc-reply").value,
+          contact_id: contactId,
+          status,
+          reply,
         });
         ws.markFormDirty(contactForm, false);
         await ws.closeModal("staff-contact-modal", true);
         app.showToast(res.message, "success");
-        window.location.reload();
+
+        const data = res.data || {};
+        const updated = data.contact;
+        if (updated) {
+          const row = document.querySelector(`.js-staff-contact-row[data-contact-id="${Number(updated.id)}"]`);
+          if (row) {
+            row.dataset.status = updated.status;
+            const stInfo = ws.CONTACT_STATUS[updated.status] || { label: updated.status, color: "gray" };
+            const statusCell = row.querySelector(".js-staff-contact-status-cell");
+            if (statusCell) {
+              statusCell.innerHTML = `
+                ${ws.badge(stInfo.label, stInfo.color)}
+                ${updated.handled_by_name ? `<div style="font-size:11px;color:#8c6f5a;margin-top:2px;">Bởi: ${ws.escapeHtml(updated.handled_by_name)}</div>` : ""}`;
+            }
+            const openBtn = row.querySelector(".js-staff-open-contact");
+            if (openBtn) {
+              openBtn.dataset.contact = JSON.stringify(updated);
+            }
+          }
+        }
+        if (data.stats) applyStaffStats(data.stats);
+        filterContacts(false);
       } catch (err) {
+        setFieldError(scReplyEl, "sc-reply-error", err.message);
         app.showToast(err.message, "error");
       } finally {
         contactForm.removeAttribute("aria-busy");

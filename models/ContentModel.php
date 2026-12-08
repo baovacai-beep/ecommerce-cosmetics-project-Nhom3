@@ -263,6 +263,27 @@ class ContentModel extends Model
         return $this->db->query('SELECT * FROM contacts ORDER BY id DESC')->fetchAll();
     }
 
+    public function getContactById(int $id): ?array
+    {
+        if ($id <= 0) {
+            return null;
+        }
+        if ($this->columnExists('contacts', 'handled_by')) {
+            $stmt = $this->db->prepare(
+                'SELECT c.*, u.full_name AS handled_by_name
+                 FROM contacts c
+                 LEFT JOIN users u ON u.id = c.handled_by
+                 WHERE c.id = ?
+                 LIMIT 1'
+            );
+        } else {
+            $stmt = $this->db->prepare('SELECT * FROM contacts WHERE id = ? LIMIT 1');
+        }
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        return is_array($row) ? $row : null;
+    }
+
     public function updateContact(int $id, string $status, string $reply = '', ?int $actorId = null): bool
     {
         $allowed = ['new', 'in_progress', 'resolved'];
