@@ -6,7 +6,7 @@
 -- Note: Khong chua CREATE DATABASE / USE va khong chua Stored Procedure DEFINER
 --       giup import tuong thich 100% tren phpMyAdmin / cPanel Shared Hosting.
 -- Specification:
---   - 27 Normalized Tables (3NF - Third Normal Form)
+--   - 31 Normalized Tables (3NF - Third Normal Form)
 --   - Full Seed Data: 23 Products, 8 Recipes, 8 Blog Posts, 4 Seed Users, 2 Coupons
 -- ============================================================================
 
@@ -14,8 +14,10 @@ SET NAMES utf8mb4;
 SET time_zone = '+07:00';
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS site_settings;
 DROP TABLE IF EXISTS stock_adjustments;
 DROP TABLE IF EXISTS order_status_logs;
+DROP TABLE IF EXISTS payment_transactions;
 DROP TABLE IF EXISTS order_cancel_requests;
 DROP TABLE IF EXISTS order_items;
 DROP TABLE IF EXISTS orders;
@@ -379,6 +381,19 @@ CREATE TABLE order_cancel_requests (
     CONSTRAINT fk_ocr_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE payment_transactions (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    order_id INT UNSIGNED NOT NULL,
+    gateway VARCHAR(30) NOT NULL,
+    external_tx_id VARCHAR(120) NOT NULL UNIQUE,
+    amount INT UNSIGNED NOT NULL DEFAULT 0,
+    description VARCHAR(500) NULL,
+    raw_payload TEXT NULL,
+    paid_at DATETIME NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_ptx_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE blog_posts (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     slug VARCHAR(140) NOT NULL UNIQUE,
@@ -450,6 +465,13 @@ CREATE TABLE stock_adjustments (
     CONSTRAINT fk_sa_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT fk_sa_variant FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT fk_sa_actor FOREIGN KEY (adjusted_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE site_settings (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    setting_key VARCHAR(100) NOT NULL UNIQUE,
+    setting_value TEXT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO users (id, full_name, email, phone, password_hash, role, is_super_admin, token_version) VALUES

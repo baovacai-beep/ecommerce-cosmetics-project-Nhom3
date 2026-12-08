@@ -381,6 +381,10 @@ class OrderController extends Controller
             $this->jsonResponse('error', 404, [], 'Không tìm thấy đơn hàng hoặc bạn không có quyền truy cập.');
         }
 
+        if (($order['payment_method'] ?? '') !== 'vietqr') {
+            $this->jsonResponse('error', 422, ['payment_status' => $order['payment_status']], 'Đơn hàng này không sử dụng phương thức chuyển khoản VietQR.');
+        }
+
         if ($order['payment_status'] === 'paid') {
             $this->jsonResponse('success', 200, [
                 'payment_status' => 'paid',
@@ -401,9 +405,10 @@ class OrderController extends Controller
         if (!empty($res['verified'])) {
             $tx = is_array($res['transaction'] ?? null) ? $res['transaction'] : [];
             $paid = $orderModel->markOrderPaid((int) $order['id'], [
-                'gateway' => (string) ($res['mode'] ?? 'casso_vietqr'),
-                'external_tx_id' => (string) ($tx['transaction_id'] ?? ('QR-' . $order['order_code'])),
-                'amount' => (int) ($tx['amount'] ?? $order['total_amount']),
+                'gateway' => (string) ($res['mode'] ?? ''),
+                'order_code' => (string) $order['order_code'],
+                'external_tx_id' => isset($tx['transaction_id']) ? (string) $tx['transaction_id'] : '',
+                'amount' => $tx['amount'] ?? null,
                 'description' => (string) ($tx['description'] ?? ''),
                 'paid_at' => !empty($tx['when']) ? (string) $tx['when'] : date('Y-m-d H:i:s'),
             ]);
@@ -446,9 +451,10 @@ class OrderController extends Controller
             }
             $paid = $orderModel->markOrderPaid((int) $ord['id'], [
                 'gateway' => $gateway,
-                'external_tx_id' => (string) $hit['transaction_id'],
-                'amount' => (int) $hit['amount'],
-                'description' => (string) $hit['description'],
+                'order_code' => (string) $ord['order_code'],
+                'external_tx_id' => isset($hit['transaction_id']) ? (string) $hit['transaction_id'] : '',
+                'amount' => $hit['amount'] ?? null,
+                'description' => (string) ($hit['description'] ?? ''),
                 'raw_payload' => $rawBody,
                 'paid_at' => !empty($hit['when']) ? (string) $hit['when'] : date('Y-m-d H:i:s'),
             ]);
@@ -543,6 +549,10 @@ class OrderController extends Controller
             exit;
         }
 
+        if (!VnPayService::isLocalSandboxAllowed()) {
+            $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']) . '&vnpay=error&vnpay_msg=' . urlencode('Cổng VNPay chưa được cấu hình trên môi trường triển khai.'));
+        }
+
         $successParams = VnPayService::buildSignedLocalReturnParams((string) $order['order_code'], (int) $order['total_amount'], '00');
         $cancelParams = VnPayService::buildSignedLocalReturnParams((string) $order['order_code'], (int) $order['total_amount'], '24');
 
@@ -570,17 +580,22 @@ class OrderController extends Controller
             $this->redirect('?c=order&a=orders');
         }
 
-        if ((int) ($verify['amount'] ?? 0) !== (int) $order['total_amount']) {
+        if ($verify['amount'] === null || (int) $verify['amount'] !== (int) $order['total_amount']) {
             $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=error&vnpay_msg=' . urlencode('Số tiền phản hồi từ VNPay không khớp với đơn hàng.'));
         }
 
         if (!empty($verify['success'])) {
-            $txNo = (string) ($verify['transaction_no'] ?: ('VNP-' . $order['order_code']));
+            $txNo = trim((string) ($verify['transaction_no'] ?? ''));
+            if ($txNo === '' || $txNo === '0') {
+                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=error&vnpay_msg=' . urlencode('Thiếu mã giao dịch hợp lệ từ VNPay.'));
+            }
+            $gateway = !empty($verify['is_local_sandbox']) ? 'vnpay_local_sandbox' : 'vnpay';
             $paid = $orderModel->markOrderPaid((int) $order['id'], [
-                'gateway' => 'vnpay',
+                'gateway' => $gateway,
+                'order_code' => (string) ($verify['order_code'] ?? ''),
                 'external_tx_id' => $txNo,
-                'amount' => (int) $verify['amount'],
-                'description' => 'VNPay Sandbox ' . $order['order_code'] . ' (' . ($verify['bank_code'] ?? '') . ')',
+                'amount' => $verify['amount'],
+                'description' => 'VNPay ' . (!empty($verify['is_local_sandbox']) ? 'Local Sandbox ' : '') . $order['order_code'] . ' (' . ($verify['bank_code'] ?? '') . ')',
                 'raw_payload' => json_encode($_GET, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ]);
             if (empty($paid['ok'])) {
@@ -611,7 +626,7 @@ class OrderController extends Controller
             echo json_encode(['RspCode' => '01', 'Message' => 'Order not found'], JSON_UNESCAPED_UNICODE);
             exit;
         }
-        if ((int) ($verify['amount'] ?? 0) !== (int) $order['total_amount']) {
+        if ($verify['amount'] === null || (int) $verify['amount'] !== (int) $order['total_amount']) {
             echo json_encode(['RspCode' => '04', 'Message' => 'Invalid amount'], JSON_UNESCAPED_UNICODE);
             exit;
         }
@@ -621,11 +636,17 @@ class OrderController extends Controller
         }
 
         if (!empty($verify['success'])) {
-            $txNo = (string) ($verify['transaction_no'] ?: ('VNP-' . $order['order_code']));
+            $txNo = trim((string) ($verify['transaction_no'] ?? ''));
+            if ($txNo === '' || $txNo === '0') {
+                echo json_encode(['RspCode' => '99', 'Message' => 'Missing valid VNPay transaction number'], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            $gateway = !empty($verify['is_local_sandbox']) ? 'vnpay_local_sandbox' : 'vnpay_ipn';
             $paid = $orderModel->markOrderPaid((int) $order['id'], [
-                'gateway' => 'vnpay_ipn',
+                'gateway' => $gateway,
+                'order_code' => (string) ($verify['order_code'] ?? ''),
                 'external_tx_id' => $txNo,
-                'amount' => (int) $verify['amount'],
+                'amount' => $verify['amount'],
                 'description' => 'VNPay IPN ' . $order['order_code'],
                 'raw_payload' => json_encode($_GET, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ]);

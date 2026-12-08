@@ -273,9 +273,8 @@ class ProductModel extends Model
         $stmt = $this->db->prepare("SELECT AVG(rating) AS avg_r FROM product_reviews WHERE product_id = ? AND status = 'approved'");
         $stmt->execute([$productId]);
         $avg = $stmt->fetchColumn();
-        if ($avg !== false && $avg !== null) {
-            $this->db->prepare('UPDATE products SET rating_avg = ? WHERE id = ?')->execute([round((float) $avg, 2), $productId]);
-        }
+        $nextRating = ($avg !== false && $avg !== null) ? round((float) $avg, 2) : 0;
+        $this->db->prepare('UPDATE products SET rating_avg = ? WHERE id = ?')->execute([$nextRating, $productId]);
     }
 
     public function addReview(int $productId, ?int $userId, string $reviewerName, float $rating, string $comment, ?string $imagePath = null): array
@@ -572,16 +571,9 @@ class ProductModel extends Model
                     throw new InvalidArgumentException("Mã SKU \"{$sku}\" bị trùng lặp giữa các biến thể.");
                 }
                 $seenSkus[$sku] = true;
-                if ($hasSkuCol) {
-                    $dupStmt = $this->db->prepare('SELECT product_id FROM product_variants WHERE sku = ? AND product_id <> ? LIMIT 1');
-                    $dupStmt->execute([$sku, $id]);
-                    if ($dupStmt->fetch()) {
-                        throw new InvalidArgumentException("Mã SKU \"{$sku}\" đã tồn tại ở sản phẩm khác.");
-                    }
-                }
             }
 
-            if (!empty($rv['is_default'])) {
+            if (Model::parseBoolFlag($rv['is_default'] ?? false, false)) {
                 $defaultIdx = count($cleanVariants);
             }
 
@@ -615,13 +607,17 @@ class ProductModel extends Model
         unset($cv);
 
         $defaultVar = $cleanVariants[$defaultIdx];
+        $isPerishable = Model::parseBoolFlag($data['is_perishable'] ?? false, false) ? 1 : 0;
         $prodEntity = $catName === 'Dụng cụ'
             ? new BakingToolProduct($id, $name, $catName, false)
-            : new IngredientProduct($id, $name, $catName, !empty($data['is_perishable']));
+            : new IngredientProduct($id, $name, $catName, $isPerishable === 1);
 
         $catStmt = $this->db->prepare('SELECT id FROM categories WHERE name = ? LIMIT 1');
         $catStmt->execute([$catName]);
-        $catId = (int) ($catStmt->fetchColumn() ?: 1);
+        $catId = (int) $catStmt->fetchColumn();
+        if ($catId <= 0) {
+            throw new InvalidArgumentException('Danh mục sản phẩm không hợp lệ.');
+        }
 
         $totalStock = array_sum(array_column($cleanVariants, 'stock_qty'));
         $stockStatus = in_array((string) ($data['stock_status'] ?? ''), ['in_stock', 'out_of_stock', 'coming_soon'], true)
@@ -631,8 +627,7 @@ class ProductModel extends Model
             $stockStatus = $totalStock > 0 ? 'in_stock' : 'out_of_stock';
         }
 
-        $isPerishable = !empty($data['is_perishable']) ? 1 : 0;
-        $isNew = !empty($data['is_new']) ? 1 : 0;
+        $isNew = Model::parseBoolFlag($data['is_new'] ?? false, false) ? 1 : 0;
         $onSale = 0;
         foreach ($cleanVariants as $cv) {
             if ($cv['old_price'] > $cv['price']) {
@@ -640,25 +635,41 @@ class ProductModel extends Model
                 break;
             }
         }
-        if (!empty($data['on_sale'])) {
+        if (Model::parseBoolFlag($data['on_sale'] ?? false, false)) {
             $onSale = 1;
         }
-        $isFeatured = !empty($data['is_featured']) ? 1 : 0;
-        $isHidden = !empty($data['is_hidden']) ? 1 : 0;
+        $isFeatured = Model::parseBoolFlag($data['is_featured'] ?? false, false) ? 1 : 0;
+        $isHidden = Model::parseBoolFlag($data['is_hidden'] ?? false, false) ? 1 : 0;
         $description = trim((string) ($data['description'] ?? ''));
         $origin = trim((string) ($data['origin'] ?? 'Việt Nam')) ?: 'Việt Nam';
 
         $this->db->beginTransaction();
         try {
+            if ($hasSkuCol && !empty($seenSkus)) {
+                $dupStmt = $this->db->prepare('SELECT product_id FROM product_variants WHERE sku = ? AND product_id <> ? LIMIT 1');
+                foreach (array_keys($seenSkus) as $skuCheck) {
+                    $dupStmt->execute([$skuCheck, $id]);
+                    if ($dupStmt->fetch()) {
+                        throw new InvalidArgumentException("Mã SKU \"{$skuCheck}\" đã tồn tại ở sản phẩm khác.");
+                    }
+                }
+            }
+
             $brandStmt = $this->db->prepare('SELECT id FROM brands WHERE name = ? LIMIT 1');
             $brandStmt->execute([$brandName]);
             $brandId = (int) $brandStmt->fetchColumn();
             if ($brandId <= 0) {
-                $slugBrand = preg_replace('/[^a-z0-9]+/', '-', self::normalizeSearch($brandName)) . '-' . random_int(10, 99);
+                $slugBrand = preg_replace('/[^a-z0-9]+/', '-', self::normalizeSearch($brandName)) . '-' . bin2hex(random_bytes(3));
                 $this->db->prepare('INSERT INTO brands (name, slug) VALUES (?, ?)')->execute([$brandName, trim($slugBrand, '-')]);
                 $brandId = (int) $this->db->lastInsertId();
             }
             if ($id > 0) {
+                $prodExists = $this->db->prepare('SELECT id FROM products WHERE id = ? LIMIT 1');
+                $prodExists->execute([$id]);
+                if (!$prodExists->fetch()) {
+                    throw new InvalidArgumentException('Không tìm thấy sản phẩm cần chỉnh sửa.');
+                }
+
                 // Bảo vệ biến thể đã phát sinh đơn hàng hoặc đang liên kết công thức
                 $incoming = array_column($cleanVariants, null, 'option_index');
                 $oldVars = $this->db->prepare(
@@ -709,7 +720,7 @@ class ProductModel extends Model
                     $id,
                 ]);
             } else {
-                $slug = preg_replace('/[^a-z0-9]+/', '-', self::normalizeSearch($prodEntity->getName())) . '-' . time();
+                $slug = preg_replace('/[^a-z0-9]+/', '-', self::normalizeSearch($prodEntity->getName())) . '-' . time() . '-' . bin2hex(random_bytes(3));
                 $ins = $this->db->prepare(
                     'INSERT INTO products (slug, name, category_id, brand_id, packaging_label, description, origin, is_perishable, stock_status, is_new, on_sale, is_featured, is_hidden)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -809,14 +820,21 @@ class ProductModel extends Model
             } elseif (isset($data['existing_images'])) {
                 $this->db->prepare('DELETE FROM product_images WHERE product_id = ?')->execute([$id]);
                 $this->db->prepare('INSERT INTO product_images (product_id, image_path, sort_order) VALUES (?, ?, 1)')->execute([$id, 'images/logo.jpg']);
-            } elseif ($this->db->query('SELECT COUNT(*) FROM product_images WHERE product_id = ' . $id)->fetchColumn() == 0) {
-                $this->db->prepare('INSERT INTO product_images (product_id, image_path, sort_order) VALUES (?, ?, 1)')->execute([$id, 'images/logo.jpg']);
+            } else {
+                $imgCountStmt = $this->db->prepare('SELECT COUNT(*) FROM product_images WHERE product_id = ?');
+                $imgCountStmt->execute([$id]);
+                if ((int) $imgCountStmt->fetchColumn() === 0) {
+                    $this->db->prepare('INSERT INTO product_images (product_id, image_path, sort_order) VALUES (?, ?, 1)')->execute([$id, 'images/logo.jpg']);
+                }
             }
 
             $this->db->commit();
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
+            }
+            if ($e instanceof PDOException && (string) $e->getCode() === '23000') {
+                throw new InvalidArgumentException('Mã SKU hoặc dữ liệu sản phẩm bị trùng lặp trong hệ thống.');
             }
             throw $e;
         }
@@ -941,7 +959,8 @@ class ProductModel extends Model
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            return ['ok' => false, 'message' => $e->getMessage()];
+            error_log('ProductModel::updateVariantStock failed [' . get_class($e) . ' code=' . (string) $e->getCode() . ']');
+            return ['ok' => false, 'message' => 'Không thể cập nhật tồn kho lúc này. Vui lòng thử lại sau.'];
         }
 
         return [

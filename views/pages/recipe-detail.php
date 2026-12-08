@@ -227,6 +227,7 @@ declare(strict_types=1);
                   class="btn btn--outline-dark js-add-single-tool recipe-tool-card__add-btn"
                   data-product-id="<?= (int) $tl['product_id'] ?>"
                   data-option-index="<?= (int) $tl['option_index'] ?>"
+                  data-qty="<?= $toolQuantity ?>"
                 >
                   + Thêm vào giỏ
                 </button>
@@ -625,7 +626,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const res = await window.BakeApp.postJson("order", "ajaxCartAdd", {
           product_id: Number(btn.getAttribute("data-product-id")),
           option_index: Number(btn.getAttribute("data-option-index") || 0),
-          quantity: 1
+          quantity: Math.max(1, Number(btn.getAttribute("data-qty") || 1))
         });
         window.BakeApp.updateBadges(res.data.cart_count);
         window.BakeApp.showToast(res.message || "Đã thêm dụng cụ vào giỏ hàng!", "success");

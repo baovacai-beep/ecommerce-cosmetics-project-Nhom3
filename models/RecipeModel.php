@@ -106,12 +106,25 @@ class RecipeModel extends Model
 
         $ingredients = [];
         $estimatedIngredientsCost = 0;
+        $productCounts = [];
+        foreach ($rawIngredients as $rawIng) {
+            if (!empty($rawIng['product_id'])) {
+                $pidCountKey = (int) $rawIng['product_id'];
+                $productCounts[$pidCountKey] = ($productCounts[$pidCountKey] ?? 0) + 1;
+            }
+        }
 
         foreach ($rawIngredients as $ing) {
             $scaledAmount = $recipeEntity->scaleAmount((float) $ing['base_amount'], $servings);
             $prodId = !empty($ing['product_id']) ? (int) $ing['product_id'] : null;
             $optIndex = (int) ($ing['variant_option_index'] ?? 0);
-            $key = 'ing_' . ($prodId ?: ('free_' . $ing['id']));
+            if ($prodId !== null) {
+                $key = ($productCounts[$prodId] ?? 0) > 1
+                    ? ('ing_' . $prodId . '_row_' . (int) $ing['id'])
+                    : ('ing_' . $prodId);
+            } else {
+                $key = 'ing_free_' . (int) $ing['id'];
+            }
             $inPantry = in_array($key, $pantryKeys, true);
 
             $variant = null;
@@ -460,7 +473,7 @@ class RecipeModel extends Model
         $yieldLabel = trim((string) ($data['yield_label'] ?? ($servings . ' ' . $servingsUnit)));
         $author = trim((string) ($data['author'] ?? 'BakeMate Studio')) ?: 'BakeMate Studio';
         $imagePath = trim((string) ($data['image_path'] ?? 'images/about-baking.jpg')) ?: 'images/about-baking.jpg';
-        $isPublished = !empty($data['is_published']) ? 1 : 0;
+        $isPublished = Model::parseBoolFlag($data['is_published'] ?? false, false) ? 1 : 0;
         $tagsJson = json_encode([$category], JSON_UNESCAPED_UNICODE);
 
         // Steps: hỗ trợ mảng `steps` hoặc chuỗi `steps_text`
@@ -603,7 +616,7 @@ class RecipeModel extends Model
                     }
                 }
             } else {
-                $slug = 'recipe-' . preg_replace('/[^a-z0-9]+/', '-', ProductModel::normalizeSearch($title)) . '-' . time();
+                $slug = 'recipe-' . preg_replace('/[^a-z0-9]+/', '-', ProductModel::normalizeSearch($title)) . '-' . time() . '-' . bin2hex(random_bytes(3));
                 $code = 'RECIPE NO. ' . str_pad((string) random_int(10, 99), 2, '0', STR_PAD_LEFT);
                 if ($hasPrepCol) {
                     $this->db->prepare(

@@ -365,5 +365,6 @@
     initSidebarCollapse,
     paginateItems,
     renderOrderDetailHtml,
+    escapeHtml: esc,
   };
 })();

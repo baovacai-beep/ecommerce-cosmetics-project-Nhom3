@@ -94,6 +94,63 @@ class App
         return self::$rawBodyCache;
     }
 
+    /**
+     * Chế độ Demo cục bộ bắt buộc bật chủ động (positive opt-in):
+     *  1) BAKEMATE_LOCAL_DEMO=1/true
+     *  2) Môi trường localhost & APP_ENV=local
+     *  3) CSDL cô lập (SQLite cục bộ hoặc schema db_bakemate_demo* / db_bakemate_qa*), tuyệt đối không phải db_bakemate thật.
+     */
+    public static function isLocalDemoMode(?PDO $pdo = null): bool
+    {
+        $flag = strtolower(trim((string) (class_exists('Env') ? Env::get('BAKEMATE_LOCAL_DEMO', '') : (getenv('BAKEMATE_LOCAL_DEMO') ?: ''))));
+        if (!in_array($flag, ['1', 'true', 'yes', 'on'], true)) {
+            return false;
+        }
+
+        $appEnv = strtolower(trim((string) (class_exists('Env') ? Env::get('APP_ENV', 'local') : (getenv('APP_ENV') ?: 'local'))));
+        if ($appEnv !== 'local') {
+            return false;
+        }
+
+        $dbCfg = require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'database.php';
+        if (strtolower(trim((string) ($dbCfg['mode'] ?? ''))) !== 'localhost') {
+            return false;
+        }
+
+        if ($pdo !== null) {
+            $driver = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+            if ($driver === 'sqlite') {
+                return true;
+            }
+            if ($driver === 'mysql') {
+                try {
+                    $activeDb = strtolower(trim((string) $pdo->query('SELECT DATABASE()')->fetchColumn()));
+                    return preg_match('/^db_bakemate_(?:demo|qa)[a-z0-9_]*$/', $activeDb) === 1;
+                } catch (Throwable) {
+                    return false;
+                }
+            }
+            return false;
+        }
+
+        $reqDriver = strtolower(trim((string) (class_exists('Env') ? Env::get('DB_DRIVER', '') : (getenv('DB_DRIVER') ?: ''))));
+        if ($reqDriver === 'sqlite') {
+            return true;
+        }
+        $cfgDbName = strtolower(trim((string) ($dbCfg['dbname'] ?? '')));
+        if (preg_match('/^db_bakemate_(?:demo|qa)[a-z0-9_]*$/', $cfgDbName) === 1) {
+            return true;
+        }
+        if (class_exists('Database')) {
+            try {
+                return Database::getActiveDriver() === 'sqlite';
+            } catch (Throwable) {
+                return false;
+            }
+        }
+        return false;
+    }
+
     public static function basePath(): string
     {
         $configured = rtrim((string) Env::get('APP_URL', ''), '/');

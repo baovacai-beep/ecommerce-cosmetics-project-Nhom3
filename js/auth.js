@@ -657,12 +657,12 @@
     };
   }
 
-  // ==================== SUPER ADMIN: CẤP QUYỀN & MỞ KHÓA ====================
+  // ==================== ADMIN: CẤP QUYỀN & MỞ KHÓA ====================
 
   function createAdminAccountBySuperAdmin({ fullName, email, phone, password }) {
     const current = getCurrentUser();
-    if (!current || current.role !== "admin" || !current.isSuperAdmin) {
-      return { success: false, message: "Chỉ Super Admin mới có quyền cấp tài khoản quản trị." };
+    if (!current || current.role !== "admin") {
+      return { success: false, message: "Chỉ Quản trị viên mới có quyền cấp tài khoản quản trị." };
     }
     const cleanName = String(fullName || "").trim();
     const cleanEmail = String(email || "").trim().toLowerCase();
@@ -691,7 +691,7 @@
     };
     users.push(newAdmin);
     saveUsers(users);
-    logSecurityAlert(current.email, `Super Admin đã cấp quyền tài khoản quản trị mới cho ${cleanEmail}.`);
+    logSecurityAlert(current.email, `Quản trị viên đã cấp quyền tài khoản quản trị mới cho ${cleanEmail}.`);
     return { success: true, user: newAdmin, message: `Đã cấp tài khoản Quản trị viên cho ${cleanEmail}.` };
   }
 

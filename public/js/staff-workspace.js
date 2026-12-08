@@ -225,21 +225,20 @@
     newQtyEl?.addEventListener("input", syncStockDiffPreview);
     ws.attachDirtyTracking(stockForm);
 
-    document.querySelectorAll(".js-staff-open-stock").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (!stockForm) return;
-        stockForm.reset();
-        document.getElementById("ss-product-id").value = btn.dataset.productId || "0";
-        document.getElementById("ss-option-index").value = btn.dataset.optionIndex || "0";
-        document.getElementById("ss-prod-name").textContent = btn.dataset.name || "—";
-        document.getElementById("ss-variant-label").textContent = btn.dataset.variant || "—";
-        document.getElementById("ss-sku").textContent = btn.dataset.sku || "—";
-        if (oldQtyEl) oldQtyEl.textContent = btn.dataset.stock || "0";
-        if (newQtyEl) newQtyEl.value = btn.dataset.stock || "0";
-        syncStockDiffPreview();
-        ws.markFormDirty(stockForm, false);
-        ws.openModal("staff-stock-modal");
-      });
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest(".js-staff-open-stock");
+      if (!btn || !stockForm) return;
+      stockForm.reset();
+      document.getElementById("ss-product-id").value = btn.dataset.productId || "0";
+      document.getElementById("ss-option-index").value = btn.dataset.optionIndex || "0";
+      document.getElementById("ss-prod-name").textContent = btn.dataset.name || "—";
+      document.getElementById("ss-variant-label").textContent = btn.dataset.variant || "—";
+      document.getElementById("ss-sku").textContent = btn.dataset.sku || "—";
+      if (oldQtyEl) oldQtyEl.textContent = btn.dataset.stock || "0";
+      if (newQtyEl) newQtyEl.value = btn.dataset.stock || "0";
+      syncStockDiffPreview();
+      ws.markFormDirty(stockForm, false);
+      ws.openModal("staff-stock-modal");
     });
 
     stockForm?.addEventListener("submit", async (e) => {
@@ -271,7 +270,7 @@
         await ws.closeModal("staff-stock-modal", true);
         app.showToast(res.message, "success");
 
-        // Cập nhật đồng bộ trên bảng tồn kho và nút bấm
+        // Cập nhật đồng bộ trên bảng tồn kho, nút bấm, KPI và bảng cảnh báo Tổng quan
         const row = document.querySelector(`.js-staff-stock-row[data-product-id="${pid}"][data-option-index="${optIdx}"]`);
         if (row) {
           row.dataset.level = qty <= 0 ? "out" : (qty <= 10 ? "low" : "in");
@@ -283,6 +282,7 @@
         document.querySelectorAll(`.js-staff-open-stock[data-product-id="${pid}"][data-option-index="${optIdx}"]`).forEach((b) => {
           b.dataset.stock = String(qty);
         });
+        syncOverviewLowStock();
         filterStock(false);
       } catch (err) {
         app.showToast(err.message, "error");
@@ -291,6 +291,61 @@
         ws.setButtonLoading(submitBtn, false);
       }
     });
+
+    function syncOverviewLowStock() {
+      const lowRows = stockRows.filter((r) => r.dataset.level === "low");
+      const lowCount = lowRows.length;
+      const kpiEl = document.getElementById("staff-kpi-low-stock");
+      if (kpiEl) kpiEl.textContent = String(lowCount);
+      const navBadge = document.getElementById("staff-nav-low-stock");
+      if (navBadge) {
+        navBadge.textContent = String(lowCount);
+        navBadge.hidden = lowCount <= 0;
+      }
+      const wrap = document.getElementById("staff-overview-low-stock-wrap");
+      if (!wrap) return;
+      if (lowCount === 0) {
+        wrap.innerHTML = '<div class="bm-empty-state">Không có biến thể nào còn từ 1 đến 10 sản phẩm.</div>';
+        return;
+      }
+      const items = lowRows.slice(0, 8).map((r) => {
+        const b = r.querySelector(".js-staff-open-stock");
+        return {
+          pid: b?.dataset.productId || "0",
+          opt: b?.dataset.optionIndex || "0",
+          name: b?.dataset.name || "",
+          variant: b?.dataset.variant || "",
+          sku: b?.dataset.sku || "",
+          stock: Number(b?.dataset.stock || 0),
+        };
+      });
+      wrap.innerHTML = `
+        <div class="bm-table-scroll">
+          <table>
+            <thead><tr><th>Sản phẩm &amp; Quy cách</th><th>Tồn</th><th style="text-align:right;">Cập nhật</th></tr></thead>
+            <tbody>
+              ${items.map((lv) => `
+                <tr>
+                  <td>
+                    <strong>${ws.escapeHtml(lv.name)}</strong>
+                    <div style="font-size:12px;color:#8c6f5a;">${ws.escapeHtml(lv.sku)} · ${ws.escapeHtml(lv.variant)}</div>
+                  </td>
+                  <td><span class="bm-badge bm-badge--${lv.stock <= 0 ? "red" : "amber"}">${lv.stock}</span></td>
+                  <td style="text-align:right;">
+                    <button type="button" class="btn btn--outline btn--sm js-staff-open-stock"
+                      data-product-id="${ws.escapeHtml(lv.pid)}"
+                      data-option-index="${ws.escapeHtml(lv.opt)}"
+                      data-name="${ws.escapeHtml(lv.name)}"
+                      data-variant="${ws.escapeHtml(lv.variant)}"
+                      data-sku="${ws.escapeHtml(lv.sku)}"
+                      data-stock="${lv.stock}">Nhập kho</button>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>`;
+    }
 
     // 3. Bộ lọc + phân trang Hỗ trợ khách hàng
     const contactRows = Array.from(document.querySelectorAll(".js-staff-contact-row"));
@@ -356,6 +411,7 @@
       e.preventDefault();
       const submitBtn = document.getElementById("sc-submit-btn");
       ws.setButtonLoading(submitBtn, true, "Đang lưu...");
+      contactForm.setAttribute("aria-busy", "true");
       try {
         const res = await app.postJson("staff", "ajaxReplyContact", {
           contact_id: Number(document.getElementById("sc-contact-id").value),
@@ -369,6 +425,7 @@
       } catch (err) {
         app.showToast(err.message, "error");
       } finally {
+        contactForm.removeAttribute("aria-busy");
         ws.setButtonLoading(submitBtn, false);
       }
     });

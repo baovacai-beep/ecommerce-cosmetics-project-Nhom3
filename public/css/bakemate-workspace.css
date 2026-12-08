@@ -804,18 +804,21 @@ body.bm-workspace-body .admin-notice-topbar {
   border-radius: 10px;
 }
 
-.bm-admin-workspace table {
+.bm-admin-workspace table,
+.bm-ws-modal table {
   width: 100%;
   border-collapse: collapse;
   background: #fff;
 }
 
-.bm-admin-workspace table thead tr {
+.bm-admin-workspace table thead tr,
+.bm-ws-modal table thead tr {
   background: var(--bm-cream);
   border-bottom: 1px solid var(--bm-line);
 }
 
-.bm-admin-workspace table th {
+.bm-admin-workspace table th,
+.bm-ws-modal table th {
   padding: 11px 12px;
   font-size: 11.5px;
   font-weight: 800;
@@ -826,7 +829,8 @@ body.bm-workspace-body .admin-notice-topbar {
   text-align: left;
 }
 
-.bm-admin-workspace table td {
+.bm-admin-workspace table td,
+.bm-ws-modal table td {
   padding: 11px 12px;
   font-size: 13.5px;
   line-height: 1.45;
@@ -834,11 +838,13 @@ body.bm-workspace-body .admin-notice-topbar {
   border-bottom: 1px solid var(--bm-line-soft);
 }
 
-.bm-admin-workspace table tbody tr:hover {
+.bm-admin-workspace table tbody tr:hover,
+.bm-ws-modal table tbody tr:hover {
   background: #fffcf6;
 }
 
-.bm-admin-workspace table tbody tr:last-child td {
+.bm-admin-workspace table tbody tr:last-child td,
+.bm-ws-modal table tbody tr:last-child td {
   border-bottom: 0;
 }
 

@@ -156,14 +156,18 @@ class RecipeController extends Controller
         $in = $this->jsonInput();
         $recipeId = (int) ($in['recipe_id'] ?? 0);
         $key = trim((string) ($in['ingredient_key'] ?? ''));
-        $owned = !empty($in['owned']);
+        $owned = array_key_exists('owned', $in) ? Model::parseBoolFlagStrict($in['owned']) : false;
 
-        if ($recipeId <= 0 || $key === '') {
+        if ($recipeId <= 0 || $key === '' || $owned === null) {
             $this->jsonResponse('error', 400, [], 'Thông tin nguyên liệu không hợp lệ.');
         }
 
         $recipeModel = $this->model('RecipeModel');
         $user = Rbac::currentUser();
+        $recipe = $recipeModel->getRecipeDetail($recipeId, null, $user ? (int) $user['id'] : null);
+        if (!$recipe || (empty($recipe['is_published']) && ($user['role'] ?? '') !== 'admin')) {
+            $this->jsonResponse('error', 404, [], 'Không tìm thấy công thức.');
+        }
         $recipeModel->setPantryItem($user ? (int) $user['id'] : null, $recipeId, $key, $owned);
         $this->jsonResponse('success', 200, ['owned' => $owned], $owned ? 'Đã đánh dấu nguyên liệu sẵn có tại bếp.' : 'Đã bỏ đánh dấu sẵn có.');
     }

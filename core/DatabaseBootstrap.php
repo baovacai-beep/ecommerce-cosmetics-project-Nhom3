@@ -302,6 +302,12 @@ class DatabaseBootstrap
     public static function ensureLocalIntegrity(PDO $pdo, array $cfg, bool $forceRepair = false): array
     {
         $actions = [];
+        $mode = strtolower(trim((string) ($cfg['mode'] ?? 'localhost')));
+        $appEnv = strtolower(trim((string) (class_exists('Env') ? Env::get('APP_ENV', 'local') : 'local')));
+        if ($mode === 'hosting' || $appEnv === 'production') {
+            return $actions;
+        }
+
         $driver = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
 
         $hasUsersTable = false;
@@ -320,11 +326,19 @@ class DatabaseBootstrap
             if ($driver === 'sqlite') {
                 self::importSqliteSchema($pdo);
                 $actions[] = 'imported_sqlite_schema';
-            } else {
+            } elseif ($forceRepair) {
                 $srv = self::connectServer($cfg);
                 self::importSchema($srv, (string) ($cfg['dbname'] ?? 'db_bakemate'));
                 $actions[] = 'imported_full_schema';
+            } else {
+                return $actions;
             }
+        }
+
+        // Ở chế độ khởi động thường ($forceRepair = false), tuyệt đối không tự chèn/sửa tài khoản mẫu trên CSDL thật;
+        // chỉ cho phép tự đồng bộ tài khoản mẫu khi đang ở chế độ Demo cục bộ được bật chủ động (App::isLocalDemoMode).
+        if (!$forceRepair && (!class_exists('App') || !App::isLocalDemoMode($pdo))) {
+            return $actions;
         }
 
         $seedUsers = self::extractSeedUsers();
@@ -364,11 +378,10 @@ class DatabaseBootstrap
             $curHash = (string) ($existing['password_hash'] ?? '');
             $isCorruptHash = !str_starts_with($curHash, '$2y$') || strlen($curHash) !== 60;
             $isLegacySeedHash = in_array($curHash, self::LEGACY_BAD_HASHES, true);
-            $roleMismatch = (string) ($existing['role'] ?? '') !== $seed['role'];
 
-            if ($forceRepair || $isCorruptHash || $isLegacySeedHash || $roleMismatch) {
+            if ($forceRepair) {
                 $upd = $pdo->prepare(
-                    'UPDATE users SET password_hash = ?, role = ?, failed_attempts = 0, lock_until = NULL, token_version = 1 WHERE id = ?'
+                    'UPDATE users SET password_hash = ?, role = ?, failed_attempts = 0, lock_until = NULL, token_version = token_version + 1 WHERE id = ?'
                 );
                 $upd->execute([
                     $seed['password_hash'],
@@ -376,6 +389,16 @@ class DatabaseBootstrap
                     (int) $existing['id'],
                 ]);
                 $actions[] = "repaired:{$email}";
+            } elseif ($isCorruptHash || $isLegacySeedHash) {
+                // Khởi động thường chỉ sửa hash hỏng/lỗi thời; tuyệt đối không tự đổi role hay mở khóa tài khoản.
+                $upd = $pdo->prepare(
+                    'UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?'
+                );
+                $upd->execute([
+                    $seed['password_hash'],
+                    (int) $existing['id'],
+                ]);
+                $actions[] = "repaired_hash:{$email}";
             }
         }
 

@@ -498,14 +498,14 @@ class OrderModel extends Model
                 $vStmt->execute([$pid, $optIdx]);
                 $vRow = $vStmt->fetch();
                 if (!$vRow || (int) $vRow['stock_qty'] < $qty) {
-                    throw new RuntimeException('Sản phẩm "' . ($it['name'] ?? '') . '" không đủ số lượng tồn kho.');
+                    throw new DomainException('Sản phẩm "' . ($it['name'] ?? '') . '" không đủ số lượng tồn kho.');
                 }
 
                 // Trừ tồn kho an toàn bằng câu SQL atomic
                 $deduct = $this->db->prepare('UPDATE product_variants SET stock_qty = stock_qty - ? WHERE id = ? AND stock_qty >= ?');
                 $deduct->execute([$qty, (int) $vRow['id'], $qty]);
                 if ($deduct->rowCount() !== 1) {
-                    throw new RuntimeException('Không thể trừ tồn kho cho "' . $vRow['name'] . '".');
+                    throw new DomainException('Không thể trừ tồn kho cho "' . $vRow['name'] . '".');
                 }
 
                 $unitPrice = (int) $vRow['price'];
@@ -595,7 +595,7 @@ class OrderModel extends Model
                     $couponUpdate = $this->db->prepare('UPDATE coupons SET used_count = used_count + 1 WHERE id = ? AND used_count < usage_limit');
                     $couponUpdate->execute([(int) $disc['details'][$sc]['id']]);
                     if ($couponUpdate->rowCount() !== 1) {
-                        throw new RuntimeException('Mã ưu đãi vừa hết lượt sử dụng. Vui lòng thử lại đơn hàng.');
+                        throw new DomainException('Mã ưu đãi vừa hết lượt sử dụng. Vui lòng thử lại đơn hàng.');
                     }
                 }
             }
@@ -612,9 +612,17 @@ class OrderModel extends Model
             }
 
             $this->db->commit();
-        } catch (Throwable $e) {
-            $this->db->rollBack();
+        } catch (DomainException|InvalidArgumentException $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             return ['ok' => false, 'code' => 409, 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('OrderModel::placeOrder failed [' . get_class($e) . ' code=' . (string) $e->getCode() . ']');
+            return ['ok' => false, 'code' => 500, 'message' => 'Không thể xử lý đơn hàng lúc này. Vui lòng thử lại sau.'];
         }
 
         // Lưu phiên đơn vừa đặt cho Guest xem lại hóa đơn & theo dõi đơn
@@ -948,6 +956,12 @@ class OrderModel extends Model
 
             if ($newStatus === 'cancelled' && $currentStatus !== 'cancelled') {
                 $this->restoreOrderStockInTx($orderId);
+                $this->db->prepare(
+                    "UPDATE order_cancel_requests SET status = 'approved', admin_note = COALESCE(NULLIF(admin_note, ''), ?) WHERE order_id = ? AND status = 'pending'"
+                )->execute([
+                    $note !== '' ? $note : 'Đơn hàng đã được hủy trực tiếp.',
+                    $orderId,
+                ]);
             }
 
             // Không tự động gán payment_status = paid khi hoàn tất giao hàng;
@@ -959,7 +973,8 @@ class OrderModel extends Model
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            return ['ok' => false, 'message' => $e->getMessage()];
+            error_log('OrderModel::updateOrderStatus failed [' . get_class($e) . ' code=' . (string) $e->getCode() . ']');
+            return ['ok' => false, 'message' => 'Không thể cập nhật trạng thái đơn hàng lúc này. Vui lòng thử lại sau.'];
         }
 
         return ['ok' => true, 'status' => $newStatus, 'payment_status' => $order['payment_status'] ?? 'unpaid', 'message' => 'Đã cập nhật trạng thái đơn hàng thành công.'];
@@ -1045,15 +1060,71 @@ class OrderModel extends Model
         };
     }
 
+    private static function gatewayProviderFamily(string $gateway): string
+    {
+        return match ($gateway) {
+            'sepay_live', 'sepay_webhook' => 'sepay',
+            'casso_live', 'casso_webhook', 'casso_vietqr' => 'casso',
+            'vnpay', 'vnpay_ipn' => 'vnpay',
+            'vnpay_local_sandbox' => 'vnpay_local_sandbox',
+            'simulation_fallback' => 'simulation_fallback',
+            default => '',
+        };
+    }
+
     public function markOrderPaid(int $orderId, ?array $txRecord = null, ?array $actor = null): array
     {
         if ($orderId <= 0) {
             return ['ok' => false, 'message' => 'Mã đơn hàng không hợp lệ.'];
         }
 
-        $extId = $txRecord !== null ? trim((string) ($txRecord['external_tx_id'] ?? '')) : '';
-        if ($extId !== '' && !$this->tableExists('payment_transactions')) {
-            $this->ensurePaymentTransactionsTable();
+        $isManual = ($txRecord === null);
+        $extId = '';
+        $gateway = '';
+        $txAmount = null;
+        $recordOrderCode = '';
+
+        if (!$isManual) {
+            $rawExtId = $txRecord['external_tx_id'] ?? null;
+            if (!is_scalar($rawExtId) || is_bool($rawExtId)) {
+                return ['ok' => false, 'message' => 'Mã giao dịch từ cổng thanh toán không đúng định dạng.'];
+            }
+            $extId = trim((string) $rawExtId);
+            if ($extId === '' || $extId === '0' || mb_strlen($extId, 'UTF-8') > 120) {
+                return ['ok' => false, 'message' => 'Thiếu mã giao dịch hợp lệ từ cổng thanh toán.'];
+            }
+
+            $rawGateway = $txRecord['gateway'] ?? null;
+            if (!is_scalar($rawGateway) || is_bool($rawGateway)) {
+                return ['ok' => false, 'message' => 'Cổng thanh toán không hợp lệ.'];
+            }
+            $gateway = strtolower(trim((string) $rawGateway));
+            $bankGateways = ['sepay_live', 'sepay_webhook', 'casso_live', 'casso_webhook', 'casso_vietqr', 'simulation_fallback'];
+            $vnpayGateways = ['vnpay', 'vnpay_ipn', 'vnpay_local_sandbox'];
+            $demoGateways = ['simulation_fallback', 'vnpay_local_sandbox'];
+            if (!in_array($gateway, array_merge($bankGateways, $vnpayGateways), true)) {
+                return ['ok' => false, 'message' => 'Cổng thanh toán không hợp lệ hoặc không được hỗ trợ đối soát tự động.'];
+            }
+            if (in_array($gateway, $demoGateways, true) && (!class_exists('App') || !App::isLocalDemoMode($this->db))) {
+                return ['ok' => false, 'message' => 'Cổng thanh toán mô phỏng bị vô hiệu hóa ngoài môi trường Demo cục bộ được bật chủ động.'];
+            }
+
+            $rawOrderCode = $txRecord['order_code'] ?? null;
+            if (!is_scalar($rawOrderCode) || is_bool($rawOrderCode)) {
+                return ['ok' => false, 'message' => 'Thiếu mã đơn hàng đối chiếu hợp lệ từ cổng thanh toán.'];
+            }
+            $recordOrderCode = trim((string) $rawOrderCode);
+            if ($recordOrderCode === '') {
+                return ['ok' => false, 'message' => 'Thiếu mã đơn hàng đối chiếu hợp lệ từ cổng thanh toán.'];
+            }
+
+            $txAmount = Model::parseStrictVndAmount($txRecord['amount'] ?? null, true);
+            if ($txAmount === null) {
+                return ['ok' => false, 'message' => 'Số tiền giao dịch không hợp lệ (phải là số nguyên VND không âm trong giới hạn hệ thống).'];
+            }
+            if (!$this->tableExists('payment_transactions')) {
+                $this->ensurePaymentTransactionsTable();
+            }
         }
 
         $startedTx = false;
@@ -1063,7 +1134,7 @@ class OrderModel extends Model
         }
 
         try {
-            $check = $this->db->prepare('SELECT id, order_code, total_amount, status, payment_method, payment_status FROM orders WHERE id = ?' . $this->forUpdateSuffix());
+            $check = $this->db->prepare('SELECT id, order_code, total_amount, status, payment_method, ewallet_provider, payment_status FROM orders WHERE id = ?' . $this->forUpdateSuffix());
             $check->execute([$orderId]);
             $order = $check->fetch();
             if (!$order) {
@@ -1079,15 +1150,55 @@ class OrderModel extends Model
                 }
                 return ['ok' => false, 'message' => 'Không thể xác nhận đã thu tiền cho đơn hàng đã hủy.'];
             }
-            if ($extId === '' && $order['payment_status'] !== 'paid' && !self::canManuallyConfirmPayment($order)) {
+            if ($isManual && $order['payment_status'] !== 'paid' && !self::canManuallyConfirmPayment($order)) {
                 if ($startedTx) {
                     $this->db->rollBack();
                 }
                 return ['ok' => false, 'message' => 'Đơn hàng chưa đủ điều kiện xác nhận thu tiền thủ công.'];
             }
 
-            if ($extId !== '') {
-                $dupStmt = $this->db->prepare('SELECT order_id FROM payment_transactions WHERE external_tx_id = ? LIMIT 1');
+            if (!$isManual) {
+                $orderTotal = (int) $order['total_amount'];
+                $orderMethod = strtolower((string) ($order['payment_method'] ?? ''));
+                $orderProvider = strtolower(trim((string) ($order['ewallet_provider'] ?? '')));
+                $isVnpayGateway = str_starts_with($gateway, 'vnpay');
+
+                if (strcasecmp($recordOrderCode, (string) $order['order_code']) !== 0) {
+                    if ($startedTx) {
+                        $this->db->rollBack();
+                    }
+                    return ['ok' => false, 'message' => 'Mã đơn hàng trong giao dịch thanh toán không khớp với đơn hàng cần xác nhận.'];
+                }
+
+                if ($isVnpayGateway) {
+                    if ($orderMethod !== 'ewallet' || $orderProvider !== 'vnpay') {
+                        if ($startedTx) {
+                            $this->db->rollBack();
+                        }
+                        return ['ok' => false, 'message' => 'Đơn hàng ví điện tử chưa gắn cổng VNPay hợp lệ.'];
+                    }
+                    if ($txAmount !== $orderTotal) {
+                        if ($startedTx) {
+                            $this->db->rollBack();
+                        }
+                        return ['ok' => false, 'message' => 'Số tiền giao dịch VNPay phải khớp chính xác tổng giá trị đơn hàng.'];
+                    }
+                } else {
+                    if ($orderMethod !== 'vietqr') {
+                        if ($startedTx) {
+                            $this->db->rollBack();
+                        }
+                        return ['ok' => false, 'message' => 'Phương thức thanh toán của đơn hàng không khớp đối soát chuyển khoản VietQR.'];
+                    }
+                    if ($orderTotal > 0 && $txAmount < $orderTotal) {
+                        if ($startedTx) {
+                            $this->db->rollBack();
+                        }
+                        return ['ok' => false, 'message' => 'Số tiền giao dịch không đủ so với tổng giá trị đơn hàng.'];
+                    }
+                }
+
+                $dupStmt = $this->db->prepare('SELECT order_id, gateway FROM payment_transactions WHERE external_tx_id = ? LIMIT 1');
                 $dupStmt->execute([$extId]);
                 $dupRow = $dupStmt->fetch();
                 if ($dupRow) {
@@ -1096,6 +1207,14 @@ class OrderModel extends Model
                             $this->db->rollBack();
                         }
                         return ['ok' => false, 'message' => 'Mã giao dịch ngân hàng ' . $extId . ' đã được sử dụng cho một đơn hàng khác.'];
+                    }
+                    $existingFamily = self::gatewayProviderFamily(strtolower(trim((string) ($dupRow['gateway'] ?? ''))));
+                    $incomingFamily = self::gatewayProviderFamily($gateway);
+                    if ($existingFamily === '' || $existingFamily !== $incomingFamily) {
+                        if ($startedTx) {
+                            $this->db->rollBack();
+                        }
+                        return ['ok' => false, 'message' => 'Mã giao dịch ' . $extId . ' xung đột cổng thanh toán đã ghi nhận trước đó.'];
                     }
                     if ($order['payment_status'] !== 'paid') {
                         $this->db->prepare("UPDATE orders SET payment_status = 'paid' WHERE id = ?")->execute([$orderId]);
@@ -1110,18 +1229,28 @@ class OrderModel extends Model
                     'INSERT INTO payment_transactions (order_id, gateway, external_tx_id, amount, description, raw_payload, paid_at)
                      VALUES (?, ?, ?, ?, ?, ?, ?)'
                 );
-                $ins->execute([
-                    $orderId,
-                    trim((string) ($txRecord['gateway'] ?? 'vietqr')) ?: 'vietqr',
-                    $extId,
-                    max(0, (int) ($txRecord['amount'] ?? $order['total_amount'])),
-                    mb_substr(trim((string) ($txRecord['description'] ?? '')), 0, 500, 'UTF-8') ?: null,
-                    isset($txRecord['raw_payload']) ? (string) $txRecord['raw_payload'] : null,
-                    !empty($txRecord['paid_at']) ? (string) $txRecord['paid_at'] : date('Y-m-d H:i:s'),
-                ]);
+                try {
+                    $ins->execute([
+                        $orderId,
+                        $gateway,
+                        $extId,
+                        $txAmount,
+                        mb_substr(trim((string) ($txRecord['description'] ?? '')), 0, 500, 'UTF-8') ?: null,
+                        isset($txRecord['raw_payload']) ? (string) $txRecord['raw_payload'] : null,
+                        !empty($txRecord['paid_at']) ? (string) $txRecord['paid_at'] : date('Y-m-d H:i:s'),
+                    ]);
+                } catch (PDOException $dupEx) {
+                    if ((string) $dupEx->getCode() === '23000') {
+                        if ($startedTx) {
+                            $this->db->rollBack();
+                        }
+                        return ['ok' => false, 'message' => 'Mã giao dịch ' . $extId . ' đã được ghi nhận bởi tiến trình khác.'];
+                    }
+                    throw $dupEx;
+                }
             }
 
-            if ($order['payment_status'] === 'paid' && $extId === '') {
+            if ($order['payment_status'] === 'paid' && $isManual) {
                 if ($startedTx) {
                     $this->db->commit();
                 }
@@ -1133,7 +1262,7 @@ class OrderModel extends Model
                 $orderId,
                 (string) $order['status'],
                 (string) $order['status'],
-                $extId !== '' ? ('Xác nhận thanh toán tự động (' . $extId . ')') : 'Xác nhận đã thu tiền đơn hàng',
+                !$isManual ? ('Xác nhận thanh toán tự động (' . $extId . ')') : 'Xác nhận đã thu tiền đơn hàng',
                 $actor
             );
             if ($startedTx) {
@@ -1144,7 +1273,8 @@ class OrderModel extends Model
             if ($startedTx && $this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            return ['ok' => false, 'message' => $e->getMessage()];
+            error_log('OrderModel::markOrderPaid failed [' . get_class($e) . ' code=' . (string) $e->getCode() . ']');
+            return ['ok' => false, 'message' => 'Không thể xác nhận thanh toán lúc này. Vui lòng thử lại sau.'];
         }
     }
 
@@ -1214,6 +1344,11 @@ class OrderModel extends Model
             $status = $decision === 'approve' ? 'approved' : 'rejected';
             $prevOrderStatus = (string) $order['status'];
 
+            if ($status === 'rejected' && $prevOrderStatus === 'cancelled') {
+                $this->db->rollBack();
+                return ['ok' => false, 'message' => 'Đơn hàng đã bị hủy trước đó nên không thể từ chối yêu cầu hủy.'];
+            }
+
             if ($status === 'approved') {
                 if (in_array($prevOrderStatus, ['shipping', 'completed'], true)) {
                     $this->db->rollBack();
@@ -1244,7 +1379,8 @@ class OrderModel extends Model
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            return ['ok' => false, 'message' => $e->getMessage()];
+            error_log('OrderModel::handleCancelRequest failed [' . get_class($e) . ' code=' . (string) $e->getCode() . ']');
+            return ['ok' => false, 'message' => 'Không thể xử lý yêu cầu hủy đơn lúc này. Vui lòng thử lại sau.'];
         }
     }
 }
