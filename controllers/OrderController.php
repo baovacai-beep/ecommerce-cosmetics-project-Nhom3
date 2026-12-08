@@ -8,14 +8,19 @@ class OrderController extends Controller
     public function cart(): void
     {
         $orderModel = $this->model('OrderModel');
+        $contentModel = $this->model('ContentModel');
         $user = Rbac::currentUser();
         $uid = $user ? (int) $user['id'] : null;
         $summary = $orderModel->getCartSummary($uid, false);
+        $crossSellProducts = $orderModel->getCartCrossSellProducts($uid, 4);
+        $wishlistIds = $contentModel->getWishlistIds($uid);
 
         $this->view('pages/cart', [
             'pageTitle' => 'Giỏ hàng | BakeMate',
             'activeNav' => 'cart',
             'summary' => $summary,
+            'crossSellProducts' => $crossSellProducts,
+            'wishlistIds' => $wishlistIds,
         ]);
     }
 
@@ -34,6 +39,10 @@ class OrderController extends Controller
             'activeNav' => 'cart',
             'summary' => $summary,
             'addresses' => $addresses,
+            'addressesJson' => json_encode(array_values($addresses), JSON_UNESCAPED_UNICODE),
+            'vnpayIsLive' => VnPayService::isConfigured(),
+            'bankVerifyIsLive' => SePayService::isConfigured() || (trim((string) (CassoService::getConfig()['api_key'] ?? '')) !== ''),
+            'isLocalDemoMode' => App::isLocalDemoMode($orderModel->getConnection()),
             'locationsJson' => json_encode(ShippingService::VN_LOCATIONS, JSON_UNESCAPED_UNICODE),
             'shippingZonesJson' => json_encode(ShippingService::SHIPPING_ZONES, JSON_UNESCAPED_UNICODE),
         ]);
@@ -94,6 +103,9 @@ class OrderController extends Controller
             'vnpayRetryUrl' => $vnpayRetryUrl,
             'vnpayNotice' => trim((string) ($_GET['vnpay_msg'] ?? '')),
             'vnpayStatus' => trim((string) ($_GET['vnpay'] ?? '')),
+            'vnpayIsLive' => VnPayService::isConfigured(),
+            'bankVerifyIsLive' => SePayService::isConfigured() || (trim((string) (CassoService::getConfig()['api_key'] ?? '')) !== ''),
+            'isLocalDemoMode' => App::isLocalDemoMode($orderModel->getConnection()),
             'cassoPollSec' => CassoService::getConfig()['poll_cache_ttl_sec'] + 1,
         ]);
     }
@@ -210,18 +222,69 @@ class OrderController extends Controller
         $this->jsonResponse('success', 200, ['summary' => $summary, 'cart_count' => $summary['total_count']], 'Đã cập nhật lựa chọn.');
     }
 
-    public function ajaxApplyCoupon(): void
+    public function ajaxCartSelectGroup(): void
     {
         $this->requirePostJson();
         $in = $this->jsonInput();
-        $code = trim((string) ($in['code'] ?? ''));
+        $group = trim((string) ($in['recipe_group_id'] ?? ''));
+        $selected = !empty($in['selected']);
 
         $orderModel = $this->model('OrderModel');
         $user = Rbac::currentUser();
         $uid = $user ? (int) $user['id'] : null;
 
+        $orderModel->setGroupSelection($uid, $group, $selected);
+        $summary = $orderModel->getCartSummary($uid);
+        $this->jsonResponse('success', 200, ['summary' => $summary, 'cart_count' => $summary['total_count']], 'Đã cập nhật lựa chọn nhóm sản phẩm.');
+    }
+
+    public function ajaxCartRemoveSelected(): void
+    {
+        $this->requirePostJson();
+        $orderModel = $this->model('OrderModel');
+        $user = Rbac::currentUser();
+        $uid = $user ? (int) $user['id'] : null;
+
+        $res = $orderModel->removeSelectedItems($uid);
+        if (empty($res['ok'])) {
+            $this->jsonResponse('error', 400, [], (string) $res['message']);
+        }
+        $summary = $orderModel->getCartSummary($uid);
+        $this->jsonResponse('success', 200, ['summary' => $summary, 'cart_count' => $summary['total_count']], (string) $res['message']);
+    }
+
+    public function ajaxCartClear(): void
+    {
+        $this->requirePostJson();
+        $orderModel = $this->model('OrderModel');
+        $user = Rbac::currentUser();
+        $uid = $user ? (int) $user['id'] : null;
+
+        $res = $orderModel->clearCart($uid);
+        $summary = $orderModel->getCartSummary($uid);
+        $this->jsonResponse('success', 200, ['summary' => $summary, 'cart_count' => 0], (string) $res['message']);
+    }
+
+    public function ajaxApplyCoupon(): void
+    {
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $code = trim((string) ($in['code'] ?? ''));
+        $email = trim((string) ($in['customer_email'] ?? ''));
+        $phone = trim((string) ($in['customer_phone'] ?? ''));
+
+        $orderModel = $this->model('OrderModel');
+        $user = Rbac::currentUser();
+        $uid = $user ? (int) $user['id'] : null;
+        if ($email === '' && $user && !empty($user['email'])) {
+            $email = (string) $user['email'];
+        }
+        if ($phone === '' && $user && !empty($user['phone'])) {
+            $phone = (string) $user['phone'];
+        }
+
         $summary = $orderModel->getCartSummary($uid, true);
-        $res = $orderModel->applyCouponCode($code, (int) $summary['selected_subtotal']);
+        $res = $orderModel->applyCouponCode($code, (int) $summary['selected_subtotal'], $uid, $email, $phone);
         if (!$res['ok']) {
             $this->jsonResponse('error', 422, [], $res['message']);
         }
@@ -257,11 +320,19 @@ class OrderController extends Controller
         $cur = $orderModel->getCartSummary($uid, true);
         $zone = ShippingService::resolveZone($province, $district);
         $avail = ShippingService::getAvailableMethods($zone, (bool) $cur['has_perishable']);
-        $feeInfo = ShippingService::calculateShippingFee($zone, $method, (bool) $cur['has_perishable']);
+        $effectiveMethod = $method;
+        if (empty($avail['blocked']) && !empty($avail['methods'])) {
+            $validIds = array_column($avail['methods'], 'id');
+            if (!in_array($effectiveMethod, $validIds, true)) {
+                $effectiveMethod = (string) $avail['methods'][0]['id'];
+            }
+        }
+        $feeInfo = ShippingService::calculateShippingFee($zone, $effectiveMethod, (bool) $cur['has_perishable']);
         $updated = $orderModel->getCartSummary($uid, false, $feeInfo['valid'] ? (int) $feeInfo['fee'] : 0);
 
         $this->jsonResponse('success', 200, [
             'zone' => $zone,
+            'zone_label' => (string) (ShippingService::SHIPPING_ZONES[$zone]['label'] ?? ''),
             'blocked' => $avail['blocked'] || !$feeInfo['valid'],
             'reason' => $feeInfo['valid'] ? $avail['reason'] : $feeInfo['reason'],
             'methods' => $avail['methods'],

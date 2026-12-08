@@ -38,6 +38,7 @@ $roleLabel = match ((string) ($profileUser['role'] ?? 'customer')) {
       <nav class="account-sidebar__nav">
         <a href="#section-profile-info" class="account-sidebar__link is-active">Thông tin cá nhân</a>
         <a href="#section-profile-addresses" class="account-sidebar__link">Sổ địa chỉ giao hàng (<?= count($addresses ?? []) ?>)</a>
+        <a href="#section-profile-recipes" class="account-sidebar__link">Công thức yêu thích (<span id="profile-fav-rec-nav-count"><?= count($favoriteRecipes ?? []) ?></span>)</a>
         <a href="#section-profile-password" class="account-sidebar__link">Đổi mật khẩu</a>
         <a href="<?= App::e(App::url('?c=order&a=orders')) ?>" class="account-sidebar__link">Đơn hàng của tôi</a>
         <a href="<?= App::e(App::url('?c=product&a=wishlist')) ?>" class="account-sidebar__link">Sản phẩm yêu thích</a>
@@ -155,6 +156,42 @@ $roleLabel = match ((string) ($profileUser['role'] ?? 'customer')) {
                     <button type="button" class="btn btn--outline-dark btn--sm js-addr-set-default" data-id="<?= (int) $ad['id'] ?>">Đặt làm mặc định</button>
                   <?php endif; ?>
                   <button type="button" class="btn btn--outline btn--sm js-addr-delete" data-id="<?= (int) $ad['id'] ?>" style="color:#b91c1c;border-color:#fca5a5;">Xóa</button>
+                </div>
+              </article>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+      </section>
+
+      <section class="php-card" id="section-profile-recipes" style="margin-top:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+          <div>
+            <h2 style="margin:0;color:#70452b;font-size:18px;">Công thức yêu thích</h2>
+            <p style="margin:4px 0 0;font-size:13px;color:#7c5c46;">Danh sách công thức đã lưu đồng bộ trực tiếp với Trang chủ Flipbook và Thư viện công thức.</p>
+          </div>
+          <a href="<?= App::e(App::url('?c=recipe&a=index')) ?>" class="btn btn--outline-dark btn--sm">Khám phá công thức &rarr;</a>
+        </div>
+
+        <?php $favRecs = $favoriteRecipes ?? []; ?>
+        <p id="profile-fav-recipes-empty" style="color:#7c5c46;font-size:14px;margin:0;" <?= !empty($favRecs) ? 'hidden' : '' ?>>
+          Bạn chưa lưu công thức yêu thích nào. Hãy nhấn biểu tượng trái tim trên công thức để lưu lại tại đây.
+        </p>
+        <?php if (!empty($favRecs)): ?>
+          <div class="profile-fav-recipes-grid" id="profile-fav-recipes-grid">
+            <?php foreach ($favRecs as $fr):
+              $frUrl = App::url('?c=recipe&a=detail&id=' . urlencode((string) $fr['slug']));
+            ?>
+              <article class="profile-fav-recipe-card" data-recipe-id="<?= (int) $fr['id'] ?>">
+                <a href="<?= App::e($frUrl) ?>" class="profile-fav-recipe-card__thumb">
+                  <img src="<?= App::e(App::asset((string) $fr['image_path'])) ?>" alt="<?= App::e($fr['title']) ?>" loading="lazy">
+                </a>
+                <div class="profile-fav-recipe-card__body">
+                  <a href="<?= App::e($frUrl) ?>" class="profile-fav-recipe-card__title"><?= App::e($fr['title']) ?></a>
+                  <span class="profile-fav-recipe-card__meta">&#9733; <?= App::e($fr['rating_avg'] ?? '4.8') ?> &middot; <?= App::e($fr['time_label']) ?> &middot; <?= App::e($fr['difficulty']) ?></span>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                    <a href="<?= App::e($frUrl) ?>" class="btn btn--primary btn--sm">Mở công thức</a>
+                    <button type="button" class="btn btn--outline btn--sm js-recipe-fav-btn is-active" data-recipe-id="<?= (int) $fr['id'] ?>" style="color:#b91c1c;border-color:#fca5a5;">Bỏ lưu</button>
+                  </div>
                 </div>
               </article>
             <?php endforeach; ?>

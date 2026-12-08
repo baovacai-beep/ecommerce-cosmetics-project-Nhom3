@@ -827,32 +827,58 @@ class UserModel extends Model
         $province = trim((string) ($data['province'] ?? ''));
         $district = trim((string) ($data['district'] ?? ''));
         $zoneType = ShippingService::resolveZone($province, $district);
-        $isDefault = !empty($data['is_default']) ? 1 : 0;
+        $wantDefault = !empty($data['is_default']);
 
-        if ($isDefault) {
-            $this->db->prepare('UPDATE user_addresses SET is_default = 0 WHERE user_id = ?')->execute([$userId]);
+        $this->db->beginTransaction();
+        try {
+            // Khóa dòng user và toàn bộ địa chỉ của user theo thứ tự id tăng dần để tránh tranh chấp mặc định
+            $this->db->prepare('SELECT id FROM users WHERE id = ?' . $this->forUpdateSuffix())->execute([$userId]);
+            $existingStmt = $this->db->prepare('SELECT id, is_default FROM user_addresses WHERE user_id = ? ORDER BY id ASC' . $this->forUpdateSuffix());
+            $existingStmt->execute([$userId]);
+            $existingRows = $existingStmt->fetchAll();
+
+            $hasDefault = false;
+            foreach ($existingRows as $er) {
+                if (!empty($er['is_default'])) {
+                    $hasDefault = true;
+                    break;
+                }
+            }
+            $isDefault = ($wantDefault || empty($existingRows) || !$hasDefault) ? 1 : 0;
+
+            if ($isDefault) {
+                $this->db->prepare('UPDATE user_addresses SET is_default = 0 WHERE user_id = ?')->execute([$userId]);
+            }
+
+            $stmt = $this->db->prepare(
+                'INSERT INTO user_addresses (user_id, recipient_name, phone, province, district, ward, street_address, zone_type, is_default)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $stmt->execute([
+                $userId,
+                trim((string) ($data['recipient_name'] ?? '')),
+                preg_replace('/[\s.-]/', '', trim((string) ($data['phone'] ?? ''))) ?? '',
+                $province,
+                $district,
+                trim((string) ($data['ward'] ?? '')),
+                trim((string) ($data['street_address'] ?? '')),
+                $zoneType,
+                $isDefault,
+            ]);
+
+            $newId = (int) $this->db->lastInsertId();
+            $rowStmt = $this->db->prepare('SELECT * FROM user_addresses WHERE id = ? LIMIT 1');
+            $rowStmt->execute([$newId]);
+            $saved = $rowStmt->fetch() ?: [];
+
+            $this->db->commit();
+            return $saved;
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
         }
-
-        $stmt = $this->db->prepare(
-            'INSERT INTO user_addresses (user_id, recipient_name, phone, province, district, ward, street_address, zone_type, is_default)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        );
-        $stmt->execute([
-            $userId,
-            trim((string) ($data['recipient_name'] ?? '')),
-            preg_replace('/[\s.-]/', '', trim((string) ($data['phone'] ?? ''))) ?? '',
-            $province,
-            $district,
-            trim((string) ($data['ward'] ?? '')),
-            trim((string) ($data['street_address'] ?? '')),
-            $zoneType,
-            $isDefault,
-        ]);
-
-        $newId = (int) $this->db->lastInsertId();
-        $row = $this->db->prepare('SELECT * FROM user_addresses WHERE id = ?');
-        $row->execute([$newId]);
-        return $row->fetch() ?: [];
     }
 
     public function setDefaultAddress(int $userId, int $addressId): bool
@@ -860,14 +886,26 @@ class UserModel extends Model
         if ($userId <= 0 || $addressId <= 0) {
             return false;
         }
-        $check = $this->db->prepare('SELECT id FROM user_addresses WHERE id = ? AND user_id = ? LIMIT 1');
-        $check->execute([$addressId, $userId]);
-        if (!$check->fetch()) {
-            return false;
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare('SELECT id FROM users WHERE id = ?' . $this->forUpdateSuffix())->execute([$userId]);
+            $allStmt = $this->db->prepare('SELECT id FROM user_addresses WHERE user_id = ? ORDER BY id ASC' . $this->forUpdateSuffix());
+            $allStmt->execute([$userId]);
+            $ownedIds = array_map('intval', array_column($allStmt->fetchAll(), 'id'));
+            if (!in_array($addressId, $ownedIds, true)) {
+                $this->db->rollBack();
+                return false;
+            }
+            $this->db->prepare('UPDATE user_addresses SET is_default = 0 WHERE user_id = ?')->execute([$userId]);
+            $this->db->prepare('UPDATE user_addresses SET is_default = 1 WHERE id = ? AND user_id = ?')->execute([$addressId, $userId]);
+            $this->db->commit();
+            return true;
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
         }
-        $this->db->prepare('UPDATE user_addresses SET is_default = 0 WHERE user_id = ?')->execute([$userId]);
-        $this->db->prepare('UPDATE user_addresses SET is_default = 1 WHERE id = ? AND user_id = ?')->execute([$addressId, $userId]);
-        return true;
     }
 
     public function deleteAddress(int $userId, int $addressId): bool
@@ -875,22 +913,62 @@ class UserModel extends Model
         if ($userId <= 0 || $addressId <= 0) {
             return false;
         }
-        $check = $this->db->prepare('SELECT id, is_default FROM user_addresses WHERE id = ? AND user_id = ? LIMIT 1');
-        $check->execute([$addressId, $userId]);
-        $row = $check->fetch();
-        if (!$row) {
-            return false;
-        }
-        $this->db->prepare('DELETE FROM user_addresses WHERE id = ? AND user_id = ?')->execute([$addressId, $userId]);
-        if (!empty($row['is_default'])) {
-            $nextStmt = $this->db->prepare('SELECT id FROM user_addresses WHERE user_id = ? ORDER BY id DESC LIMIT 1');
-            $nextStmt->execute([$userId]);
-            $nextId = (int) $nextStmt->fetchColumn();
-            if ($nextId > 0) {
-                $this->db->prepare('UPDATE user_addresses SET is_default = 1 WHERE id = ? AND user_id = ?')->execute([$nextId, $userId]);
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare('SELECT id FROM users WHERE id = ?' . $this->forUpdateSuffix())->execute([$userId]);
+            $allStmt = $this->db->prepare('SELECT id, is_default FROM user_addresses WHERE user_id = ? ORDER BY id ASC' . $this->forUpdateSuffix());
+            $allStmt->execute([$userId]);
+            $rows = $allStmt->fetchAll();
+
+            $target = null;
+            foreach ($rows as $r) {
+                if ((int) $r['id'] === $addressId) {
+                    $target = $r;
+                    break;
+                }
             }
+            if ($target === null) {
+                $this->db->rollBack();
+                return false;
+            }
+
+            $this->db->prepare('DELETE FROM user_addresses WHERE id = ? AND user_id = ?')->execute([$addressId, $userId]);
+
+            // Đảm bảo luôn tồn tại đúng 1 địa chỉ mặc định nếu còn ít nhất 1 địa chỉ
+            $remaining = array_values(array_filter($rows, static fn(array $r): bool => (int) $r['id'] !== $addressId));
+            if (!empty($remaining)) {
+                $hasDef = false;
+                foreach ($remaining as $rem) {
+                    if (!empty($rem['is_default'])) {
+                        $hasDef = true;
+                        break;
+                    }
+                }
+                if (!$hasDef) {
+                    $fallbackId = (int) end($remaining)['id'];
+                    $this->db->prepare('UPDATE user_addresses SET is_default = 0 WHERE user_id = ?')->execute([$userId]);
+                    $this->db->prepare('UPDATE user_addresses SET is_default = 1 WHERE id = ? AND user_id = ?')->execute([$fallbackId, $userId]);
+                }
+            }
+            $this->db->commit();
+            return true;
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
         }
-        return true;
+    }
+
+    public function getAddressByIdForUser(int $userId, int $addressId): ?array
+    {
+        if ($userId <= 0 || $addressId <= 0) {
+            return null;
+        }
+        $stmt = $this->db->prepare('SELECT * FROM user_addresses WHERE id = ? AND user_id = ? LIMIT 1');
+        $stmt->execute([$addressId, $userId]);
+        $row = $stmt->fetch();
+        return is_array($row) ? $row : null;
     }
 
     public function getAllUsers(): array

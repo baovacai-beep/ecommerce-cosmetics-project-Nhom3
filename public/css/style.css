@@ -11053,9 +11053,34 @@ textarea:focus-visible {
   background: linear-gradient(135deg, #fffdf9 0%, #fff4e3 100%);
   border: 1px solid #eadbc6;
   display: grid;
-  grid-template-columns: 1.3fr 0.7fr;
-  gap: 20px;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 22px;
   align-items: center;
+}
+.contact-location-card__map {
+  width: 100%;
+  min-width: 0;
+}
+.contact-map-embed {
+  width: 100%;
+  height: 280px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #e6d4be;
+  background: #fff8ed;
+  box-shadow: 0 10px 24px rgba(74, 46, 25, 0.08);
+}
+.contact-map-embed iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+.contact-map-fallback {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #5c402d;
+  line-height: 1.5;
 }
 .contact-map-placeholder {
   display: flex;
@@ -11205,5 +11230,245 @@ textarea:focus-visible {
   }
   .site-footer {
     padding-bottom: 84px;
+  }
+}
+
+/* ============================================================
+   STAGE 3B — SMART RECIPE-TO-CART, FAVORITES, CART & CHECKOUT
+   ============================================================ */
+.search-suggest-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid #f0e4d6;
+  background: #fdf9f4;
+}
+.search-suggest-footer-row .search-suggest-footer {
+  flex: 1 1 160px;
+  border-top: none;
+  padding: 8px 12px;
+  border-radius: 10px;
+  text-align: center;
+  background: #f5eadb;
+  color: #5b3214;
+  font-weight: 700;
+  font-size: 13px;
+}
+.search-suggest-footer-row .search-suggest-footer--alt {
+  background: #fff;
+  border: 1px solid #e6d4be;
+  color: #7c4a21;
+}
+.search-suggest-footer-row .search-suggest-footer:hover {
+  background: #e8d3b8;
+  color: #3f200b;
+}
+
+.recipes-controls-panel__search {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.recipes-controls-panel__search .form-input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.recipes-controls-panel__search .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.checkout-items-list {
+  padding-right: 6px;
+}
+.recipes-controls-panel__search select.form-input {
+  flex: 0 1 220px;
+}
+
+.recipe-card-fav-btn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 4;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 252, 247, 0.92);
+  color: #7c5c46;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(44, 24, 12, 0.18);
+  transition: transform 0.18s ease, color 0.18s ease, background-color 0.18s ease;
+}
+.recipe-card-fav-btn:hover {
+  transform: scale(1.06);
+  background: #fff;
+  color: #dc2626;
+}
+.recipe-card-fav-btn.is-active {
+  color: #dc2626;
+  background: #fff5f5;
+  border-color: #fecaca;
+}
+.recipe-card-fav-btn.is-active svg {
+  fill: #dc2626;
+}
+
+.profile-fav-recipes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+}
+.profile-fav-recipe-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #eadbc6;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fffdf9;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.profile-fav-recipe-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(91, 50, 20, 0.08);
+}
+.profile-fav-recipe-card__thumb {
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #f5eadb;
+}
+.profile-fav-recipe-card__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.profile-fav-recipe-card__body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+.profile-fav-recipe-card__title {
+  font-weight: 700;
+  font-size: 14.5px;
+  color: #3f200b;
+  text-decoration: none;
+  line-height: 1.35;
+}
+.profile-fav-recipe-card__title:hover {
+  color: #b45309;
+}
+.profile-fav-recipe-card__meta {
+  font-size: 12.5px;
+  color: #7c5c46;
+}
+
+.recipe-review-item {
+  border: 1px solid #f0e4d6;
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: #fffdf9;
+}
+
+.cart-coupon-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  font-size: 12px;
+  font-weight: 700;
+}
+.cart-coupon-pill button {
+  border: none;
+  background: transparent;
+  color: #166534;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.cart-coupon-pill button:hover {
+  color: #dc2626;
+}
+
+.cart-cross-sell {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid #efe5d8;
+}
+
+.pay-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  vertical-align: middle;
+}
+.pay-mode-pill.is-live {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+.pay-mode-pill.is-demo {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.checkout-terms-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-top: 12px;
+  border-radius: 12px;
+  background: #faf6f0;
+  border: 1px solid #eadbc6;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #4a2e19;
+  cursor: pointer;
+}
+.checkout-terms-check input[type="checkbox"] {
+  margin-top: 3px;
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  accent-color: #8b5a2b;
+}
+
+@media (max-width: 768px) {
+  .contact-map-embed {
+    height: 240px;
+  }
+  .recipes-controls-panel__search {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .recipes-controls-panel__search .form-input,
+  .recipes-controls-panel__search select.form-input {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+  .profile-fav-recipes-grid {
+    grid-template-columns: 1fr;
+  }
+  .search-suggest-footer-row {
+    flex-direction: column;
   }
 }

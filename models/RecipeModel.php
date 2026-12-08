@@ -55,7 +55,22 @@ class RecipeModel extends Model
             }
             $result[] = $row;
         }
+
+        $sort = trim((string) ($filters['sort'] ?? 'default'));
+        if ($sort === 'rating-desc') {
+            usort($result, static fn(array $a, array $b): int => ((float) ($b['rating_avg'] ?? 0) <=> (float) ($a['rating_avg'] ?? 0)) ?: ((int) $a['id'] <=> (int) $b['id']));
+        } elseif ($sort === 'time-asc') {
+            usort($result, fn(array $a, array $b): int => ($this->extractTotalMinutes((string) $a['time_label'], (int) $a['bake_minutes']) <=> $this->extractTotalMinutes((string) $b['time_label'], (int) $b['bake_minutes'])) ?: ((int) $a['id'] <=> (int) $b['id']));
+        } elseif ($sort === 'easy-first') {
+            $diffRank = ['Dễ' => 1, 'Trung bình' => 2, 'Khó' => 3];
+            usort($result, static fn(array $a, array $b): int => (($diffRank[(string) ($a['difficulty'] ?? '')] ?? 9) <=> ($diffRank[(string) ($b['difficulty'] ?? '')] ?? 9)) ?: ((int) $a['id'] <=> (int) $b['id']));
+        }
         return $result;
+    }
+
+    public function countPublishedRecipes(): int
+    {
+        return (int) $this->db->query('SELECT COUNT(*) FROM recipes WHERE is_published = 1')->fetchColumn();
     }
 
     private function extractTotalMinutes(string $timeLabel, int $bakeMinutes): int
@@ -293,8 +308,292 @@ class RecipeModel extends Model
         $recipe['tools'] = $tools;
         $recipe['estimated_ingredients_cost'] = $estimatedIngredientsCost;
         $recipe['estimated_tools_cost'] = $estimatedToolsCost;
+        $recipe['reviews'] = $this->getRecipeReviews($rid);
+        $recipe['is_favorite'] = in_array($rid, $this->getFavoriteRecipeIds($userId), true);
 
         return $recipe;
+    }
+
+    public function getFavoriteRecipeIds(?int $userId): array
+    {
+        if ($userId !== null && $userId > 0) {
+            if (!$this->tableExists('recipe_favorites')) {
+                return [];
+            }
+            $stmt = $this->db->prepare('SELECT recipe_id FROM recipe_favorites WHERE user_id = ? ORDER BY id DESC');
+            $stmt->execute([$userId]);
+            return array_map('intval', array_column($stmt->fetchAll(), 'recipe_id'));
+        }
+        $sess = $_SESSION['bakemate_favorite_recipes'] ?? [];
+        return is_array($sess) ? array_values(array_unique(array_filter(array_map('intval', $sess), static fn(int $id): bool => $id > 0))) : [];
+    }
+
+    public function mergeGuestRecipeFavoritesToDb(int $userId): void
+    {
+        if ($userId <= 0 || !$this->tableExists('recipe_favorites')) {
+            return;
+        }
+        $guestIds = $_SESSION['bakemate_favorite_recipes'] ?? [];
+        if (!is_array($guestIds) || empty($guestIds)) {
+            return;
+        }
+        $stmt = $this->db->prepare($this->insertIgnoreVerb() . ' recipe_favorites (user_id, recipe_id) VALUES (?, ?)');
+        foreach ($guestIds as $rid) {
+            $cleanId = (int) $rid;
+            if ($cleanId > 0) {
+                try {
+                    $stmt->execute([$userId, $cleanId]);
+                } catch (Throwable) {
+                }
+            }
+        }
+        unset($_SESSION['bakemate_favorite_recipes']);
+    }
+
+    public function toggleFavoriteRecipe(?int $userId, int $recipeId): array
+    {
+        if ($recipeId <= 0) {
+            return ['ok' => false, 'code' => 422, 'message' => 'Mã công thức không hợp lệ.'];
+        }
+        $chk = $this->db->prepare('SELECT id, slug, title FROM recipes WHERE id = ? AND is_published = 1 LIMIT 1');
+        $chk->execute([$recipeId]);
+        $rec = $chk->fetch();
+        if (!$rec) {
+            return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy công thức đang hiển thị.'];
+        }
+
+        $ids = $this->getFavoriteRecipeIds($userId);
+        $added = !in_array($recipeId, $ids, true);
+
+        if ($userId !== null && $userId > 0) {
+            if (!$this->tableExists('recipe_favorites')) {
+                return ['ok' => false, 'code' => 503, 'message' => 'Bảng lưu công thức yêu thích chưa được khởi tạo.'];
+            }
+            if ($added) {
+                $this->db->prepare($this->insertIgnoreVerb() . ' recipe_favorites (user_id, recipe_id) VALUES (?, ?)')->execute([$userId, $recipeId]);
+            } else {
+                $this->db->prepare('DELETE FROM recipe_favorites WHERE user_id = ? AND recipe_id = ?')->execute([$userId, $recipeId]);
+            }
+        } else {
+            if ($added) {
+                array_unshift($ids, $recipeId);
+            } else {
+                $ids = array_values(array_filter($ids, static fn(int $id): bool => $id !== $recipeId));
+            }
+            $_SESSION['bakemate_favorite_recipes'] = array_values(array_unique($ids));
+        }
+
+        $nextIds = $this->getFavoriteRecipeIds($userId);
+        return [
+            'ok' => true,
+            'code' => 200,
+            'added' => $added,
+            'recipe_id' => $recipeId,
+            'slug' => (string) $rec['slug'],
+            'count' => count($nextIds),
+            'ids' => $nextIds,
+            'message' => $added
+                ? 'Đã lưu "' . $rec['title'] . '" vào công thức yêu thích!'
+                : 'Đã bỏ "' . $rec['title'] . '" khỏi công thức yêu thích.',
+        ];
+    }
+
+    public function getFavoriteRecipes(?int $userId): array
+    {
+        $ids = $this->getFavoriteRecipeIds($userId);
+        if (empty($ids)) {
+            return [];
+        }
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $this->db->prepare("SELECT * FROM recipes WHERE id IN ({$ph}) AND is_published = 1");
+        $stmt->execute($ids);
+        $rows = $stmt->fetchAll();
+        $indexed = [];
+        foreach ($rows as $row) {
+            $indexed[(int) $row['id']] = $row;
+        }
+        $ordered = [];
+        foreach ($ids as $rid) {
+            if (isset($indexed[$rid])) {
+                $ordered[] = $indexed[$rid];
+            }
+        }
+        return $ordered;
+    }
+
+    public function getRecipeReviews(int $recipeId): array
+    {
+        if ($recipeId <= 0 || !$this->tableExists('recipe_reviews')) {
+            return [];
+        }
+        $stmt = $this->db->prepare("SELECT * FROM recipe_reviews WHERE recipe_id = ? AND status = 'approved' ORDER BY id DESC");
+        $stmt->execute([$recipeId]);
+        return $stmt->fetchAll();
+    }
+
+    private function normalizeHalfStarRating(float $rating): float
+    {
+        $clamped = max(0.5, min(5.0, $rating));
+        return round($clamped * 2) / 2;
+    }
+
+    private function recalculateRecipeRating(int $recipeId, bool $lockRead = false): void
+    {
+        $stmt = $this->db->prepare(
+            "SELECT AVG(rating) FROM recipe_reviews WHERE recipe_id = ? AND status = 'approved'"
+            . $this->forUpdateSuffix($lockRead)
+        );
+        $stmt->execute([$recipeId]);
+        $avg = $stmt->fetchColumn();
+        if ($avg !== false && $avg !== null) {
+            $this->db->prepare('UPDATE recipes SET rating_avg = ? WHERE id = ?')->execute([round((float) $avg, 2), $recipeId]);
+        }
+    }
+
+    public function addRecipeReview(int $recipeId, ?int $userId, string $reviewerName, float $rating, string $comment, ?string $imagePath = null): array
+    {
+        if ($recipeId <= 0) {
+            return ['ok' => false, 'code' => 422, 'message' => 'Mã công thức không hợp lệ.'];
+        }
+        if (!$this->tableExists('recipe_reviews')) {
+            return ['ok' => false, 'code' => 503, 'message' => 'Bảng đánh giá công thức chưa được khởi tạo.'];
+        }
+        $cleanRating = $this->normalizeHalfStarRating($rating);
+        $cleanName = mb_substr(trim($reviewerName), 0, 120, 'UTF-8');
+        $cleanComment = mb_substr(trim($comment), 0, 1000, 'UTF-8');
+
+        $this->db->beginTransaction();
+        try {
+            $rStmt = $this->db->prepare('SELECT id, is_published FROM recipes WHERE id = ? LIMIT 1' . $this->forUpdateSuffix());
+            $rStmt->execute([$recipeId]);
+            $rec = $rStmt->fetch();
+            if (!$rec) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 404, 'message' => 'Công thức không tồn tại.'];
+            }
+            if (empty($rec['is_published'])) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 403, 'message' => 'Công thức hiện đang tạm ẩn và không thể nhận đánh giá.'];
+            }
+
+            $ins = $this->db->prepare(
+                'INSERT INTO recipe_reviews (recipe_id, user_id, reviewer_name, rating, comment, image_path, status) VALUES (?, ?, ?, ?, ?, ?, ?)'
+            );
+            $ins->execute([$recipeId, $userId, $cleanName, $cleanRating, $cleanComment, $imagePath, 'approved']);
+            $id = (int) $this->db->lastInsertId();
+
+            $this->recalculateRecipeRating($recipeId, true);
+
+            $rowStmt = $this->db->prepare('SELECT * FROM recipe_reviews WHERE id = ? LIMIT 1');
+            $rowStmt->execute([$id]);
+            $review = $rowStmt->fetch() ?: [];
+
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+
+        if (session_status() === PHP_SESSION_ACTIVE && $id > 0) {
+            $_SESSION['bakemate_my_recipe_reviews'][] = $id;
+        }
+        return [
+            'ok' => true,
+            'code' => 200,
+            'review' => $review,
+            'message' => 'Cảm ơn bạn đã chia sẻ đánh giá công thức cùng BakeMate!',
+        ];
+    }
+
+    public function updateRecipeReview(int $reviewId, ?int $userId, float $rating, string $comment): array
+    {
+        if ($reviewId <= 0 || !$this->tableExists('recipe_reviews')) {
+            return ['ok' => false, 'code' => 422, 'message' => 'Mã đánh giá công thức không hợp lệ.'];
+        }
+        $cleanRating = $this->normalizeHalfStarRating($rating);
+        $cleanComment = mb_substr(trim($comment), 0, 1000, 'UTF-8');
+
+        $this->db->beginTransaction();
+        try {
+            $lookup = $this->db->prepare('SELECT recipe_id FROM recipe_reviews WHERE id = ? LIMIT 1');
+            $lookup->execute([$reviewId]);
+            $recipeId = $lookup->fetchColumn();
+            if ($recipeId === false) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy đánh giá công thức.'];
+            }
+
+            $this->db->prepare('SELECT id FROM recipes WHERE id = ?' . $this->forUpdateSuffix())->execute([(int) $recipeId]);
+            $stmt = $this->db->prepare('SELECT * FROM recipe_reviews WHERE id = ? LIMIT 1' . $this->forUpdateSuffix());
+            $stmt->execute([$reviewId]);
+            $existing = $stmt->fetch();
+            if (!$existing) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy đánh giá công thức.'];
+            }
+
+            $sessionOwned = session_status() === PHP_SESSION_ACTIVE && in_array($reviewId, array_map('intval', (array) ($_SESSION['bakemate_my_recipe_reviews'] ?? [])), true);
+            $userOwned = $userId !== null && (int) ($existing['user_id'] ?? 0) === $userId;
+            if (!$userOwned && !$sessionOwned) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 403, 'message' => 'Bạn chỉ có thể chỉnh sửa đánh giá công thức của chính mình.'];
+            }
+
+            $this->db->prepare('UPDATE recipe_reviews SET rating = ?, comment = ? WHERE id = ?')->execute([$cleanRating, $cleanComment, $reviewId]);
+            $this->recalculateRecipeRating((int) $existing['recipe_id'], true);
+            $this->db->commit();
+            return ['ok' => true, 'code' => 200, 'message' => 'Đã cập nhật đánh giá công thức của bạn.'];
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    public function deleteRecipeReview(int $reviewId, ?int $userId): array
+    {
+        if ($reviewId <= 0 || !$this->tableExists('recipe_reviews')) {
+            return ['ok' => false, 'code' => 422, 'message' => 'Mã đánh giá công thức không hợp lệ.'];
+        }
+        $this->db->beginTransaction();
+        try {
+            $lookup = $this->db->prepare('SELECT recipe_id FROM recipe_reviews WHERE id = ? LIMIT 1');
+            $lookup->execute([$reviewId]);
+            $recipeId = $lookup->fetchColumn();
+            if ($recipeId === false) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy đánh giá công thức.'];
+            }
+
+            $this->db->prepare('SELECT id FROM recipes WHERE id = ?' . $this->forUpdateSuffix())->execute([(int) $recipeId]);
+            $stmt = $this->db->prepare('SELECT * FROM recipe_reviews WHERE id = ? LIMIT 1' . $this->forUpdateSuffix());
+            $stmt->execute([$reviewId]);
+            $existing = $stmt->fetch();
+            if (!$existing) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy đánh giá công thức.'];
+            }
+
+            $sessionOwned = session_status() === PHP_SESSION_ACTIVE && in_array($reviewId, array_map('intval', (array) ($_SESSION['bakemate_my_recipe_reviews'] ?? [])), true);
+            $userOwned = $userId !== null && (int) ($existing['user_id'] ?? 0) === $userId;
+            if (!$userOwned && !$sessionOwned) {
+                $this->db->rollBack();
+                return ['ok' => false, 'code' => 403, 'message' => 'Bạn chỉ có thể xóa đánh giá công thức của chính mình.'];
+            }
+
+            $this->db->prepare('DELETE FROM recipe_reviews WHERE id = ?')->execute([$reviewId]);
+            $this->recalculateRecipeRating((int) $existing['recipe_id'], true);
+            $this->db->commit();
+            return ['ok' => true, 'code' => 200, 'message' => 'Đã xóa đánh giá công thức thành công.'];
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     public function getUserPantryKeys(?int $userId, int $recipeId): array

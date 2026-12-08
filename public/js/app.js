@@ -637,11 +637,12 @@
                 </a>
               `).join("");
             }
-            html += `
-              <a href="${escapeHtml(apiUrl("product", "catalog", { q: kw }))}" class="search-suggest-footer">
-                Xem tất cả kết quả cho "${escapeHtml(kw)}" &rarr;
-              </a>
-            `;
+            html += `<div class="search-suggest-footer-row">`;
+            html += `<a href="${escapeHtml(apiUrl("product", "catalog", { q: kw }))}" class="search-suggest-footer">Xem sản phẩm cho "${escapeHtml(kw)}" &rarr;</a>`;
+            if (recipes.length) {
+              html += `<a href="${escapeHtml(apiUrl("recipe", "index", { q: kw }))}" class="search-suggest-footer search-suggest-footer--alt">Xem công thức cho "${escapeHtml(kw)}" &rarr;</a>`;
+            }
+            html += `</div>`;
             suggestBox.innerHTML = html;
             suggestBox.hidden = false;
           } catch (e) {
@@ -714,6 +715,45 @@
           showToast(res.message || (added ? "Đã thêm vào danh sách yêu thích!" : "Đã bỏ khỏi danh sách yêu thích!"), "success");
         } catch (err) {
           showToast(err.message, "error");
+        }
+        return;
+      }
+
+      const recFavBtn = event.target.closest(".js-recipe-fav-btn");
+      if (recFavBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        const rid = Number(recFavBtn.getAttribute("data-recipe-id") || 0);
+        if (!rid) return;
+        recFavBtn.disabled = true;
+        try {
+          const res = await postJson("recipe", "ajaxToggleFavorite", { recipe_id: rid });
+          const added = Boolean(res.data && res.data.added);
+          document.querySelectorAll(`.js-recipe-fav-btn[data-recipe-id="${rid}"]`).forEach((b) => {
+            b.classList.toggle("is-active", added);
+            b.setAttribute("aria-pressed", added ? "true" : "false");
+            const svg = b.querySelector("svg");
+            if (svg) svg.setAttribute("fill", added ? "currentColor" : "none");
+            const txt = b.querySelector(".js-recipe-fav-label");
+            if (txt) txt.textContent = added ? "Đã lưu yêu thích" : "Lưu công thức";
+          });
+          const profGrid = document.getElementById("profile-fav-recipes-grid");
+          if (profGrid && !added) {
+            const card = profGrid.querySelector(`.profile-fav-recipe-card[data-recipe-id="${rid}"]`);
+            if (card) card.remove();
+            const navCount = document.getElementById("profile-fav-rec-nav-count");
+            if (navCount) navCount.textContent = String(res.data.count ?? 0);
+            if ((res.data.count ?? 0) === 0) {
+              profGrid.hidden = true;
+              const emptyEl = document.getElementById("profile-fav-recipes-empty");
+              if (emptyEl) emptyEl.hidden = false;
+            }
+          }
+          showToast(res.message || (added ? "Đã lưu công thức yêu thích!" : "Đã bỏ lưu công thức."), "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        } finally {
+          recFavBtn.disabled = false;
         }
       }
     });

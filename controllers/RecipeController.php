@@ -17,23 +17,53 @@ class RecipeController extends Controller
 
     private const RECIPE_DIFFICULTIES = ['Tất cả', 'Dễ', 'Trung bình', 'Khó'];
     private const RECIPE_TIME_FILTERS = [0, 30, 60, 61];
+    private const RECIPE_SORTS = ['default', 'rating-desc', 'time-asc', 'easy-first'];
+
+    private function parseStrictPositiveInt(mixed $raw): ?int
+    {
+        if (is_bool($raw) || $raw === null) {
+            return null;
+        }
+        $val = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return $val !== false ? (int) $val : null;
+    }
+
+    private function parseStrictRating(mixed $raw): ?float
+    {
+        if (is_bool($raw) || !is_numeric($raw)) {
+            return null;
+        }
+        $num = (float) $raw;
+        if (!is_finite($num) || $num < 0.5 || $num > 5.0) {
+            return null;
+        }
+        return $num;
+    }
 
     public function index(): void
     {
         $recipeModel = $this->model('RecipeModel');
+        $user = Rbac::currentUser();
+        $uid = $user ? (int) $user['id'] : null;
+
         $rawQuery = $_GET['q'] ?? '';
         $rawTag = $_GET['tag'] ?? 'Tất cả';
         $rawDifficulty = $_GET['difficulty'] ?? 'Tất cả';
         $rawMaxMinutes = $_GET['max_minutes'] ?? 0;
+        $rawSort = $_GET['sort'] ?? 'default';
 
         $query = is_string($rawQuery) ? trim($rawQuery) : '';
         $tag = is_string($rawTag) ? trim($rawTag) : 'Tất cả';
         $difficulty = is_string($rawDifficulty) ? trim($rawDifficulty) : 'Tất cả';
+        $sort = is_string($rawSort) ? trim($rawSort) : 'default';
         if (!in_array($tag, self::RECIPE_TAGS, true)) {
             $tag = 'Tất cả';
         }
         if (!in_array($difficulty, self::RECIPE_DIFFICULTIES, true)) {
             $difficulty = 'Tất cả';
+        }
+        if (!in_array($sort, self::RECIPE_SORTS, true)) {
+            $sort = 'default';
         }
 
         $maxMinutes = is_scalar($rawMaxMinutes)
@@ -48,13 +78,18 @@ class RecipeController extends Controller
             'tag' => $tag,
             'difficulty' => $difficulty,
             'max_minutes' => $maxMinutes,
+            'sort' => $sort,
         ];
         $recipes = $recipeModel->getAllRecipes($filters, false);
+        $totalRecipeCount = $recipeModel->countPublishedRecipes();
+        $favoriteRecipeIds = $recipeModel->getFavoriteRecipeIds($uid);
 
         $this->view('pages/recipes', [
             'pageTitle' => 'Thư viện Công thức làm bánh | BakeMate',
             'activeNav' => 'recipes',
             'recipes' => $recipes,
+            'totalRecipeCount' => $totalRecipeCount,
+            'favoriteRecipeIds' => $favoriteRecipeIds,
             'filters' => $filters,
             'tagsList' => self::RECIPE_TAGS,
         ]);
@@ -245,5 +280,105 @@ class RecipeController extends Controller
             'cart_count' => $summary['total_count'],
             'skipped' => $skipped,
         ], $message);
+    }
+
+    public function ajaxToggleFavorite(): void
+    {
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $recipeModel = $this->model('RecipeModel');
+
+        $recipeId = $this->parseStrictPositiveInt($in['recipe_id'] ?? null);
+        if ($recipeId === null) {
+            $slug = trim((string) ($in['slug'] ?? ''));
+            if ($slug !== '') {
+                $detail = $recipeModel->getRecipeDetail($slug);
+                if ($detail && !empty($detail['is_published'])) {
+                    $recipeId = (int) $detail['id'];
+                }
+            }
+        }
+        if ($recipeId === null) {
+            $this->jsonResponse('error', 422, [], 'Mã công thức không hợp lệ.');
+        }
+
+        $user = Rbac::currentUser();
+        $res = $recipeModel->toggleFavoriteRecipe($user ? (int) $user['id'] : null, $recipeId);
+        if (empty($res['ok'])) {
+            $this->jsonResponse('error', (int) ($res['code'] ?? 400), [], (string) ($res['message'] ?? 'Không thể cập nhật công thức yêu thích.'));
+        }
+        $this->jsonResponse('success', 200, $res, (string) $res['message']);
+    }
+
+    public function ajaxSubmitReview(): void
+    {
+        $this->requirePostJson();
+        $src = !empty($_POST) ? $_POST : $this->jsonInput();
+        $recipeId = $this->parseStrictPositiveInt($src['recipe_id'] ?? null);
+        $user = Rbac::currentUser();
+        $name = trim((string) ($src['reviewer_name'] ?? ($user['full_name'] ?? '')));
+        $rating = $this->parseStrictRating($src['rating'] ?? 5.0);
+        $comment = trim((string) ($src['comment'] ?? ''));
+
+        if ($recipeId === null) {
+            $this->jsonResponse('error', 422, [], 'Mã công thức không hợp lệ.');
+        }
+        if ($rating === null) {
+            $this->jsonResponse('error', 422, [], 'Điểm đánh giá phải từ 0.5 đến 5.0 sao.');
+        }
+        if (mb_strlen($name, 'UTF-8') < 2 || mb_strlen($name, 'UTF-8') > 120 || mb_strlen($comment, 'UTF-8') < 4 || mb_strlen($comment, 'UTF-8') > 1000) {
+            $this->jsonResponse('error', 422, [], 'Vui lòng nhập tên (2–120 ký tự) và nội dung chia sẻ (4–1.000 ký tự).');
+        }
+
+        $imagePath = null;
+        if (!empty($_FILES['review_image']['name'])) {
+            $up = UploadService::storeImage($_FILES['review_image'], 'reviews');
+            if (!$up['ok']) {
+                $this->jsonResponse('error', 422, [], $up['error']);
+            }
+            $imagePath = $up['path'];
+        }
+
+        $res = $this->model('RecipeModel')->addRecipeReview($recipeId, $user ? (int) $user['id'] : null, $name, $rating, $comment, $imagePath);
+        if (empty($res['ok'])) {
+            $this->jsonResponse('error', (int) ($res['code'] ?? 403), [], (string) ($res['message'] ?? 'Không thể gửi đánh giá công thức.'));
+        }
+        $this->jsonResponse('success', 200, ['review' => $res['review']], (string) $res['message']);
+    }
+
+    public function ajaxUpdateReview(): void
+    {
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $reviewId = $this->parseStrictPositiveInt($in['review_id'] ?? null);
+        $rating = $this->parseStrictRating($in['rating'] ?? 5.0);
+        $comment = trim((string) ($in['comment'] ?? ''));
+        if ($reviewId === null || $rating === null || mb_strlen($comment, 'UTF-8') < 4 || mb_strlen($comment, 'UTF-8') > 1000) {
+            $this->jsonResponse('error', 422, [], 'Mã đánh giá, điểm sao (0.5–5.0) hoặc nội dung (4–1.000 ký tự) không hợp lệ.');
+        }
+
+        $user = Rbac::currentUser();
+        $res = $this->model('RecipeModel')->updateRecipeReview($reviewId, $user ? (int) $user['id'] : null, $rating, $comment);
+        if (empty($res['ok'])) {
+            $this->jsonResponse('error', (int) ($res['code'] ?? 403), [], (string) $res['message']);
+        }
+        $this->jsonResponse('success', 200, [], (string) $res['message']);
+    }
+
+    public function ajaxDeleteReview(): void
+    {
+        $this->requirePostJson();
+        $in = $this->jsonInput();
+        $reviewId = $this->parseStrictPositiveInt($in['review_id'] ?? null);
+        if ($reviewId === null) {
+            $this->jsonResponse('error', 422, [], 'Mã đánh giá công thức không hợp lệ.');
+        }
+
+        $user = Rbac::currentUser();
+        $res = $this->model('RecipeModel')->deleteRecipeReview($reviewId, $user ? (int) $user['id'] : null);
+        if (empty($res['ok'])) {
+            $this->jsonResponse('error', (int) ($res['code'] ?? 403), [], (string) $res['message']);
+        }
+        $this->jsonResponse('success', 200, [], (string) $res['message']);
     }
 }
