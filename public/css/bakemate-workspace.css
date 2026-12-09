@@ -1384,6 +1384,11 @@ body.bm-workspace-body .admin-notice-topbar {
 }
 
 /* Hộp thoại trò chuyện hỗ trợ khách hàng 2 chiều (Admin / Staff) */
+#staff-contact-modal .bm-ws-modal__body,
+#admin-contact-modal .bm-ws-modal__body {
+  grid-auto-rows: max-content;
+}
+
 .bm-support-chat {
   border: 1px solid var(--bm-line);
   border-radius: 12px;
@@ -1413,6 +1418,12 @@ body.bm-workspace-body .admin-notice-topbar {
   flex-direction: column;
   gap: 10px;
   background: #faf6f0;
+}
+
+#staff-contact-modal .bm-support-chat__messages,
+#admin-contact-modal .bm-support-chat__messages {
+  max-height: min(300px, 25vh);
+  min-height: min(150px, 25vh);
 }
 
 .bm-chat-msg {
