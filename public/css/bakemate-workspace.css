@@ -464,6 +464,12 @@ body.bm-workspace-body .admin-notice-topbar {
   flex-wrap: wrap;
 }
 
+.bm-custom-date-wrap > input[type="date"] {
+  width: 140px;
+  flex: 0 1 140px;
+  min-width: 0;
+}
+
 .bm-workspace-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
