@@ -46,7 +46,9 @@ class OrderController extends Controller
             'addresses' => $addresses,
             'addressesJson' => json_encode(array_values($addresses), JSON_UNESCAPED_UNICODE),
             'isLoggedIn' => $uid !== null,
-            'vnpayIsLive' => VnPayService::isConfigured(),
+            'vietQrReady' => VietQrBankService::isReady(),
+            'vnpayIsLive' => VnPayService::paymentReturnUrl() !== null,
+            'vnpayReady' => VnPayService::isCheckoutReady($orderModel->getConnection()),
             'bankVerifyIsLive' => SePayService::isConfigured() || (trim((string) (CassoService::getConfig()['api_key'] ?? '')) !== ''),
             'isLocalDemoMode' => App::isLocalDemoMode($orderModel->getConnection()),
             'locationsJson' => json_encode(ShippingService::VN_LOCATIONS, JSON_UNESCAPED_UNICODE),
@@ -77,7 +79,7 @@ class OrderController extends Controller
         $user = Rbac::currentUser();
         $uid = $user ? (int) $user['id'] : null;
         $order = $code !== '' ? $orderModel->getOrderByCodeForViewer($code, $uid) : null;
-        $vietQr = ($order && $order['payment_method'] === 'vietqr')
+        $vietQr = ($order && $order['payment_method'] === 'vietqr' && VietQrBankService::isReady())
             ? VietQrBankService::buildPaymentPayload((string) $order['order_code'], (int) $order['total_amount'])
             : null;
 
@@ -88,16 +90,14 @@ class OrderController extends Controller
             && strtoupper((string) ($order['ewallet_provider'] ?? '')) === 'VNPAY'
             && $order['payment_status'] !== 'paid'
         ) {
-            if (VnPayService::isConfigured()) {
-                $returnUrl = $this->buildAbsoluteUrl('?c=order&a=vnpayReturn');
-                if ($returnUrl !== null) {
-                    $vnpayRetryUrl = VnPayService::buildPaymentUrl(
-                        (string) $order['order_code'],
-                        (int) $order['total_amount'],
-                        $returnUrl,
-                        $this->resolveClientIp()
-                    );
-                }
+            $returnUrl = VnPayService::paymentReturnUrl();
+            if ($returnUrl !== null) {
+                $vnpayRetryUrl = VnPayService::buildPaymentUrl(
+                    (string) $order['order_code'],
+                    (int) $order['total_amount'],
+                    $returnUrl,
+                    $this->resolveClientIp()
+                );
             } elseif (VnPayService::isLocalSandboxAllowed($orderModel->getConnection())) {
                 $vnpayRetryUrl = App::url('?c=order&a=vnpaySandbox&code=' . urlencode((string) $order['order_code']));
             }
@@ -111,7 +111,7 @@ class OrderController extends Controller
             'vnpayRetryUrl' => $vnpayRetryUrl,
             'vnpayNotice' => trim((string) ($_GET['vnpay_msg'] ?? '')),
             'vnpayStatus' => trim((string) ($_GET['vnpay'] ?? '')),
-            'vnpayIsLive' => VnPayService::isConfigured(),
+            'vnpayIsLive' => VnPayService::paymentReturnUrl() !== null,
             'bankVerifyIsLive' => SePayService::isConfigured() || (trim((string) (CassoService::getConfig()['api_key'] ?? '')) !== ''),
             'isLocalDemoMode' => App::isLocalDemoMode($orderModel->getConnection()),
             'cassoPollSec' => CassoService::getConfig()['poll_cache_ttl_sec'] + 1,
@@ -650,13 +650,18 @@ class OrderController extends Controller
 
         $reqPayMethod = trim((string) ($in['payment_method'] ?? 'cod'));
         $reqProvider = strtoupper(trim((string) ($in['ewallet_provider'] ?? 'VNPAY')));
-        if ($reqPayMethod === 'ewallet' && $reqProvider === 'VNPAY' && VnPayService::isConfigured()) {
-            if ($this->buildAbsoluteUrl('?c=order&a=vnpayReturn') === null) {
-                $this->jsonResponse('error', 503, [], 'Cổng thanh toán VNPay tạm thời chưa sẵn sàng do thiếu cấu hình URL triển khai hợp lệ.');
-            }
+        if (!in_array($reqPayMethod, ['cod', 'vietqr', 'ewallet'], true)
+            || ($reqPayMethod === 'ewallet' && $reqProvider !== 'VNPAY')) {
+            $this->jsonResponse('error', 422, [], 'Phương thức thanh toán không hợp lệ.');
         }
 
         $orderModel = $this->model('OrderModel');
+        if ($reqPayMethod === 'vietqr' && !VietQrBankService::isReady()) {
+            $this->jsonResponse('error', 503, [], 'Chuyển khoản VietQR tạm chưa khả dụng. Vui lòng chọn thanh toán khi nhận hàng.');
+        }
+        if ($reqPayMethod === 'ewallet' && !VnPayService::isCheckoutReady($orderModel->getConnection())) {
+            $this->jsonResponse('error', 503, [], 'Cổng VNPay tạm chưa khả dụng. Vui lòng chọn thanh toán khi nhận hàng.');
+        }
         $user = Rbac::currentUser();
         $res = $orderModel->placeOrder($in, $user ? (int) $user['id'] : null);
 
@@ -674,18 +679,16 @@ class OrderController extends Controller
             && ($payPayload['method'] ?? '') === 'ewallet'
             && strtoupper((string) ($payPayload['provider'] ?? '')) === 'VNPAY'
         ) {
-            if (VnPayService::isConfigured()) {
-                $returnUrl = $this->buildAbsoluteUrl('?c=order&a=vnpayReturn');
-                if ($returnUrl !== null) {
-                    $vnpUrl = VnPayService::buildPaymentUrl(
-                        $orderCode,
-                        (int) ($payPayload['amount'] ?? 0),
-                        $returnUrl,
-                        $this->resolveClientIp()
-                    );
-                    if ($vnpUrl !== '') {
-                        $redirectUrl = $vnpUrl;
-                    }
+            $returnUrl = VnPayService::paymentReturnUrl();
+            if ($returnUrl !== null) {
+                $vnpUrl = VnPayService::buildPaymentUrl(
+                    $orderCode,
+                    (int) ($payPayload['amount'] ?? 0),
+                    $returnUrl,
+                    $this->resolveClientIp()
+                );
+                if ($vnpUrl !== '') {
+                    $redirectUrl = $vnpUrl;
                 }
             } elseif (VnPayService::isLocalSandboxAllowed($orderModel->getConnection())) {
                 $redirectUrl = App::url('?c=order&a=vnpaySandbox&code=' . urlencode($orderCode));

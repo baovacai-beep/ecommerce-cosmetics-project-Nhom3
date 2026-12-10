@@ -9,6 +9,8 @@ $initDistrict = (string) ($defaultAddr['district'] ?? 'Quận 3');
 $initWard = (string) ($defaultAddr['ward'] ?? 'Phường Võ Thị Sáu');
 $initStreet = (string) ($defaultAddr['street_address'] ?? '');
 $vnpayLive = !empty($vnpayIsLive);
+$vnpayAvailable = !empty($vnpayReady);
+$vietQrAvailable = !empty($vietQrReady);
 $bankLive = !empty($bankVerifyIsLive);
 ?>
 <main class="page-container">
@@ -162,34 +164,38 @@ $bankLive = !empty($bankVerifyIsLive);
               </span>
             </label>
             <label class="payment-option" style="margin-bottom:8px;">
-              <input type="radio" name="payment_method" value="vietqr">
+              <input type="radio" name="payment_method" value="vietqr" <?= $vietQrAvailable ? '' : 'disabled' ?>>
               <span>
                 <strong>
-                  Chuyển khoản ngân hàng (VietQR MB Bank)
-                  <span class="pay-mode-pill <?= $bankLive ? 'is-live' : 'is-demo' ?>">
-                    <?= $bankLive ? 'Đối soát tự động (Live)' : 'Chế độ kiểm thử / Đối soát thủ công' ?>
+                  Chuyển khoản ngân hàng (VietQR)
+                  <span class="pay-mode-pill <?= $vietQrAvailable && $bankLive ? 'is-live' : 'is-demo' ?>">
+                    <?= !$vietQrAvailable ? 'Tạm chưa khả dụng' : ($bankLive ? 'Đối soát tự động' : 'Xác nhận thủ công') ?>
                   </span>
                 </strong>
                 <small>
-                  <?= $bankLive
-                    ? 'Hiển thị mã QR thanh toán và tự động đối soát giao dịch ngân hàng.'
-                    : 'Hiển thị mã QR minh họa; trạng thái thanh toán được xác nhận thủ công bởi Nhân viên hoặc trong chế độ kiểm thử cục bộ.' ?>
+                  <?= !$vietQrAvailable
+                    ? 'Shop chưa xác nhận tài khoản nhận chuyển khoản. Vui lòng chọn COD.'
+                    : ($bankLive
+                      ? 'Hiển thị mã QR thanh toán và tự động đối soát giao dịch ngân hàng.'
+                      : 'Hiển thị mã QR thanh toán; Nhân viên xác nhận giao dịch thủ công.') ?>
                 </small>
               </span>
             </label>
             <label class="payment-option">
-              <input type="radio" name="payment_method" value="ewallet">
+              <input type="radio" name="payment_method" value="ewallet" <?= $vnpayAvailable ? '' : 'disabled' ?>>
               <span>
                 <strong>
                   Cổng thanh toán VNPAY
                   <span class="pay-mode-pill <?= $vnpayLive ? 'is-live' : 'is-demo' ?>">
-                    <?= $vnpayLive ? 'Cổng thực đã cấu hình' : 'VNPay Sandbox (Chế độ Demo)' ?>
+                    <?= $vnpayLive ? 'Cổng đã cấu hình' : ($vnpayAvailable ? 'Demo cục bộ' : 'Tạm chưa khả dụng') ?>
                   </span>
                 </strong>
                 <small>
                   <?= $vnpayLive
                     ? 'Chuyển sang cổng VNPAY và cập nhật trạng thái sau khi xác thực chữ ký trả về.'
-                    : 'Chế độ giả lập VNPay Sandbox nội bộ phục vụ kiểm thử, không trừ tiền thật.' ?>
+                    : ($vnpayAvailable
+                      ? 'Chế độ giả lập VNPay Sandbox nội bộ phục vụ kiểm thử cục bộ, không trừ tiền thật.'
+                      : 'Cổng VNPay chưa sẵn sàng. Vui lòng chọn COD.') ?>
                 </small>
               </span>
             </label>
