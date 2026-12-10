@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'core' . DIRECTORY_SEPARATOR . 'Model.php';
+require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'core' . DIRECTORY_SEPARATOR . 'OtpPolicy.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'entities' . DIRECTORY_SEPARATOR . 'Customer.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'entities' . DIRECTORY_SEPARATOR . 'Staff.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'entities' . DIRECTORY_SEPARATOR . 'Admin.php';
@@ -430,7 +431,7 @@ class UserModel extends Model
                     return ['ok' => false, 'code' => 429, 'message' => 'Email này đã đạt giới hạn nhận OTP tạm thời. Vui lòng thử lại sau 15 phút.'];
                 }
 
-                $expiresAt = date('Y-m-d H:i:s', time() + 300);
+                $expiresAt = date('Y-m-d H:i:s', time() + OtpPolicy::REGISTER_TTL_SECONDS);
                 $cooldownUntil = date('Y-m-d H:i:s', time() + 60);
                 $stmt = $this->db->prepare(
                     "INSERT INTO otp_tokens (email, otp_hash, purpose, expires_at, cooldown_until) VALUES (?, ?, 'register', ?, ?)"
@@ -610,7 +611,7 @@ class UserModel extends Model
                 return ['ok' => false, 'code' => 429, 'message' => 'Tài khoản đã đạt giới hạn nhận OTP tạm thời. Vui lòng thử lại sau 15 phút.'];
             }
 
-            $expiresAt = date('Y-m-d H:i:s', time() + 600);
+            $expiresAt = date('Y-m-d H:i:s', time() + OtpPolicy::FORGOT_PASSWORD_TTL_SECONDS);
             $cooldownUntil = date('Y-m-d H:i:s', time() + 60);
             $ins = $this->db->prepare(
                 "INSERT INTO otp_tokens (email, otp_hash, purpose, expires_at, cooldown_until) VALUES (?, ?, 'forgot_password', ?, ?)"
