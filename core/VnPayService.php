@@ -25,7 +25,39 @@ class VnPayService
     public static function isConfigured(): bool
     {
         $cfg = self::getConfig();
-        return $cfg['tmn_code'] !== '' && $cfg['hash_secret'] !== '';
+        $url = parse_url($cfg['url']);
+        $host = is_array($url) ? strtolower((string) ($url['host'] ?? '')) : '';
+        return preg_match('/^[A-Za-z0-9]{4,20}$/D', $cfg['tmn_code']) === 1
+            && strlen($cfg['hash_secret']) >= 8
+            && is_array($url)
+            && strtolower((string) ($url['scheme'] ?? '')) === 'https'
+            && ($host === 'vnpayment.vn' || str_ends_with($host, '.vnpayment.vn'))
+            && str_starts_with((string) ($url['path'] ?? ''), '/')
+            && !isset($url['user']) && !isset($url['pass'])
+            && (!isset($url['port']) || $url['port'] === 443)
+            && !isset($url['query']) && !isset($url['fragment']);
+    }
+
+    public static function paymentReturnUrl(): ?string
+    {
+        if (!self::isConfigured()) {
+            return null;
+        }
+        $url = App::absoluteUrl('?c=order&a=vnpayReturn');
+        return $url !== null && str_starts_with($url, 'https://') ? $url : null;
+    }
+
+    public static function isCheckoutReady(?PDO $pdo = null): bool
+    {
+        return self::paymentReturnUrl() !== null || self::isLocalSandboxAllowed($pdo);
+    }
+
+    public static function canRetryOrder(array $order): bool
+    {
+        return (string) ($order['payment_method'] ?? '') === 'ewallet'
+            && strtoupper(trim((string) ($order['ewallet_provider'] ?? ''))) === 'VNPAY'
+            && (string) ($order['status'] ?? '') !== 'cancelled'
+            && (string) ($order['payment_status'] ?? '') === 'pending_verify';
     }
 
     public static function isLocalSandboxAllowed(?PDO $pdo = null): bool

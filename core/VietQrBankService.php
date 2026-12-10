@@ -26,15 +26,35 @@ class VietQrBankService
         }
 
         return [
-            'bank_id' => trim((string) ($cfg['bank_id'] ?? '')) ?: 'MB',
-            'bank_name' => trim((string) ($cfg['bank_name'] ?? '')) ?: 'MB Bank',
-            'bank_bin' => trim((string) ($cfg['bank_bin'] ?? '')) ?: '970422',
-            'account_no' => trim((string) ($cfg['account_no'] ?? '')) ?: '0388889999',
-            'account_name' => trim((string) ($cfg['account_name'] ?? '')) ?: 'BAKEMATE STORE',
+            'bank_id' => strtoupper(trim((string) ($cfg['bank_id'] ?? ''))),
+            'bank_name' => trim((string) ($cfg['bank_name'] ?? '')),
+            'bank_bin' => trim((string) ($cfg['bank_bin'] ?? '')),
+            'account_no' => trim((string) ($cfg['account_no'] ?? '')),
+            'account_name' => trim((string) ($cfg['account_name'] ?? '')),
+            'receiver_confirmed' => in_array(strtolower(trim((string) ($cfg['receiver_confirmed'] ?? '0'))), ['1', 'true', 'yes', 'on'], true),
             'template' => $template,
             'transfer_prefix' => $prefix,
             'payment_ttl_hours' => max(1, (int) ($cfg['payment_ttl_hours'] ?? 24)),
         ];
+    }
+
+    public static function isReady(): bool
+    {
+        $cfg = self::getConfig();
+        $name = mb_strtoupper($cfg['account_name'], 'UTF-8');
+        $bankName = mb_strtoupper($cfg['bank_name'], 'UTF-8');
+        $isSample = static fn(string $value): bool => str_contains($value, 'BAKEMATE STORE')
+            || preg_match('/(*UCP)\b(?:TEST|DEMO|SAMPLE|FIXTURE)\b/u', $value) === 1;
+        return $cfg['receiver_confirmed']
+            && preg_match('/^[A-Z0-9]{2,12}$/D', $cfg['bank_id']) === 1
+            && $bankName !== '' && !$isSample($bankName)
+            && preg_match('/^\d{6}$/D', $cfg['bank_bin']) === 1
+            && preg_match('/^\d{6,20}$/D', $cfg['account_no']) === 1
+            && preg_match('/^(\d)\1+$/D', $cfg['account_no']) !== 1
+            && $cfg['account_no'] !== '0388889999'
+            && mb_strlen($name, 'UTF-8') >= 3
+            && mb_strlen($name, 'UTF-8') <= 100
+            && !$isSample($name);
     }
 
     public static function normalizeOrderReference(string $orderCode): string
@@ -60,6 +80,9 @@ class VietQrBankService
 
     public static function buildPaymentPayload(string $orderCode, int $amount, ?string $template = null): array
     {
+        if (!self::isReady()) {
+            throw new DomainException('VietQR chưa có tài khoản nhận đã được xác nhận.');
+        }
         $cfg = self::getConfig();
         $bankId = $cfg['bank_id'];
         $accountNo = $cfg['account_no'];

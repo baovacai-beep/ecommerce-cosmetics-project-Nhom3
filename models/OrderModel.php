@@ -681,6 +681,12 @@ class OrderModel extends Model
         if ($payMethod === 'ewallet' && $ewalletProvider !== 'VNPAY') {
             return ['ok' => false, 'code' => 422, 'message' => 'Ví đã chọn chưa được tích hợp. Vui lòng chọn phương thức thanh toán khác.'];
         }
+        if ($payMethod === 'vietqr' && !VietQrBankService::isReady()) {
+            return ['ok' => false, 'code' => 503, 'message' => 'Chuyển khoản VietQR tạm chưa khả dụng. Vui lòng chọn thanh toán khi nhận hàng.'];
+        }
+        if ($payMethod === 'ewallet' && !VnPayService::isCheckoutReady($this->db)) {
+            return ['ok' => false, 'code' => 503, 'message' => 'Cổng VNPay tạm chưa khả dụng. Vui lòng chọn thanh toán khi nhận hàng.'];
+        }
 
         if (mb_strlen($customerName, 'UTF-8') < 2) {
             return ['ok' => false, 'code' => 422, 'message' => 'Họ tên người nhận phải có ít nhất 2 ký tự.'];
