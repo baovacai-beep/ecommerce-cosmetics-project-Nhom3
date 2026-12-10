@@ -9,6 +9,7 @@ use PHPMailer\PHPMailer\Exception;
 require_once __DIR__ . '/PHPMailer/Exception.php';
 require_once __DIR__ . '/PHPMailer/PHPMailer.php';
 require_once __DIR__ . '/PHPMailer/SMTP.php';
+require_once __DIR__ . '/OtpPolicy.php';
 
 /**
  * Mailer
@@ -83,6 +84,7 @@ class Mailer
             ? 'Cảm ơn bạn đã đăng ký tài khoản tại BakeMate. Mã xác thực email của bạn là:'
             : 'Bạn vừa yêu cầu khôi phục mật khẩu tài khoản BakeMate. Mã xác thực của bạn là:';
 
+        $validityMinutes = (int) (OtpPolicy::ttlSeconds($purpose) / 60);
         $htmlBody = "
         <div style='font-family: Arial, sans-serif; max-width: 500px; margin: auto; padding: 20px; border: 1px solid #fed7aa; border-radius: 10px; background: #fffcf8;'>
             <h2 style='color: #70452b; margin-top: 0;'>BakeMate Bakery</h2>
@@ -91,7 +93,7 @@ class Mailer
             <div style='text-align: center; margin: 25px 0;'>
                 <span style='font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #b45309; background: #fef3c7; padding: 10px 20px; border-radius: 8px; border: 1px dashed #f59e0b;'>{$safeOtp}</span>
             </div>
-            <p style='color: #64748b; font-size: 13px;'>Mã có hiệu lực trong vòng <strong>5 phút</strong>. Vui lòng không chia sẻ mã này cho người khác.</p>
+            <p style='color: #64748b; font-size: 13px;'>Mã có hiệu lực trong vòng <strong>{$validityMinutes} phút</strong>. Vui lòng không chia sẻ mã này cho người khác.</p>
         </div>";
         $altBody = strip_tags($htmlBody);
 
