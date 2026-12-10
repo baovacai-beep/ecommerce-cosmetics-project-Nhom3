@@ -5,7 +5,7 @@ declare(strict_types=1);
 // Chỉ dùng SQLite trong bộ nhớ, không gọi cổng thanh toán hoặc Hosting.
 $root = dirname(__DIR__);
 spl_autoload_register(static function (string $class) use ($root): void {
-    foreach (['core', 'models', 'models/entities', 'models/interfaces'] as $dir) {
+    foreach (['core', 'models', 'models/entities', 'models/interfaces', 'controllers'] as $dir) {
         $path = $root . '/' . $dir . '/' . $class . '.php';
         if (is_file($path)) {
             require_once $path;
@@ -13,6 +13,35 @@ spl_autoload_register(static function (string $class) use ($root): void {
         }
     }
 });
+
+class FixtureRedirect extends RuntimeException {}
+
+class FixtureOrderController extends OrderController
+{
+    public string $viewName = '';
+    public array $viewData = [];
+
+    public function __construct(private OrderModel $fixtureModel)
+    {
+        parent::__construct();
+    }
+
+    protected function model(string $modelName, ?PDO $db = null): object
+    {
+        return $this->fixtureModel;
+    }
+
+    protected function view(string $viewName, array $data = [], ?string $layout = 'main'): void
+    {
+        $this->viewName = $viewName;
+        $this->viewData = $data;
+    }
+
+    protected function redirect(string $path, int $status = 302): never
+    {
+        throw new FixtureRedirect($path);
+    }
+}
 
 function fixtureEnv(array $values): void
 {
@@ -165,7 +194,53 @@ $demoOrder = $orderModel->placeOrder($input + ['payment_method' => 'ewallet', 'e
 check(($demoOrder['ok'] ?? false) === true && ($demoOrder['payment']['payment_status'] ?? '') === 'pending_verify', 'local demo order retained');
 $demoParams = VnPayService::buildSignedLocalReturnParams('BM-FIXTURE', 1000);
 check((VnPayService::verifyReturnParams($demoParams, $db)['valid_sig'] ?? false) === true, 'local sandbox signature retained');
-fixtureEnv(['BAKEMATE_LOCAL_DEMO' => '0']);
+$controller = new FixtureOrderController($orderModel);
+$_GET = ['code' => $demoOrder['order_code']];
+$controller->vnpaySandbox();
+check($controller->viewName === 'pages/vnpay-sandbox', 'eligible order reaches isolated local sandbox');
+
+fixtureEnv([
+    'APP_ENV' => 'production', 'APP_URL' => 'https://bakemate.example', 'BAKEMATE_LOCAL_DEMO' => '0',
+    'VNPAY_TMN_CODE' => 'TEST1234', 'VNPAY_HASH_SECRET' => 'synthetic_fixture_secret_123456',
+]);
+$controller->orderSuccess();
+check(($controller->viewData['vnpayRetryEligible'] ?? false) === true
+    && str_starts_with((string) ($controller->viewData['vnpayRetryUrl'] ?? ''), 'https://sandbox.vnpayment.vn/'), 'eligible pending order has HTTPS retry link');
+
+fixtureEnv(['APP_URL' => 'http://bakemate.example']);
+$beforeRetry = snapshot($db);
+try {
+    $controller->vnpaySandbox();
+    throw new RuntimeException('FAIL: non-HTTPS retry accepted');
+} catch (FixtureRedirect $redirect) {
+    check(str_contains($redirect->getMessage(), 'vnpay=error') && snapshot($db) === $beforeRetry, 'non-HTTPS retry blocked without DB changes');
+}
+$controller->orderSuccess();
+check(($controller->viewData['vnpayRetryEligible'] ?? false) === true
+    && ($controller->viewData['vnpayRetryUrl'] ?? 'unexpected') === '', 'non-HTTPS callback hides retry link');
+
+$db->prepare("UPDATE orders SET status = 'cancelled' WHERE order_code = ?")->execute([$demoOrder['order_code']]);
+try {
+    $controller->vnpaySandbox();
+    throw new RuntimeException('FAIL: cancelled order retry accepted');
+} catch (FixtureRedirect $redirect) {
+    check(!str_contains($redirect->getMessage(), 'vnpay=error'), 'cancelled order retry denied');
+}
+$controller->orderSuccess();
+check(($controller->viewData['vnpayRetryEligible'] ?? true) === false
+    && ($controller->viewData['vnpayRetryUrl'] ?? 'unexpected') === '', 'cancelled order has no payment prompt');
+
+foreach ([$vnpayOrder['order_code'] => 'paid', $vietResult['order_code'] => 'other method'] as $retryCode => $label) {
+    $_GET = ['code' => $retryCode];
+    try {
+        $controller->vnpaySandbox();
+        throw new RuntimeException('FAIL: ' . $label . ' retry accepted');
+    } catch (FixtureRedirect $redirect) {
+        check(str_contains($redirect->getMessage(), 'orderSuccess'), $label . ' order retry denied');
+    }
+}
+$_GET = [];
+fixtureEnv(['APP_ENV' => 'local', 'APP_URL' => 'http://localhost', 'VNPAY_TMN_CODE' => '', 'VNPAY_HASH_SECRET' => '', 'BAKEMATE_LOCAL_DEMO' => '0']);
 check(!VnPayService::isCheckoutReady($db), 'local demo opt-in required');
 
 // COD không phụ thuộc vào các tích hợp thanh toán; giao dịch SQLite cô lập vẫn trừ tồn kho và xóa món được chọn.

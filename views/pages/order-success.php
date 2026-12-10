@@ -61,11 +61,12 @@ declare(strict_types=1);
         </div>
       <?php endif; ?>
 
-      <?php if ($order['payment_method'] === 'ewallet' && $order['payment_status'] !== 'paid' && empty($vnpayRetryUrl)): ?>
+      <?php if (!empty($vnpayRetryEligible) && empty($vnpayRetryUrl)): ?>
         <div class="vnpay-alert">Cổng VNPay hiện chưa khả dụng. Đơn hàng vẫn được giữ nguyên; vui lòng liên hệ Shop để được hỗ trợ, không thanh toán qua đường dẫn khác.</div>
       <?php endif; ?>
 
-      <?php if ($order['payment_method'] === 'vietqr' && $order['payment_status'] !== 'paid' && !$vietQr): ?>
+      <?php if ($order['payment_method'] === 'vietqr' && $order['status'] !== 'cancelled'
+          && $order['payment_status'] === 'pending_verify' && !$vietQr): ?>
         <div class="vnpay-alert">Tài khoản nhận VietQR hiện chưa được Shop xác nhận. Đơn hàng vẫn được giữ nguyên; vui lòng liên hệ Shop, không chuyển tiền theo mã QR cũ.</div>
       <?php endif; ?>
 

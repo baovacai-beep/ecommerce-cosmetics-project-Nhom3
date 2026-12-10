@@ -52,6 +52,14 @@ class VnPayService
         return self::paymentReturnUrl() !== null || self::isLocalSandboxAllowed($pdo);
     }
 
+    public static function canRetryOrder(array $order): bool
+    {
+        return (string) ($order['payment_method'] ?? '') === 'ewallet'
+            && strtoupper(trim((string) ($order['ewallet_provider'] ?? ''))) === 'VNPAY'
+            && (string) ($order['status'] ?? '') !== 'cancelled'
+            && (string) ($order['payment_status'] ?? '') === 'pending_verify';
+    }
+
     public static function isLocalSandboxAllowed(?PDO $pdo = null): bool
     {
         if (self::isConfigured()) {

@@ -79,17 +79,15 @@ class OrderController extends Controller
         $user = Rbac::currentUser();
         $uid = $user ? (int) $user['id'] : null;
         $order = $code !== '' ? $orderModel->getOrderByCodeForViewer($code, $uid) : null;
-        $vietQr = ($order && $order['payment_method'] === 'vietqr' && VietQrBankService::isReady())
+        $vietQr = ($order && $order['payment_method'] === 'vietqr'
+            && $order['status'] !== 'cancelled' && $order['payment_status'] === 'pending_verify'
+            && VietQrBankService::isReady())
             ? VietQrBankService::buildPaymentPayload((string) $order['order_code'], (int) $order['total_amount'])
             : null;
 
         $vnpayRetryUrl = '';
-        if (
-            $order
-            && $order['payment_method'] === 'ewallet'
-            && strtoupper((string) ($order['ewallet_provider'] ?? '')) === 'VNPAY'
-            && $order['payment_status'] !== 'paid'
-        ) {
+        $vnpayRetryEligible = $order && VnPayService::canRetryOrder($order);
+        if ($vnpayRetryEligible) {
             $returnUrl = VnPayService::paymentReturnUrl();
             if ($returnUrl !== null) {
                 $vnpayRetryUrl = VnPayService::buildPaymentUrl(
@@ -109,6 +107,7 @@ class OrderController extends Controller
             'order' => $order,
             'vietQr' => $vietQr,
             'vnpayRetryUrl' => $vnpayRetryUrl,
+            'vnpayRetryEligible' => $vnpayRetryEligible,
             'vnpayNotice' => trim((string) ($_GET['vnpay_msg'] ?? '')),
             'vnpayStatus' => trim((string) ($_GET['vnpay'] ?? '')),
             'vnpayIsLive' => VnPayService::paymentReturnUrl() !== null,
@@ -884,20 +883,20 @@ class OrderController extends Controller
         if (!$order) {
             $this->redirect('?c=order&a=orders');
         }
-        if ($order['payment_status'] === 'paid') {
+        if (!VnPayService::canRetryOrder($order)) {
             $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']));
         }
-        if (VnPayService::isConfigured()) {
-            $returnUrl = $this->buildAbsoluteUrl('?c=order&a=vnpayReturn');
-            if ($returnUrl === null) {
-                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']) . '&vnpay=error&vnpay_msg=' . urlencode('Không thể khởi tạo liên kết thanh toán VNPay do thiếu cấu hình URL triển khai hợp lệ.'));
-            }
+        $returnUrl = VnPayService::paymentReturnUrl();
+        if ($returnUrl !== null) {
             $vnpUrl = VnPayService::buildPaymentUrl(
                 (string) $order['order_code'],
                 (int) $order['total_amount'],
                 $returnUrl,
                 $this->resolveClientIp()
             );
+            if ($vnpUrl === '') {
+                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']) . '&vnpay=error&vnpay_msg=' . urlencode('Không thể khởi tạo liên kết thanh toán VNPay lúc này.'));
+            }
             header('Location: ' . $vnpUrl);
             exit;
         }
