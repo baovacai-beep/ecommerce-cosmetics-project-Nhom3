@@ -36,8 +36,8 @@ declare(strict_types=1);
     <div class="footer-col">
       <h3 class="footer-col__title">Thông tin liên hệ</h3>
       <p class="footer-col__contact">59C Nguyễn Đình Chiểu, Quận 3, TP.HCM</p>
-      <p class="footer-col__contact">Hotline: <strong>1900 8888</strong></p>
-      <p class="footer-col__contact">Email: support@bakemate.vn</p>
+      <p class="footer-col__contact">Hotline: <a href="tel:19008888" class="footer-contact-link"><strong>1900 8888</strong></a></p>
+      <p class="footer-col__contact">Email: <a href="mailto:support@bakemate.vn" class="footer-contact-link">support@bakemate.vn</a></p>
       <p class="footer-col__contact">Giờ phục vụ: 08:30 – 21:00 (Hằng ngày)</p>
       <p class="footer-col__contact footer-col__cta">
         <a href="<?= App::e(App::url('?c=home&a=contact')) ?>" class="footer-contact-link">Gửi tin nhắn hỗ trợ &rarr;</a>
@@ -47,8 +47,7 @@ declare(strict_types=1);
 
   <div class="footer-bottom">
     <div class="footer-bottom__inner">
-      <p class="footer-bottom__copy">&copy; 2026 BakeMate - Dự án học phần TMĐT Nhóm 3 (Phiên bản PHP OOP MVC + MySQL).</p>
-      <div class="footer-bottom__payments" aria-label="Phương thức thanh toán chấp nhận">
+      <p class="footer-bottom__copy">&copy; <?= date('Y') ?> BakeMate - Dự án học phần TMĐT Nhóm 3 (Phiên bản PHP OOP MVC + MySQL).</p>      <div class="footer-bottom__payments" aria-label="Phương thức thanh toán chấp nhận">
         <span class="payment-badge payment-badge--logo" title="Tiền mặt (COD)" aria-label="Tiền mặt (COD)">
           <svg width="34" height="22" viewBox="0 0 36 24" fill="none" aria-hidden="true">
             <rect x="6" y="2.5" width="27" height="15" rx="2.5" fill="#bbf7d0" stroke="#15803d" stroke-width="1.6"/>
