@@ -1,5 +1,9 @@
 <?php
 declare(strict_types=1);
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
 
 // Isolated SQLite checks for featured, completed-order bestseller, origin and seed image rules.
 $root = dirname(__DIR__);
