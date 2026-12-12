@@ -204,6 +204,7 @@ class ProductController extends Controller
     public function ajaxToggleWishlist(): void
     {
         $this->requirePostJson();
+        $user = Rbac::requireRolesJson(['customer']);
         $in = $this->jsonInput();
         $productId = $this->parseStrictPositiveInt($in['product_id'] ?? null);
         if ($productId === null) {
@@ -211,17 +212,16 @@ class ProductController extends Controller
         }
 
         $contentModel = $this->model('ContentModel');
-        $user = Rbac::currentUser();
-        $res = $contentModel->toggleWishlist($user ? (int) $user['id'] : null, $productId);
+        $res = $contentModel->toggleWishlist((int) $user['id'], $productId);
         $this->jsonResponse('success', 200, $res, $res['message']);
     }
 
     public function ajaxSubmitReview(): void
     {
         $this->requirePostJson();
+        $user = Rbac::requireRolesJson(['customer', 'admin']);
         $src = !empty($_POST) ? $_POST : $this->jsonInput();
         $productId = $this->parseStrictPositiveInt($src['product_id'] ?? null);
-        $user = Rbac::currentUser();
         $name = trim((string) ($src['reviewer_name'] ?? ($user['full_name'] ?? '')));
         $rating = $this->parseStrictRating($src['rating'] ?? 5.0);
         $comment = trim((string) ($src['comment'] ?? ''));
@@ -251,7 +251,7 @@ class ProductController extends Controller
             $imagePath = $up['path'];
         }
 
-        $res = $productModel->addReview($productId, $user ? (int) $user['id'] : null, $name, $rating, $comment, $imagePath);
+        $res = $productModel->addReview($productId, (int) $user['id'], $name, $rating, $comment, $imagePath);
         if (empty($res['ok'])) {
             $this->jsonResponse('error', (int) ($res['code'] ?? 403), [], (string) ($res['message'] ?? 'Không thể gửi đánh giá sản phẩm.'));
         }
@@ -261,6 +261,7 @@ class ProductController extends Controller
     public function ajaxUpdateReview(): void
     {
         $this->requirePostJson();
+        $user = Rbac::requireRolesJson(['customer', 'admin']);
         $in = $this->jsonInput();
         $reviewId = $this->parseStrictPositiveInt($in['review_id'] ?? null);
         $rating = $this->parseStrictRating($in['rating'] ?? 5.0);
@@ -269,8 +270,7 @@ class ProductController extends Controller
             $this->jsonResponse('error', 422, [], 'Mã đánh giá, điểm sao (0.5–5.0) hoặc nội dung (4–1.000 ký tự) không hợp lệ.');
         }
 
-        $user = Rbac::currentUser();
-        $res = $this->model('ProductModel')->updateReview($reviewId, $user ? (int) $user['id'] : null, $rating, $comment);
+        $res = $this->model('ProductModel')->updateReview($reviewId, (int) $user['id'], $rating, $comment);
         if (empty($res['ok'])) {
             $this->jsonResponse('error', (int) ($res['code'] ?? 403), [], $res['message']);
         }
@@ -280,14 +280,14 @@ class ProductController extends Controller
     public function ajaxDeleteReview(): void
     {
         $this->requirePostJson();
+        $user = Rbac::requireRolesJson(['customer', 'admin']);
         $in = $this->jsonInput();
         $reviewId = $this->parseStrictPositiveInt($in['review_id'] ?? null);
         if ($reviewId === null) {
             $this->jsonResponse('error', 400, [], 'Mã đánh giá không hợp lệ.');
         }
 
-        $user = Rbac::currentUser();
-        $res = $this->model('ProductModel')->deleteReview($reviewId, $user ? (int) $user['id'] : null);
+        $res = $this->model('ProductModel')->deleteReview($reviewId, (int) $user['id']);
         if (empty($res['ok'])) {
             $this->jsonResponse('error', (int) ($res['code'] ?? 403), [], $res['message']);
         }

@@ -430,6 +430,9 @@ class ProductModel extends Model
 
     public function addReview(int $productId, ?int $userId, string $reviewerName, float $rating, string $comment, ?string $imagePath = null): array
     {
+        if ($userId === null || $userId <= 0) {
+            return ['ok' => false, 'code' => 401, 'message' => 'Vui lòng đăng nhập để gửi đánh giá.'];
+        }
         if ($productId <= 0) {
             return ['ok' => false, 'code' => 422, 'message' => 'Mã sản phẩm không hợp lệ.'];
         }
@@ -472,9 +475,6 @@ class ProductModel extends Model
             throw $e;
         }
 
-        if (session_status() === PHP_SESSION_ACTIVE && $id > 0) {
-            $_SESSION['bakemate_my_reviews'][] = $id;
-        }
         return [
             'ok' => true,
             'code' => 200,
@@ -512,9 +512,8 @@ class ProductModel extends Model
                 return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy đánh giá.'];
             }
 
-            $sessionOwned = session_status() === PHP_SESSION_ACTIVE && in_array($reviewId, array_map('intval', (array) ($_SESSION['bakemate_my_reviews'] ?? [])), true);
             $userOwned = $userId !== null && (int) ($existing['user_id'] ?? 0) === $userId;
-            if (!$userOwned && !$sessionOwned) {
+            if (!$userOwned) {
                 $this->db->rollBack();
                 return ['ok' => false, 'code' => 403, 'message' => 'Bạn chỉ có thể chỉnh sửa đánh giá do chính mình gửi.'];
             }
@@ -560,9 +559,8 @@ class ProductModel extends Model
                 return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy đánh giá.'];
             }
 
-            $sessionOwned = session_status() === PHP_SESSION_ACTIVE && in_array($reviewId, array_map('intval', (array) ($_SESSION['bakemate_my_reviews'] ?? [])), true);
             $userOwned = $userId !== null && (int) ($existing['user_id'] ?? 0) === $userId;
-            if (!$userOwned && !$sessionOwned) {
+            if (!$userOwned) {
                 $this->db->rollBack();
                 return ['ok' => false, 'code' => 403, 'message' => 'Bạn chỉ có thể xóa đánh giá do chính mình gửi.'];
             }

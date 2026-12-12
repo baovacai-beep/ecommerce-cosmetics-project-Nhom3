@@ -31,6 +31,7 @@ $isWish = in_array($pid, $wishlistIds ?? [], true);
   <div class="product-card__content">
     <div class="product-card__top-meta" style="margin-top:0;margin-bottom:6px;">
       <span class="product-card__category" style="margin-bottom:0;"><?= App::e($p['category_name'] ?? 'Sản phẩm') ?></span>
+      <?php if (Rbac::currentRole() === 'customer'): ?>
       <button type="button"
               class="wishlist-heart-btn js-wishlist-toggle <?= $isWish ? 'is-active' : '' ?>"
               data-product-id="<?= $pid ?>"
@@ -39,6 +40,7 @@ $isWish = in_array($pid, $wishlistIds ?? [], true);
           <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
         </svg>
       </button>
+      <?php endif; ?>
     </div>
 
     <h3 class="product-card__title">
