@@ -1,5 +1,8 @@
 <?php
 declare(strict_types=1);
+if (PHP_SAPI !== 'cli' || getenv('BAKEMATE_C05_MYSQL_FIXTURE') !== '1') {
+    exit(2);
+}
 
 // Run only against the isolated MariaDB fixture on 127.0.0.1:13307.
 $root = dirname(__DIR__);
