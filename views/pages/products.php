@@ -5,6 +5,7 @@ $selectedCats = is_array($filters['category'] ?? null) ? $filters['category'] : 
 $selectedSubs = is_array($filters['sub'] ?? null) ? $filters['sub'] : (empty($filters['sub']) ? [] : [$filters['sub']]);
 $selectedBrands = is_array($filters['brand'] ?? null) ? $filters['brand'] : (empty($filters['brand']) ? [] : [$filters['brand']]);
 $selectedStocks = is_array($filters['stock'] ?? null) ? $filters['stock'] : [];
+$selectedOrigins = is_array($filters['origin'] ?? null) ? $filters['origin'] : (empty($filters['origin']) ? [] : [$filters['origin']]);
 $minBound = 0;
 $maxBound = max(150000, (int) ($filterMeta['max_price'] ?? 150000));
 $curMin = is_numeric($filters['min_price'] ?? '') ? (int) $filters['min_price'] : $minBound;
@@ -205,6 +206,29 @@ $initialPages = max(1, (int) ceil($initialTotal / $initialPerPage));
           <?php endforeach; ?>
         </div>
       </div>
+        
+<!-- Xuất xứ sản phẩm -->
+<div class="filter-group <?= !empty($selectedOrigins) ? '' : 'is-collapsed' ?>">
+    <button type="button"
+            class="filter-group__head js-filter-acc-toggle"
+            aria-expanded="<?= !empty($selectedOrigins) ? 'true' : 'false' ?>">
+        <span>Xuất xứ</span>
+        <span class="js-acc-sign"><?= !empty($selectedOrigins) ? '−' : '+' ?></span>
+    </button>
+
+    <div class="filter-group__body">
+        <?php foreach (($filterMeta['origins'] ?? []) as $origin): ?>
+            <label class="filter-check">
+                <input type="checkbox"
+                       class="js-filter-origin"
+                       value="<?= App::e($origin) ?>"
+                       <?= in_array($origin, $selectedOrigins, true) ? 'checked' : '' ?>>
+                <span><?= App::e($origin) ?></span>
+            </label>
+        <?php endforeach; ?>
+    </div>
+</div>
+
     </aside>
 
     <!-- CỘT PHẢI: HEADER SẮP XẾP + CHIPS + LƯỚI SẢN PHẨM + PHÂN TRANG -->
@@ -330,8 +354,9 @@ document.addEventListener("DOMContentLoaded", function () {
       max_price: maxInput ? Number(maxInput.value || maxBound) : maxBound,
       category: Array.from(document.querySelectorAll(".js-filter-cat:checked")).map((c) => c.value),
       sub: Array.from(document.querySelectorAll(".js-filter-sub:checked")).map((c) => c.value),
-      brand: Array.from(document.querySelectorAll(".js-filter-brand:checked")).map((c) => c.value),
-      stock: Array.from(document.querySelectorAll(".js-filter-stock:checked")).map((c) => c.value)
+     brand: Array.from(document.querySelectorAll(".js-filter-brand:checked")).map((c) => c.value),
+origin: Array.from(document.querySelectorAll(".js-filter-origin:checked")).map((c) => c.value),
+stock: Array.from(document.querySelectorAll(".js-filter-stock:checked")).map((c) => c.value)
     };
   }
 
@@ -358,6 +383,9 @@ document.addEventListener("DOMContentLoaded", function () {
     params.category.forEach((v) => chips.push({ label: v, clear: () => { const el = document.querySelector(`.js-filter-cat[value="${CSS.escape(v)}"]`); if (el) el.checked = false; } }));
     params.sub.forEach((v) => chips.push({ label: v, clear: () => { const el = document.querySelector(`.js-filter-sub[value="${CSS.escape(v)}"]`); if (el) el.checked = false; } }));
     params.brand.forEach((v) => chips.push({ label: "Hãng: " + v, clear: () => { const el = document.querySelector(`.js-filter-brand[value="${CSS.escape(v)}"]`); if (el) el.checked = false; } }));
+      
+params.origin.forEach((v) => chips.push({ label: "Xuất xứ: " + v, clear: () => { const el = document.querySelector(`.js-filter-origin[value="${CSS.escape(v)}"]`); if (el) el.checked = false; } }));
+
     params.stock.forEach((v) => chips.push({ label: stockLabels[v] || v, clear: () => { const el = document.querySelector(`.js-filter-stock[value="${CSS.escape(v)}"]`); if (el) el.checked = false; } }));
     if (params.min_price > 0 || params.max_price < maxBound) {
       chips.push({
@@ -527,7 +555,8 @@ document.addEventListener("DOMContentLoaded", function () {
         category: params.category.length ? params.category : undefined,
         sub: params.sub.length ? params.sub : undefined,
         brand: params.brand.length ? params.brand : undefined,
-        stock: params.stock.length ? params.stock : undefined
+origin: params.origin.length ? params.origin : undefined,
+stock: params.stock.length ? params.stock : undefined
       });
       window.history.replaceState({}, "", nextUrl);
     } catch (_) {}
@@ -618,7 +647,9 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   });
 
-  document.querySelectorAll(".js-filter-cat, .js-filter-sub, .js-filter-brand, .js-filter-stock").forEach((cb) => {
+  
+document.querySelectorAll(".js-filter-cat, .js-filter-sub, .js-filter-brand, .js-filter-origin, .js-filter-stock").forEach((cb) => {
+
     cb.addEventListener("change", runAjaxFilter);
   });
   if (searchInput) searchInput.addEventListener("input", scheduleFilter);
