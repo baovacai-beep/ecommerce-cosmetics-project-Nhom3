@@ -49,7 +49,17 @@ document.addEventListener("DOMContentLoaded", function () {
   const catalogUrl = <?= json_encode(App::url('?c=product&a=catalog'), JSON_UNESCAPED_SLASHES) ?>;
   const recipesUrl = <?= json_encode(App::url('?c=recipe&a=index'), JSON_UNESCAPED_SLASHES) ?>;
   const checkoutUrl = <?= json_encode(App::url('?c=order&a=checkout'), JSON_UNESCAPED_SLASHES) ?>;
+  const isLoggedIn = <?= json_encode(Rbac::currentUser() !== null) ?>;
+  const loginUrl = <?= json_encode(App::url('?c=auth&a=login&redirect=' . urlencode(App::url('?c=order&a=checkout'))), JSON_UNESCAPED_SLASHES) ?>;
   const detailBase = <?= json_encode(App::url('?c=product&a=detail&id='), JSON_UNESCAPED_SLASHES) ?>;
+
+  root?.addEventListener("click", (event) => {
+    const checkoutLink = event.target.closest(".btn--checkout");
+    if (!checkoutLink || isLoggedIn) return;
+    event.preventDefault();
+    window.BakeApp.showToast("Bạn cần đăng nhập để tiếp tục", "warning");
+    setTimeout(() => { window.location.href = loginUrl; }, 900);
+  });
 
   let currentSummary = <?= json_encode($summary, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
   let couponFeedback = { text: "Hỗ trợ cộng dồn 1 mã giảm tiền hàng + 1 mã Freeship (CHAOBANMOI áp dụng cho đơn đầu tiên).", isError: false };

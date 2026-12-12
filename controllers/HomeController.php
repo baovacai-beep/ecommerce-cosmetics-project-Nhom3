@@ -179,6 +179,9 @@ class HomeController extends Controller
     public function ajaxSubmitContact(): void
     {
         $this->requirePostJson();
+        if (Rbac::currentUser() === null) {
+            $this->jsonResponse('error', 401, [], 'Bạn cần phải đăng nhập để gửi');
+        }
         $in = $this->jsonInput();
         $contentModel = $this->model('ContentModel');
 

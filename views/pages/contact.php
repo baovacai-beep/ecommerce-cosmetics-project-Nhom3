@@ -35,7 +35,9 @@ $faqs = [
         <?php if (!empty($currentUser)): ?>
           <a href="<?= App::e(App::url('?c=auth&a=profile#section-profile-support')) ?>" class="btn btn--outline-dark">Hộp thư hỗ trợ của tôi</a>
         <?php endif; ?>
+        <?php if (!empty($currentUser)): ?>
         <a href="<?= App::e(App::url('?c=order&a=orders')) ?>" class="btn btn--outline-dark">Tra cứu đơn hàng</a>
+        <?php endif; ?>
       </div>
     </div>
     <div class="contact-hero-split__media">

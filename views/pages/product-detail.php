@@ -42,7 +42,6 @@ declare(strict_types=1);
     $blockedLabel = $isComingSoon ? 'Sắp mở bán' : 'Hết hàng';
     $isWish = in_array((int) $product['id'], $wishlistIds ?? [], true);
     $unitLabel = (string) ($product['unit_label'] ?? 'gói');
-    $myReviewIds = (session_status() === PHP_SESSION_ACTIVE) ? array_map('intval', (array) ($_SESSION['bakemate_my_reviews'] ?? [])) : [];
 
     $reviews = $product['reviews'] ?? [];
     $revTotal = count($reviews);
@@ -88,11 +87,13 @@ declare(strict_types=1);
         <span class="product-detail__brand">Thương hiệu: <strong><?= App::e($product['brand_name']) ?></strong> | Xuất xứ: <?= App::e($product['origin']) ?></span>
         <div class="pd-title-row">
           <h1 class="product-detail__title"><?= App::e($product['name']) ?></h1>
+          <?php if ($currentUser): ?>
           <button type="button" class="wishlist-heart-btn pd-title-wish-btn js-wishlist-toggle <?= $isWish ? 'is-active' : '' ?>" data-product-id="<?= (int) $product['id'] ?>" aria-label="<?= $isWish ? 'Bỏ yêu thích' : 'Thêm vào yêu thích' ?>" title="Yêu thích sản phẩm">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="<?= $isWish ? 'currentColor' : 'none' ?>" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
             </svg>
           </button>
+          <?php endif; ?>
         </div>
 
         <div class="product-detail__meta">
@@ -238,6 +239,9 @@ declare(strict_types=1);
         </div>
       </div>
 
+      <?php if (!$currentUser): ?>
+        <p class="php-card" style="background:#fff8ed;margin-bottom:18px;">Vui lòng <a href="<?= App::e(App::url('?c=auth&a=login&redirect=' . urlencode((string) ($_SERVER['REQUEST_URI'] ?? '')))) ?>">đăng nhập</a> để gửi đánh giá.</p>
+      <?php else: ?>
       <form id="pd-review-form" enctype="multipart/form-data" class="php-card" style="display:grid;gap:12px;background:#fff8ed;margin-bottom:18px;">
         <input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;align-items:end;">
@@ -269,6 +273,7 @@ declare(strict_types=1);
           <button type="submit" class="btn btn--primary">Gửi đánh giá</button>
         </div>
       </form>
+      <?php endif; ?>
 
       <div id="pd-reviews-list" style="display:grid;gap:12px;">
         <?php if (empty($reviews)): ?>
@@ -280,7 +285,7 @@ declare(strict_types=1);
             $rvRating = number_format($rvRatingFloat, 1);
             $rvStarBucket = max(1, min(5, (int) round($rvRatingFloat)));
             $hasPhoto = !empty($rv['image_path']) ? '1' : '0';
-            $canEdit = ($currentUser && (int) ($rv['user_id'] ?? 0) === (int) $currentUser['id']) || in_array($rvId, $myReviewIds, true);
+            $canEdit = $currentUser && (int) ($rv['user_id'] ?? 0) === (int) $currentUser['id'];
           ?>
             <div class="php-card pd-review-item" data-review-id="<?= $rvId ?>" data-star="<?= $rvStarBucket ?>" data-has-photo="<?= $hasPhoto ?>" style="padding:14px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:#7c5c46;">
@@ -663,7 +668,14 @@ document.addEventListener("DOMContentLoaded", function () {
       const res = await window.BakeApp.postJson("order", "ajaxCartAdd", { product_id: pid, option_index: selectedOpt, quantity: qty });
       window.BakeApp.updateBadges(res.data.cart_count);
       window.BakeApp.showToast(res.message, "success");
-      if (goCart) window.location.href = window.BakeApp.apiUrl("order", "cart");
+      if (goCart) {
+        <?php if (!$currentUser): ?>
+        window.BakeApp.showToast("Bạn cần đăng nhập để tiếp tục", "warning");
+        setTimeout(() => { window.location.href = <?= json_encode(App::url('?c=auth&a=login&redirect=' . urlencode(App::url('?c=order&a=checkout'))), JSON_UNESCAPED_SLASHES) ?>; }, 900);
+        <?php else: ?>
+        window.location.href = window.BakeApp.apiUrl("order", "cart");
+        <?php endif; ?>
+      }
     } catch (err) {
       window.BakeApp.showToast(err.message, "error");
     }

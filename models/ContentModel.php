@@ -168,43 +168,27 @@ class ContentModel extends Model
             $stmt->execute([$userId]);
             return array_map('intval', array_column($stmt->fetchAll(), 'product_id'));
         }
-        $sess = $_SESSION['bakemate_wishlist'] ?? [];
-        return is_array($sess) ? array_values(array_map('intval', $sess)) : [];
+        return [];
     }
 
     public function mergeGuestWishlistToDb(int $userId): void
     {
-        $guestIds = $_SESSION['bakemate_wishlist'] ?? [];
-        if (!is_array($guestIds) || empty($guestIds)) {
-            return;
-        }
-        $stmt = $this->db->prepare($this->insertIgnoreVerb() . ' wishlist_items (user_id, product_id) VALUES (?, ?)');
-        foreach ($guestIds as $pid) {
-            if ((int) $pid > 0) {
-                $stmt->execute([$userId, (int) $pid]);
-            }
-        }
+        // Legacy Guest wishlist must not be silently imported after login.
         unset($_SESSION['bakemate_wishlist']);
     }
 
     public function toggleWishlist(?int $userId, int $productId): array
     {
+        if ($userId === null || $userId <= 0) {
+            return ['ok' => false, 'message' => 'Vui lòng đăng nhập để sử dụng danh sách yêu thích.'];
+        }
         $ids = $this->getWishlistIds($userId);
         $added = !in_array($productId, $ids, true);
 
-        if ($userId !== null && $userId > 0) {
-            if ($added) {
-                $this->db->prepare($this->insertIgnoreVerb() . ' wishlist_items (user_id, product_id) VALUES (?, ?)')->execute([$userId, $productId]);
-            } else {
-                $this->db->prepare('DELETE FROM wishlist_items WHERE user_id = ? AND product_id = ?')->execute([$userId, $productId]);
-            }
+        if ($added) {
+            $this->db->prepare($this->insertIgnoreVerb() . ' wishlist_items (user_id, product_id) VALUES (?, ?)')->execute([$userId, $productId]);
         } else {
-            if ($added) {
-                array_unshift($ids, $productId);
-            } else {
-                $ids = array_values(array_filter($ids, static fn(int $id): bool => $id !== $productId));
-            }
-            $_SESSION['bakemate_wishlist'] = $ids;
+            $this->db->prepare('DELETE FROM wishlist_items WHERE user_id = ? AND product_id = ?')->execute([$userId, $productId]);
         }
 
         $nextIds = $this->getWishlistIds($userId);

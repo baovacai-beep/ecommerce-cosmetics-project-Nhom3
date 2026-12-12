@@ -275,6 +275,7 @@ class OrderController extends Controller
     public function ajaxApplyCoupon(): void
     {
         $this->requirePostJson();
+        Rbac::requireRolesJson(['customer', 'staff', 'admin']);
         $in = $this->jsonInput();
         $code = trim((string) ($in['code'] ?? ''));
         $email = trim((string) ($in['customer_email'] ?? ''));
@@ -302,6 +303,7 @@ class OrderController extends Controller
     public function ajaxRemoveCoupon(): void
     {
         $this->requirePostJson();
+        Rbac::requireRolesJson(['customer', 'staff', 'admin']);
         $in = $this->jsonInput();
         $scope = trim((string) ($in['scope'] ?? 'all'));
 
@@ -316,6 +318,7 @@ class OrderController extends Controller
 
     public function ajaxShippingPreview(): void
     {
+        Rbac::requireRolesJson(['customer', 'staff', 'admin']);
         $province = trim((string) ($_GET['province'] ?? 'TP. Hồ Chí Minh'));
         $district = trim((string) ($_GET['district'] ?? 'Quận 3'));
         $method = trim((string) ($_GET['shipping_method'] ?? 'fast'));
@@ -466,6 +469,7 @@ class OrderController extends Controller
     public function ajaxSaveAddress(): void
     {
         $this->requirePostJson();
+        Rbac::requireRolesJson(['customer', 'staff', 'admin']);
         $in = $this->jsonInput();
         $validated = $this->validateAddressPayload($in, true);
 
@@ -512,6 +516,7 @@ class OrderController extends Controller
     public function ajaxUpdateAddress(): void
     {
         $this->requirePostJson();
+        Rbac::requireRolesJson(['customer', 'staff', 'admin']);
         $in = $this->jsonInput();
         $addrId = $this->parseStrictAddressId($in['address_id'] ?? $in['id'] ?? null);
         if ($addrId === null) {
@@ -575,6 +580,7 @@ class OrderController extends Controller
     public function ajaxSetDefaultAddress(): void
     {
         $this->requirePostJson();
+        Rbac::requireRolesJson(['customer', 'staff', 'admin']);
         $in = $this->jsonInput();
         $addrId = $this->parseStrictAddressId($in['address_id'] ?? null);
         if ($addrId === null) {
@@ -614,6 +620,7 @@ class OrderController extends Controller
     public function ajaxDeleteAddress(): void
     {
         $this->requirePostJson();
+        Rbac::requireRolesJson(['customer', 'staff', 'admin']);
         $in = $this->jsonInput();
         $addrId = $this->parseStrictAddressId($in['address_id'] ?? null);
         if ($addrId === null) {
@@ -645,6 +652,7 @@ class OrderController extends Controller
     public function ajaxPlaceOrder(): void
     {
         $this->requirePostJson();
+        $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
         $in = $this->jsonInput();
 
         $reqPayMethod = trim((string) ($in['payment_method'] ?? 'cod'));
@@ -661,8 +669,7 @@ class OrderController extends Controller
         if ($reqPayMethod === 'ewallet' && !VnPayService::isCheckoutReady($orderModel->getConnection())) {
             $this->jsonResponse('error', 503, [], 'Cổng VNPay tạm chưa khả dụng. Vui lòng chọn thanh toán khi nhận hàng.');
         }
-        $user = Rbac::currentUser();
-        $res = $orderModel->placeOrder($in, $user ? (int) $user['id'] : null);
+        $res = $orderModel->placeOrder($in, (int) $user['id']);
 
         if (!$res['ok']) {
             $this->jsonResponse('error', (int) ($res['code'] ?? 400), [], $res['message']);
@@ -704,6 +711,7 @@ class OrderController extends Controller
     public function ajaxVerifyVietQr(): void
     {
         $this->requirePostJson();
+        Rbac::requireRolesJson(['customer', 'staff', 'admin']);
         $in = $this->jsonInput();
         $orderCode = trim((string) ($in['order_code'] ?? ''));
         if ($orderCode === '' || strlen($orderCode) > 64 || preg_match('/^[A-Za-z0-9-]+$/', $orderCode) !== 1) {
@@ -1015,6 +1023,7 @@ class OrderController extends Controller
     public function ajaxRequestCancel(): void
     {
         $this->requirePostJson();
+        Rbac::requireRolesJson(['customer', 'staff', 'admin']);
         $in = $this->jsonInput();
         $orderId = (int) ($in['order_id'] ?? 0);
         $reason = trim((string) ($in['reason'] ?? ''));
