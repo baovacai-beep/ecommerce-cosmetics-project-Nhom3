@@ -23,7 +23,9 @@ function checkMysql(bool $ok, string $label): void
     echo 'PASS: ' . $label . PHP_EOL;
 }
 
-$db = new PDO('mysql:host=127.0.0.1;port=13307;charset=utf8mb4', 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+$port = filter_var(getenv('BAKEMATE_C05_MYSQL_PORT') ?: '13307', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1024, 'max_range' => 65535]]);
+if ($port === false) { exit(2); }
+$db = new PDO("mysql:host=127.0.0.1;port={$port};charset=utf8mb4", 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 $fixtureName = 'bm_c05_fixture_20261213';
 try {
     DatabaseBootstrap::importSchema($db, $fixtureName);
