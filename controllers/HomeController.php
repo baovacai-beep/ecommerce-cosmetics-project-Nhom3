@@ -13,6 +13,7 @@ class HomeController extends Controller
         $user = Rbac::currentUser();
 
         $featured = $productModel->getFeaturedProducts(4);
+        $bestsellers = $productModel->getBestsellingProducts(4);
         $rawRecipes = $recipeModel->getAllRecipes();
         $flipbookRecipes = [];
         foreach ($rawRecipes as $rec) {
@@ -31,6 +32,7 @@ class HomeController extends Controller
             'activeNav' => 'home',
             'featuredProducts' => $featured,
             'catalogHierarchy' => $productModel->getCategoryHierarchy(),
+            'bestsellingProducts' => $bestsellers,
             'flipbookRecipes' => $flipbookRecipes,
             'latestPosts' => $posts,
             'wishlistIds' => $wishlistIds,
