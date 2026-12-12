@@ -190,6 +190,29 @@ $flipJson = array_map(static function (array $r): array {
     </div>
   </section>
 
+<!-- Sản phẩm bán chạy dựa trên các đơn hàng đã hoàn tất -->
+<section class="home-favorites-section" aria-labelledby="best-selling-heading">
+    <div class="home-section-head">
+        <div>
+            <h2 class="home-section-head__title" id="best-selling-heading">Sản phẩm bán chạy</h2>
+            <p class="home-section-head__sub">Những sản phẩm được mua nhiều nhất tại BakeMate.</p>
+        </div>
+        <a href="<?= App::e(App::url('?c=product&a=catalog')) ?>" class="home-section-head__link">
+            Xem tất cả sản phẩm &rarr;
+        </a>
+    </div>
+
+    <?php if (!empty($bestSellingProducts)): ?>
+        <div class="product-grid">
+            <?php foreach ($bestSellingProducts as $p): ?>
+                <?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'product-card.php'; ?>
+            <?php endforeach; ?>
+        </div>
+    <?php else: ?>
+        <p>Chưa có dữ liệu sản phẩm bán chạy. Danh sách sẽ được cập nhật khi có đơn hàng hoàn tất.</p>
+    <?php endif; ?>
+</section>
+
   <!-- 4. Flipbook 3D (Hiệu ứng lật trang 3D, nút điều hướng, hỗ trợ di động & phương án hiển thị thay thế khi không hỗ trợ 3D) -->
   <section class="recipe-flipbook-section" aria-labelledby="flipbook-heading">
     <div class="home-section-head">
