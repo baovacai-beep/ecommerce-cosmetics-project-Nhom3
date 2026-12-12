@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+$categoryNamesBySlug = array_column($catalogHierarchy['categories'], 'name', 'slug');
+$categoryUrl = static fn(string $slug): string => App::url('?c=product&a=catalog'
+    . (isset($categoryNamesBySlug[$slug]) ? '&category=' . urlencode($categoryNamesBySlug[$slug]) : ''));
+
 $flipJson = array_map(static function (array $r): array {
     $comboItems = [];
     $comboPrice = 0;
@@ -116,7 +120,7 @@ $flipJson = array_map(static function (array $r): array {
 
     <div class="category-grid-3">
       <!-- Thẻ 1: Nguyên liệu làm bánh -->
-      <a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Nguyên liệu'))) ?>" class="category-card" aria-label="Nguyên liệu làm bánh">
+      <a href="<?= App::e($categoryUrl('nguyen-lieu')) ?>" class="category-card" aria-label="Nguyên liệu làm bánh">
         <div class="category-card__image-wrap">
           <img src="<?= App::e(App::asset('images/categories/baking-ingredients.webp')) ?>" alt="Nguyên liệu làm bánh" class="category-card__img" loading="lazy">
           <span class="category-card__scrim" aria-hidden="true"></span>
@@ -129,7 +133,7 @@ $flipJson = array_map(static function (array $r): array {
       </a>
 
       <!-- Thẻ 2: Dụng cụ làm bánh -->
-      <a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Dụng cụ'))) ?>" class="category-card" aria-label="Dụng cụ làm bánh">
+      <a href="<?= App::e($categoryUrl('dung-cu')) ?>" class="category-card" aria-label="Dụng cụ làm bánh">
         <div class="category-card__image-wrap">
           <img src="<?= App::e(App::asset('images/categories/baking-tools.webp')) ?>" alt="Dụng cụ làm bánh" class="category-card__img" loading="lazy">
           <span class="category-card__scrim" aria-hidden="true"></span>
@@ -142,7 +146,7 @@ $flipJson = array_map(static function (array $r): array {
       </a>
 
       <!-- Thẻ 3: Phụ kiện & đóng gói -->
-      <a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Phụ kiện & Đóng gói'))) ?>" class="category-card" aria-label="Phụ kiện & đóng gói">
+      <a href="<?= App::e($categoryUrl('phu-kien-dong-goi')) ?>" class="category-card" aria-label="Phụ kiện & đóng gói">
         <div class="category-card__image-wrap">
           <img src="<?= App::e(App::asset('images/categories/baking-accessories.jfif')) ?>" alt="Phụ kiện và đóng gói bánh" class="category-card__img" loading="lazy">
           <span class="category-card__scrim" aria-hidden="true"></span>

@@ -30,6 +30,7 @@ class HomeController extends Controller
             'pageTitle' => 'BakeMate - Làm bánh chuẩn vị, nguyên liệu chuẩn tay',
             'activeNav' => 'home',
             'featuredProducts' => $featured,
+            'catalogHierarchy' => $productModel->getCategoryHierarchy(),
             'flipbookRecipes' => $flipbookRecipes,
             'latestPosts' => $posts,
             'wishlistIds' => $wishlistIds,
