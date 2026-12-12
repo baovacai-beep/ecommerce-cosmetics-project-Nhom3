@@ -13,6 +13,7 @@ class HomeController extends Controller
         $user = Rbac::currentUser();
 
         $featured = $productModel->getFeaturedProducts(4);
+        $bestSelling = $productModel->getBestSellingProducts(4);
         $rawRecipes = $recipeModel->getAllRecipes();
         $flipbookRecipes = [];
         foreach ($rawRecipes as $rec) {
@@ -30,6 +31,7 @@ class HomeController extends Controller
             'pageTitle' => 'BakeMate - Làm bánh chuẩn vị, nguyên liệu chuẩn tay',
             'activeNav' => 'home',
             'featuredProducts' => $featured,
+            'bestSellingProducts' => $bestSelling,
             'flipbookRecipes' => $flipbookRecipes,
             'latestPosts' => $posts,
             'wishlistIds' => $wishlistIds,
