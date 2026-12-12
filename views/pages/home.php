@@ -173,11 +173,11 @@ $flipJson = array_map(static function (array $r): array {
     </div>
   </section>
 
-  <!-- Những sản phẩm được yêu thích -->
+  <!-- Sản phẩm nổi bật được quản trị viên chọn -->
   <section class="home-favorites-section" aria-labelledby="favorites-heading">
     <div class="home-section-head">
       <div>
-        <h2 class="home-section-head__title" id="favorites-heading">Những sản phẩm được yêu thích</h2>
+        <h2 class="home-section-head__title" id="favorites-heading">Sản phẩm nổi bật</h2>
         <p class="home-section-head__sub">Chọn lựa những nguyên liệu và dụng cụ phù hợp cho chiếc bánh hoàn hảo.</p>
       </div>
       <a href="<?= App::e(App::url('?c=product&a=catalog')) ?>" class="home-section-head__link">Xem tất cả sản phẩm &rarr;</a>
@@ -188,6 +188,28 @@ $flipJson = array_map(static function (array $r): array {
         <?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'product-card.php'; ?>
       <?php endforeach; ?>
     </div>
+    <?php if (empty($featuredProducts)): ?>
+      <p>Hiện chưa có sản phẩm nổi bật.</p>
+    <?php endif; ?>
+  </section>
+
+  <section class="home-favorites-section" aria-labelledby="bestsellers-heading">
+    <div class="home-section-head">
+      <div>
+        <h2 class="home-section-head__title" id="bestsellers-heading">Sản phẩm bán chạy</h2>
+        <p class="home-section-head__sub">Dựa trên số lượng sản phẩm trong các đơn đã hoàn tất.</p>
+      </div>
+      <a href="<?= App::e(App::url('?c=product&a=catalog')) ?>" class="home-section-head__link">Xem tất cả sản phẩm &rarr;</a>
+    </div>
+    <?php if (empty($bestsellingProducts)): ?>
+      <p>Chưa có sản phẩm bán chạy từ các đơn đã hoàn tất.</p>
+    <?php else: ?>
+      <div class="product-grid">
+        <?php foreach ($bestsellingProducts as $p): ?>
+          <?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'product-card.php'; ?>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
   </section>
 
   <!-- 4. Flipbook 3D (Hiệu ứng lật trang 3D, nút điều hướng, hỗ trợ di động & phương án hiển thị thay thế khi không hỗ trợ 3D) -->

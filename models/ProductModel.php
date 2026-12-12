@@ -205,7 +205,40 @@ class ProductModel extends Model
     {
         $all = $this->getCatalog(['sort' => 'featured'], false);
         $featured = array_values(array_filter($all, static fn(array $p): bool => !empty($p['is_featured'])));
-        return array_slice($featured ?: $all, 0, $limit);
+        return array_slice($featured, 0, max(0, $limit));
+    }
+
+    public function getBestsellingProducts(int $limit = 4): array
+    {
+        $limit = max(0, min(20, $limit));
+        if ($limit === 0) {
+            return [];
+        }
+        $rows = $this->db->query(
+            "SELECT oi.product_id, SUM(oi.quantity) AS sold_quantity
+             FROM order_items oi
+             INNER JOIN orders o ON o.id = oi.order_id
+             INNER JOIN products p ON p.id = oi.product_id
+             WHERE o.status = 'completed' AND p.is_hidden = 0
+             GROUP BY oi.product_id
+             ORDER BY sold_quantity DESC, oi.product_id ASC
+             LIMIT {$limit}"
+        )->fetchAll();
+        if (!$rows) {
+            return [];
+        }
+        $catalog = [];
+        foreach ($this->getCatalog([], false) as $product) {
+            $catalog[(int) $product['id']] = $product;
+        }
+        $result = [];
+        foreach ($rows as $row) {
+            $id = (int) $row['product_id'];
+            if (isset($catalog[$id])) {
+                $result[] = $catalog[$id];
+            }
+        }
+        return $result;
     }
 
     public function getProductDetailBySlug(string $slug): ?array
