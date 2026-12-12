@@ -31,6 +31,16 @@ class ProductModel extends Model
         $categories = $this->db->query('SELECT * FROM categories ORDER BY sort_order ASC')->fetchAll();
         $subcats = $this->db->query('SELECT s.*, c.name AS category_name FROM subcategories s INNER JOIN categories c ON c.id = s.category_id ORDER BY s.sort_order ASC')->fetchAll();
         $brands = $this->db->query('SELECT * FROM brands ORDER BY name ASC')->fetchAll();
+        
+$origins = $this->db->query(
+    "SELECT DISTINCT TRIM(origin) AS origin
+     FROM products
+     WHERE is_hidden = 0
+       AND origin IS NOT NULL
+       AND TRIM(origin) <> ''
+     ORDER BY origin ASC"
+)->fetchAll(PDO::FETCH_COLUMN);
+
         $priceRange = $this->db->query(
             'SELECT COALESCE(MIN(v.price), 0) AS min_price, COALESCE(MAX(v.price), 200000) AS max_price
              FROM product_variants v
@@ -43,6 +53,7 @@ class ProductModel extends Model
             'categories' => $categories,
             'subcategories' => $subcats,
             'brands' => $brands,
+            'origins' => $origins,
             'min_price' => (int) ($priceRange['min_price'] ?? 0),
             'max_price' => max(150000, (int) ($priceRange['max_price'] ?? 150000)),
         ];
@@ -88,6 +99,27 @@ class ProductModel extends Model
                 $params[] = trim((string) $br);
             }
         }
+        
+if (!empty($filters['origin'])) {
+    $origins = is_array($filters['origin'])
+        ? $filters['origin']
+        : [$filters['origin']];
+
+    $origins = array_values(array_filter(
+        array_map('trim', $origins),
+        static fn(string $value): bool => $value !== ''
+    ));
+
+    if ($origins) {
+        $ph = implode(',', array_fill(0, count($origins), '?'));
+        $sql .= " AND TRIM(p.origin) IN ({$ph})";
+
+        foreach ($origins as $origin) {
+            $params[] = $origin;
+        }
+    }
+}
+
         if (isset($filters['min_price']) && $filters['min_price'] !== '' && is_numeric($filters['min_price'])) {
             $sql .= ' AND v.price >= ?';
             $params[] = (int) $filters['min_price'];
