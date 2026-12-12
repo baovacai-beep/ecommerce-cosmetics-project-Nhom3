@@ -647,36 +647,35 @@ class ContentModel extends Model
     {
         $whereOrder = '1=1';
         $params = [];
-
-        $todayStart = date('Y-m-d 00:00:00');
-        $todayEnd = date('Y-m-d 23:59:59');
-
-        if ($range === 'today') {
-            $whereOrder = 'created_at >= ? AND created_at <= ?';
-            $params = [$todayStart, $todayEnd];
-        } elseif ($range === '7d') {
-            $whereOrder = 'created_at >= ?';
-            $params = [date('Y-m-d 00:00:00', strtotime('-6 days'))];
-        } elseif ($range === '30d') {
-            $whereOrder = 'created_at >= ?';
-            $params = [date('Y-m-d 00:00:00', strtotime('-29 days'))];
-        } elseif ($range === 'custom' && $dateFrom && $dateTo && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) {
-            $whereOrder = 'created_at >= ? AND created_at <= ?';
-            $params = [$dateFrom . ' 00:00:00', $dateTo . ' 23:59:59'];
+        $previous = null;
+        $today = new DateTimeImmutable('today');
+        $days = ['today' => 1, '7d' => 7, '30d' => 30][$range] ?? null;
+        if ($days !== null || ($range === 'custom' && $dateFrom && $dateTo)) {
+            $start = $days !== null ? $today->modify('-' . ($days - 1) . ' days') : new DateTimeImmutable($dateFrom);
+            $end = ($days !== null ? $today : new DateTimeImmutable($dateTo))->modify('+1 day');
+            $days = (int) $start->diff($end)->days;
+            $whereOrder = 'o.created_at >= ? AND o.created_at < ?';
+            $params = [$start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s')];
+            $previous = [$start->modify("-{$days} days")->format('Y-m-d H:i:s'), $params[0]];
         }
-
-        $ordStmt = $this->db->prepare(
+        $paid = "o.status <> 'cancelled' AND o.payment_status = 'paid'";
+        $orderSql =
             "SELECT
                 COUNT(*) AS total_orders,
                 COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_orders,
                 COALESCE(SUM(CASE WHEN status = 'preparing' THEN 1 ELSE 0 END), 0) AS preparing_orders,
-                COALESCE(SUM(CASE WHEN status <> 'cancelled' AND payment_status = 'paid' THEN 1 ELSE 0 END), 0) AS paid_orders_count,
-                COALESCE(SUM(CASE WHEN status <> 'cancelled' AND payment_status = 'paid' THEN total_amount ELSE 0 END), 0) AS paid_revenue
-             FROM orders
-             WHERE {$whereOrder}"
-        );
+                COALESCE(SUM(CASE WHEN {$paid} THEN 1 ELSE 0 END), 0) AS paid_orders_count,
+                COALESCE(SUM(CASE WHEN {$paid} THEN total_amount ELSE 0 END), 0) AS paid_revenue
+             FROM orders o WHERE {$whereOrder}";
+        $ordStmt = $this->db->prepare($orderSql);
         $ordStmt->execute($params);
         $ordStats = $ordStmt->fetch() ?: [];
+        $previousStats = null;
+        if ($previous !== null) {
+            $ordStmt->execute($previous);
+            $row = $ordStmt->fetch();
+            $previousStats = ['paid_revenue' => (int) $row['paid_revenue'], 'total_orders' => (int) $row['total_orders']];
+        }
 
         $curStats = $this->db->query(
             "SELECT
@@ -688,40 +687,59 @@ class ContentModel extends Model
                 (SELECT COUNT(*) FROM order_cancel_requests WHERE status = 'pending') AS pending_cancel_requests"
         )->fetch() ?: [];
 
-        $seriesSql = $this->isMysql()
-            ? "SELECT DATE(created_at) AS day_key,
-                      COALESCE(SUM(CASE WHEN status <> 'cancelled' AND payment_status = 'paid' THEN total_amount ELSE 0 END), 0) AS revenue,
-                      COUNT(*) AS orders_count
-               FROM orders
-               WHERE {$whereOrder}
-               GROUP BY DATE(created_at)
-               ORDER BY day_key ASC"
-            : "SELECT substr(created_at, 1, 10) AS day_key,
-                      COALESCE(SUM(CASE WHEN status <> 'cancelled' AND payment_status = 'paid' THEN total_amount ELSE 0 END), 0) AS revenue,
-                      COUNT(*) AS orders_count
-               FROM orders
-               WHERE {$whereOrder}
-               GROUP BY substr(created_at, 1, 10)
-               ORDER BY day_key ASC";
-        $sStmt = $this->db->prepare($seriesSql);
+        $sStmt = $this->db->prepare(
+            "SELECT DATE(o.created_at) AS day_key, SUM(CASE WHEN {$paid} THEN total_amount ELSE 0 END) AS revenue,
+                    COUNT(*) AS orders_count
+             FROM orders o WHERE {$whereOrder} GROUP BY DATE(o.created_at) ORDER BY day_key"
+        );
         $sStmt->execute($params);
         $revenueSeries = $sStmt->fetchAll();
 
         $recentStmt = $this->db->prepare(
             "SELECT id, order_code, customer_name, customer_phone, total_amount, payment_method, payment_status, status, created_at
-             FROM orders
+             FROM orders o
              WHERE {$whereOrder}
              ORDER BY id DESC LIMIT 8"
         );
         $recentStmt->execute($params);
         $recentOrders = $recentStmt->fetchAll();
 
+        $statusStmt = $this->db->prepare("SELECT o.status, COUNT(*) FROM orders o WHERE {$whereOrder} GROUP BY o.status");
+        $statusStmt->execute($params);
+        $statuses = array_replace(array_fill_keys(['pending', 'preparing', 'shipping', 'completed', 'cancelled'], 0),
+            array_map('intval', $statusStmt->fetchAll(PDO::FETCH_KEY_PAIR)));
+
+        $stockStmt = $this->db->prepare(
+            "SELECT COALESCE(SUM(CASE WHEN o.status = 'preparing' THEN i.quantity ELSE 0 END), 0) AS awaiting,
+                    COALESCE(SUM(CASE WHEN {$paid} THEN i.quantity ELSE 0 END), 0) AS sold
+             FROM order_items i JOIN orders o ON o.id = i.order_id WHERE {$whereOrder}"
+        );
+        $stockStmt->execute($params);
+        $quantities = $stockStmt->fetch();
+
+        $topStmt = $this->db->prepare(
+            "SELECT COALESCE(p.name, i.product_name) AS label, SUM(i.quantity) AS quantity
+             FROM order_items i JOIN orders o ON o.id = i.order_id LEFT JOIN products p ON p.id = i.product_id
+             WHERE ({$whereOrder}) AND {$paid}
+             GROUP BY i.product_id, COALESCE(p.name, i.product_name) ORDER BY quantity DESC, label LIMIT 5"
+        );
+        $topStmt->execute($params);
+        $categoryStmt = $this->db->prepare(
+            "SELECT COALESCE(c.name, 'Không rõ danh mục') AS label, SUM(i.line_total) AS revenue
+             FROM order_items i JOIN orders o ON o.id = i.order_id
+             LEFT JOIN products p ON p.id = i.product_id LEFT JOIN categories c ON c.id = p.category_id
+             WHERE ({$whereOrder}) AND {$paid}
+             GROUP BY c.id, c.name ORDER BY revenue DESC, label"
+        );
+        $categoryStmt->execute($params);
+        $paidOrders = (int) ($ordStats['paid_orders_count'] ?? 0);
+
         return [
             'range' => $range,
             'total_orders' => (int) ($ordStats['total_orders'] ?? 0),
             'pending_orders' => (int) ($ordStats['pending_orders'] ?? 0),
             'preparing_orders' => (int) ($ordStats['preparing_orders'] ?? 0),
-            'paid_orders_count' => (int) ($ordStats['paid_orders_count'] ?? 0),
+            'paid_orders_count' => $paidOrders,
             'paid_revenue' => (int) ($ordStats['paid_revenue'] ?? 0),
             'total_revenue' => (int) ($ordStats['paid_revenue'] ?? 0),
             'active_products' => (int) ($curStats['active_products'] ?? 0),
@@ -733,6 +751,13 @@ class ContentModel extends Model
             'pending_cancel_requests' => (int) ($curStats['pending_cancel_requests'] ?? 0),
             'revenue_series' => $revenueSeries,
             'recent_orders' => $recentOrders,
+            'status_counts' => $statuses,
+            'awaiting_dispatch_qty' => (int) $quantities['awaiting'],
+            'sold_qty' => (int) $quantities['sold'],
+            'average_paid_order' => $paidOrders ? (int) round((int) $ordStats['paid_revenue'] / $paidOrders) : 0,
+            'top_products' => $topStmt->fetchAll(),
+            'category_revenue' => $categoryStmt->fetchAll(),
+            'previous_period' => $previousStats,
         ];
     }
 

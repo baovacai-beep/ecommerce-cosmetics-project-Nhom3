@@ -8,6 +8,16 @@ $contentModelNav = new ContentModel();
 $cartCount = (int) ($orderModelNav->getCartSummary($user ? (int) $user['id'] : null)['total_count'] ?? 0);
 $wishCount = count($contentModelNav->getWishlistIds($user ? (int) $user['id'] : null));
 $isAdminArea = in_array($active, ['admin', 'staff'], true);
+$menuHierarchy = $catalogHierarchy ?? $filterMeta ?? (new ProductModel())->getCategoryHierarchy();
+$menuGroupsByCategory = [];
+foreach ($menuHierarchy['subcategories'] as $menuGroup) {
+    $menuGroupsByCategory[(int) $menuGroup['category_id']][] = $menuGroup;
+}
+$menuLabels = [
+    'Nguyên liệu' => 'Nguyên liệu làm bánh',
+    'Dụng cụ' => 'Dụng cụ làm bánh',
+    'Phụ kiện & Đóng gói' => 'Phụ kiện & đóng gói',
+];
 ?>
 <?php if ($user && in_array($user['role'], ['admin', 'staff'], true) && !$isAdminArea): ?>
   <div id="bakemate-admin-topbar" class="admin-notice-topbar" role="region" aria-label="Thông báo phiên quản trị">
@@ -73,32 +83,16 @@ $isAdminArea = in_array($active, ['admin', 'staff'], true);
           </a>
           <div class="mega-menu" id="desktop-megamenu" role="region" aria-label="Danh mục sản phẩm BakeMate">
             <div class="mega-menu__grid">
-              <div class="mega-menu__col">
-                <h3 class="mega-menu__col-title"><a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Nguyên liệu'))) ?>" class="mega-menu__col-link">Nguyên liệu làm bánh</a></h3>
-                <ul class="mega-menu__list">
-                  <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Bột và nguyên liệu khô'))) ?>" class="mega-menu__link">Bột và nguyên liệu khô</a></li>
-                  <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Chocolate và tạo vị'))) ?>" class="mega-menu__link">Chocolate và tạo vị</a></li>
-                  <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Bơ, sữa và kem'))) ?>" class="mega-menu__link">Bơ, sữa và kem</a></li>
-                  <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Nguyên liệu tạo cấu trúc'))) ?>" class="mega-menu__link">Nguyên liệu tạo cấu trúc</a></li>
-                </ul>
-              </div>
-              <div class="mega-menu__col">
-                <h3 class="mega-menu__col-title"><a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Dụng cụ'))) ?>" class="mega-menu__col-link">Dụng cụ làm bánh</a></h3>
-                <ul class="mega-menu__list">
-                  <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Khuôn bánh'))) ?>" class="mega-menu__link">Khuôn bánh</a></li>
-                  <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Dụng cụ cân, đong'))) ?>" class="mega-menu__link">Dụng cụ cân, đong</a></li>
-                  <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Dụng cụ trộn'))) ?>" class="mega-menu__link">Dụng cụ trộn</a></li>
-                  <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Dụng cụ trang trí'))) ?>" class="mega-menu__link">Dụng cụ trang trí</a></li>
-                </ul>
-              </div>
-              <div class="mega-menu__col">
-                <h3 class="mega-menu__col-title"><a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Phụ kiện & Đóng gói'))) ?>" class="mega-menu__col-link">Phụ kiện &amp; đóng gói</a></h3>
-                <ul class="mega-menu__list">
-                  <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Hộp và túi đựng bánh'))) ?>" class="mega-menu__link">Hộp và túi đựng bánh</a></li>
-                  <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Đế và khay bánh'))) ?>" class="mega-menu__link">Đế và khay bánh</a></li>
-                  <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Trang trí bánh'))) ?>" class="mega-menu__link">Trang trí bánh</a></li>
-                </ul>
-              </div>
+              <?php foreach ($menuHierarchy['categories'] as $menuCategory): ?>
+                <div class="mega-menu__col">
+                  <h3 class="mega-menu__col-title"><a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode($menuCategory['name']))) ?>" class="mega-menu__col-link"><?= App::e($menuLabels[$menuCategory['name']] ?? $menuCategory['name']) ?></a></h3>
+                  <ul class="mega-menu__list">
+                    <?php foreach ($menuGroupsByCategory[(int) $menuCategory['id']] ?? [] as $menuGroup): ?>
+                      <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode($menuGroup['name']))) ?>" class="mega-menu__link"><?= App::e($menuGroup['name']) ?></a></li>
+                    <?php endforeach; ?>
+                  </ul>
+                </div>
+              <?php endforeach; ?>
             </div>
             <div class="mega-menu__footer">
               <span class="mega-menu__footer-promo">
@@ -228,40 +222,18 @@ $isAdminArea = in_array($active, ['admin', 'staff'], true);
           </div>
 
           <div class="mobile-sub-menu js-mobile-sub-menu" hidden>
-            <div class="mobile-sub-col">
-              <div class="mobile-sub-col__title">
-                <a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Nguyên liệu'))) ?>">Nguyên liệu làm bánh</a>
+            <?php foreach ($menuHierarchy['categories'] as $menuCategory): ?>
+              <div class="mobile-sub-col">
+                <div class="mobile-sub-col__title">
+                  <a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode($menuCategory['name']))) ?>"><?= App::e($menuLabels[$menuCategory['name']] ?? $menuCategory['name']) ?></a>
+                </div>
+                <ul class="mobile-sub-col__list">
+                  <?php foreach ($menuGroupsByCategory[(int) $menuCategory['id']] ?? [] as $menuGroup): ?>
+                    <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode($menuGroup['name']))) ?>"><?= App::e($menuGroup['name']) ?></a></li>
+                  <?php endforeach; ?>
+                </ul>
               </div>
-              <ul class="mobile-sub-col__list">
-                <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Bột và nguyên liệu khô'))) ?>">Bột và nguyên liệu khô</a></li>
-                <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Chocolate và tạo vị'))) ?>">Chocolate và tạo vị</a></li>
-                <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Bơ, sữa và kem'))) ?>">Bơ, sữa và kem</a></li>
-                <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Nguyên liệu tạo cấu trúc'))) ?>">Nguyên liệu tạo cấu trúc</a></li>
-              </ul>
-            </div>
-
-            <div class="mobile-sub-col">
-              <div class="mobile-sub-col__title">
-                <a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Dụng cụ'))) ?>">Dụng cụ làm bánh</a>
-              </div>
-              <ul class="mobile-sub-col__list">
-                <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Khuôn bánh'))) ?>">Khuôn bánh</a></li>
-                <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Dụng cụ cân, đong'))) ?>">Dụng cụ cân, đong</a></li>
-                <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Dụng cụ trộn'))) ?>">Dụng cụ trộn</a></li>
-                <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Dụng cụ trang trí'))) ?>">Dụng cụ trang trí</a></li>
-              </ul>
-            </div>
-
-            <div class="mobile-sub-col">
-              <div class="mobile-sub-col__title">
-                <a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Phụ kiện & Đóng gói'))) ?>">Phụ kiện &amp; đóng gói</a>
-              </div>
-              <ul class="mobile-sub-col__list">
-                <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Hộp và túi đựng bánh'))) ?>">Hộp và túi đựng bánh</a></li>
-                <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Đế và khay bánh'))) ?>">Đế và khay bánh</a></li>
-                <li><a href="<?= App::e(App::url('?c=product&a=catalog&sub=' . urlencode('Trang trí bánh'))) ?>">Trang trí bánh</a></li>
-              </ul>
-            </div>
+            <?php endforeach; ?>
 
             <div class="mobile-sub-all">
               <a href="<?= App::e(App::url('?c=product&a=catalog')) ?>">Xem toàn bộ sản phẩm &rarr;</a>

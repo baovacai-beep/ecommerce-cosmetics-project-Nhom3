@@ -28,26 +28,21 @@ if (!empty($filters['q'])) {
     $breadcrumbLeaf = (string) $selectedCats[0];
 }
 
-$catQuickCards = [
-    [
-        'key' => 'Nguyên liệu',
-        'label' => 'Nguyên liệu làm bánh',
-        'desc' => 'Bột mì, đường, bơ lạt, kem tươi, cacao & matcha',
-        'img' => 'images/categories/baking-ingredients.webp',
-    ],
-    [
-        'key' => 'Dụng cụ',
-        'label' => 'Dụng cụ làm bánh',
-        'desc' => 'Khuôn nướng, cân điện tử, phới lồng & spatula',
-        'img' => 'images/categories/baking-tools.webp',
-    ],
-    [
-        'key' => 'Phụ kiện & Đóng gói',
-        'label' => 'Phụ kiện & đóng gói',
-        'desc' => 'Hộp bánh, túi kraft, đế bánh & đồ trang trí',
-        'img' => 'images/categories/baking-accessories.jfif',
-    ],
+$quickCardDetails = [
+    'Nguyên liệu' => ['Nguyên liệu làm bánh', 'Bột mì, đường, bơ lạt, kem tươi, cacao & matcha'],
+    'Dụng cụ' => ['Dụng cụ làm bánh', 'Khuôn nướng, cân điện tử, phới lồng & spatula'],
+    'Phụ kiện & Đóng gói' => ['Phụ kiện & đóng gói', 'Hộp bánh, túi kraft, đế bánh & đồ trang trí'],
 ];
+$catQuickCards = [];
+foreach ($filterMeta['categories'] as $category) {
+    [$label, $description] = $quickCardDetails[$category['name']] ?? [$category['name'], $category['description']];
+    $catQuickCards[] = [
+        'key' => $category['name'],
+        'label' => $label,
+        'desc' => $description ?? '',
+        'img' => $category['image_path'] ?: 'images/logo.jpg',
+    ];
+}
 $initialPerPage = 12;
 $initialTotal = count($products);
 $initialPages = max(1, (int) ceil($initialTotal / $initialPerPage));
@@ -304,7 +299,7 @@ document.addEventListener("DOMContentLoaded", function () {
   const paginationWrap = document.getElementById("catalog-pagination");
   const sidebar = document.getElementById("products-sidebar");
 
-  let allLoadedItems = <?= json_encode(array_values($products), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+  let allLoadedItems = <?= json_encode(array_values($products), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
   let currentWishIds = <?= json_encode(array_values($wishlistIds ?? []), JSON_UNESCAPED_UNICODE) ?>;
   let currentPage = 1;
 
