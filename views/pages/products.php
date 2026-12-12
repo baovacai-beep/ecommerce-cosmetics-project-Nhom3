@@ -306,7 +306,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   let allLoadedItems = <?= json_encode(array_values($products), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
   let currentWishIds = <?= json_encode(array_values($wishlistIds ?? []), JSON_UNESCAPED_UNICODE) ?>;
-  const canWishlist = <?= json_encode(Rbac::currentUser() !== null) ?>;
+  const canWishlist = <?= json_encode(Rbac::currentRole() === 'customer') ?>;
   let currentPage = 1;
 
   document.querySelector(".js-mobile-filter-toggle")?.addEventListener("click", () => {

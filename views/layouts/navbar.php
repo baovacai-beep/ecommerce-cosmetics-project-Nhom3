@@ -126,7 +126,7 @@ $isAdminArea = in_array($active, ['admin', 'staff'], true);
         <div class="search-suggest-box js-search-suggest" hidden></div>
       </form>
 
-      <?php if ($user): ?>
+      <?php if (($user['role'] ?? '') === 'customer'): ?>
       <a href="<?= App::e(App::url('?c=product&a=wishlist')) ?>" class="site-header__icon-btn site-header__wishlist" aria-label="Danh sách yêu thích">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
@@ -161,9 +161,13 @@ $isAdminArea = in_array($active, ['admin', 'staff'], true);
               <span><?= App::e($user['email']) ?> · <?= App::e(strtoupper((string) $user['role'])) ?></span>
             </div>
             <a href="<?= App::e(App::url('?c=auth&a=profile')) ?>" class="account-dropdown__item">Tài khoản của tôi</a>
-            <a href="<?= App::e(App::url('?c=order&a=orders')) ?>" class="account-dropdown__item">Đơn hàng của tôi</a>
+            <?php if (in_array($user['role'], ['customer', 'admin'], true)): ?>
+              <a href="<?= App::e(App::url('?c=order&a=orders')) ?>" class="account-dropdown__item">Đơn hàng của tôi</a>
+            <?php endif; ?>
             <a href="<?= App::e(App::url('?c=auth&a=profile#section-profile-recipes')) ?>" class="account-dropdown__item">Công thức yêu thích</a>
-            <a href="<?= App::e(App::url('?c=product&a=wishlist')) ?>" class="account-dropdown__item">Sản phẩm yêu thích</a>
+            <?php if ($user['role'] === 'customer'): ?>
+              <a href="<?= App::e(App::url('?c=product&a=wishlist')) ?>" class="account-dropdown__item">Sản phẩm yêu thích</a>
+            <?php endif; ?>
             <?php if (in_array($user['role'], ['staff', 'admin'], true)): ?>
               <a href="<?= App::e(App::url('?c=staff&a=index')) ?>" class="account-dropdown__item">Bàn làm việc Nhân viên</a>
             <?php endif; ?>
@@ -274,7 +278,7 @@ $isAdminArea = in_array($active, ['admin', 'staff'], true);
         <li class="mobile-drawer__item"><a href="<?= App::e(App::url('?c=home&a=blog')) ?>" class="mobile-drawer__link <?= $active === 'blog' ? 'is-active' : '' ?>">Blog</a></li>
         <li class="mobile-drawer__item"><a href="<?= App::e(App::url('?c=home&a=about')) ?>" class="mobile-drawer__link <?= $active === 'about' ? 'is-active' : '' ?>">Về chúng tôi</a></li>
         <li class="mobile-drawer__item"><a href="<?= App::e(App::url('?c=home&a=contact')) ?>" class="mobile-drawer__link <?= $active === 'contact' ? 'is-active' : '' ?>">Liên hệ</a></li>
-        <?php if ($user): ?>
+        <?php if ($user && in_array($user['role'], ['customer', 'admin'], true)): ?>
         <li class="mobile-drawer__item"><a href="<?= App::e(App::url('?c=order&a=orders')) ?>" class="mobile-drawer__link <?= $active === 'orders' ? 'is-active' : '' ?>">Theo dõi đơn hàng</a></li>
         <?php endif; ?>
       </ul>
@@ -290,7 +294,9 @@ $isAdminArea = in_array($active, ['admin', 'staff'], true);
           </div>
           <div class="mobile-drawer__user-links">
             <a href="<?= App::e(App::url('?c=auth&a=profile')) ?>" class="btn btn--outline btn--sm btn--block">Hồ sơ cá nhân</a>
-            <a href="<?= App::e(App::url('?c=product&a=wishlist')) ?>" class="btn btn--outline btn--sm btn--block">Yêu thích (<?= $wishCount ?>)</a>
+            <?php if ($user['role'] === 'customer'): ?>
+              <a href="<?= App::e(App::url('?c=product&a=wishlist')) ?>" class="btn btn--outline btn--sm btn--block">Yêu thích (<?= $wishCount ?>)</a>
+            <?php endif; ?>
             <?php if (in_array($user['role'], ['staff', 'admin'], true)): ?>
               <a href="<?= App::e(App::url('?c=staff&a=index')) ?>" class="btn btn--outline btn--sm btn--block">Bàn làm việc Staff</a>
             <?php endif; ?>

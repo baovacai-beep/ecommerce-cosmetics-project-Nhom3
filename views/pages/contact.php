@@ -32,7 +32,7 @@ $faqs = [
       </p>
       <div style="display:flex;flex-wrap:wrap;gap:10px;">
         <a href="#contact-form" class="btn btn--primary">Gửi tin nhắn ngay</a>
-        <?php if (!empty($currentUser)): ?>
+        <?php if (in_array($currentUser['role'] ?? '', ['customer', 'admin'], true)): ?>
           <a href="<?= App::e(App::url('?c=auth&a=profile#section-profile-support')) ?>" class="btn btn--outline-dark">Hộp thư hỗ trợ của tôi</a>
         <?php endif; ?>
         <?php if (!empty($currentUser)): ?>
@@ -133,6 +133,9 @@ $faqs = [
           <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
         <?php endif; ?>
 
+        <?php if (!$currentUser): ?>
+          <p>Bạn cần phải đăng nhập để gửi. <a href="<?= App::e(App::url('?c=auth&a=login&redirect=' . urlencode(App::url('?c=home&a=contact')))) ?>">Đăng nhập</a></p>
+        <?php endif; ?>
         <button type="submit" class="btn btn--primary" style="width:100%;">Gửi liên hệ</button>
       </form>
     </div>

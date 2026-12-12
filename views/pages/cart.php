@@ -49,13 +49,15 @@ document.addEventListener("DOMContentLoaded", function () {
   const catalogUrl = <?= json_encode(App::url('?c=product&a=catalog'), JSON_UNESCAPED_SLASHES) ?>;
   const recipesUrl = <?= json_encode(App::url('?c=recipe&a=index'), JSON_UNESCAPED_SLASHES) ?>;
   const checkoutUrl = <?= json_encode(App::url('?c=order&a=checkout'), JSON_UNESCAPED_SLASHES) ?>;
-  const isLoggedIn = <?= json_encode(Rbac::currentUser() !== null) ?>;
+  const role = <?= json_encode(Rbac::currentRole()) ?>;
+  const isGuest = role === "guest";
+  const canCheckout = role === "customer" || role === "admin";
   const loginUrl = <?= json_encode(App::url('?c=auth&a=login&redirect=' . urlencode(App::url('?c=order&a=checkout'))), JSON_UNESCAPED_SLASHES) ?>;
   const detailBase = <?= json_encode(App::url('?c=product&a=detail&id='), JSON_UNESCAPED_SLASHES) ?>;
 
   root?.addEventListener("click", (event) => {
     const checkoutLink = event.target.closest(".btn--checkout");
-    if (!checkoutLink || isLoggedIn) return;
+    if (!checkoutLink || !isGuest) return;
     event.preventDefault();
     window.BakeApp.showToast("Bạn cần đăng nhập để tiếp tục", "warning");
     setTimeout(() => { window.location.href = loginUrl; }, 900);
@@ -257,7 +259,8 @@ document.addEventListener("DOMContentLoaded", function () {
             <h2 class="cart-summary-card__title">Tóm tắt đơn hàng</h2>
 
             <div class="cart-coupon">
-              <label for="cart-coupon-input" class="cart-coupon__label">Mã ưu đãi BakeMate (cộng dồn 2 mã)</label>
+              <p class="cart-coupon__label">Mã ưu đãi BakeMate (cộng dồn 2 mã)</p>
+              ${canCheckout ? `
               <form id="cart-coupon-form" class="cart-coupon__row">
                 <input type="text" id="cart-coupon-input" class="form-input cart-coupon__input" placeholder="Nhập CHAOBANMOI hoặc FREESHIP20">
                 <button type="submit" class="btn btn--primary cart-coupon__btn">Áp dụng</button>
@@ -269,6 +272,9 @@ document.addEventListener("DOMContentLoaded", function () {
               <p id="cart-coupon-msg" style="font-size:12.5px;margin:8px 0 0;color:${couponFeedback.isError ? "#b91c1c" : "var(--accent-sub)"};">${esc(couponFeedback.text)}</p>
               ${rejectedAlerts}
               ${couponTags ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">${couponTags}</div>` : ""}
+              ` : isGuest
+                ? `<p class="cart-coupon__notice">Bạn cần đăng nhập để áp dụng mã ưu đãi. <a href="${esc(loginUrl)}">Đăng nhập và tiếp tục Checkout</a></p>`
+                : `<p class="cart-coupon__notice">Tài khoản nhân viên không sử dụng mã ưu đãi để đặt hàng.</p>`}
             </div>
 
             <div class="cart-summary-row">
@@ -299,7 +305,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
             <div style="margin-top:16px;display:grid;gap:10px;">
               ${selectedCount > 0
-                ? `<a href="${esc(checkoutUrl)}" class="btn btn--primary btn--checkout btn--full">Tiến hành thanh toán (${selectedCount} món)</a>`
+                ? (canCheckout || isGuest
+                  ? `<a href="${esc(checkoutUrl)}" class="btn btn--primary btn--checkout btn--full">Tiến hành thanh toán (${selectedCount} món)</a>`
+                  : `<button type="button" class="btn btn--primary btn--checkout btn--full" disabled>Tài khoản nhân viên không thể đặt hàng</button>`)
                 : `<button type="button" class="btn btn--primary btn--checkout btn--full" disabled>Tick chọn ít nhất 1 món để thanh toán</button>`}
               <a href="${esc(catalogUrl)}" class="btn btn--outline-dark btn--full">Tiếp tục mua sắm</a>
             </div>
@@ -325,6 +333,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   async function applyCouponCode(code) {
+    if (!canCheckout) return;
     try {
       const res = await window.BakeApp.postJson("order", "ajaxApplyCoupon", { code });
       couponFeedback = { text: res.message || "Đã áp dụng mã ưu đãi.", isError: false };

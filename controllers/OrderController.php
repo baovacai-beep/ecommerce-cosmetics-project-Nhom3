@@ -275,7 +275,7 @@ class OrderController extends Controller
     public function ajaxApplyCoupon(): void
     {
         $this->requirePostJson();
-        Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        Rbac::requireRolesJson(['customer', 'admin']);
         $in = $this->jsonInput();
         $code = trim((string) ($in['code'] ?? ''));
         $email = trim((string) ($in['customer_email'] ?? ''));
@@ -303,7 +303,7 @@ class OrderController extends Controller
     public function ajaxRemoveCoupon(): void
     {
         $this->requirePostJson();
-        Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        Rbac::requireRolesJson(['customer', 'admin']);
         $in = $this->jsonInput();
         $scope = trim((string) ($in['scope'] ?? 'all'));
 
@@ -318,7 +318,7 @@ class OrderController extends Controller
 
     public function ajaxShippingPreview(): void
     {
-        Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        Rbac::requireRolesJson(['customer', 'admin']);
         $province = trim((string) ($_GET['province'] ?? 'TP. Hồ Chí Minh'));
         $district = trim((string) ($_GET['district'] ?? 'Quận 3'));
         $method = trim((string) ($_GET['shipping_method'] ?? 'fast'));
@@ -652,7 +652,7 @@ class OrderController extends Controller
     public function ajaxPlaceOrder(): void
     {
         $this->requirePostJson();
-        $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        $user = Rbac::requireRolesJson(['customer', 'admin']);
         $in = $this->jsonInput();
 
         $reqPayMethod = trim((string) ($in['payment_method'] ?? 'cod'));
@@ -711,7 +711,7 @@ class OrderController extends Controller
     public function ajaxVerifyVietQr(): void
     {
         $this->requirePostJson();
-        Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        Rbac::requireRolesJson(['customer', 'admin']);
         $in = $this->jsonInput();
         $orderCode = trim((string) ($in['order_code'] ?? ''));
         if ($orderCode === '' || strlen($orderCode) > 64 || preg_match('/^[A-Za-z0-9-]+$/', $orderCode) !== 1) {
@@ -1023,7 +1023,7 @@ class OrderController extends Controller
     public function ajaxRequestCancel(): void
     {
         $this->requirePostJson();
-        Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        Rbac::requireRolesJson(['customer', 'admin']);
         $in = $this->jsonInput();
         $orderId = (int) ($in['order_id'] ?? 0);
         $reason = trim((string) ($in['reason'] ?? ''));

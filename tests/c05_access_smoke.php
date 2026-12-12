@@ -32,6 +32,20 @@ foreach (['product.wishlist', 'order.checkout', 'order.orderSuccess', 'order.ord
     checkAccess(!in_array('guest', Rbac::PAGE_PERMISSIONS[$route], true), $route . ' denies Guest');
 }
 checkAccess(in_array('guest', Rbac::PAGE_PERMISSIONS['order.cart'], true), 'Guest cart remains available');
+checkAccess(!in_array('staff', Rbac::PAGE_PERMISSIONS['order.checkout'], true), 'Staff cannot place customer orders');
+checkAccess(in_array('admin', Rbac::PAGE_PERMISSIONS['order.checkout'], true), 'Admin COD role remains available');
+checkAccess(Rbac::PAGE_PERMISSIONS['product.wishlist'] === ['customer'], 'product wishlist is Customer-only');
+
+$orders = new OrderModel($db);
+$_SESSION['bakemate_cart'] = [];
+checkAccess(!empty($orders->addItemToCart(null, 1, 0, 2)['ok']), 'Guest can add to cart');
+$orders->mergeGuestCartToDb(4);
+checkAccess(!isset($_SESSION['bakemate_cart']) && (int) $db->query('SELECT COALESCE(SUM(quantity), 0) FROM cart_items WHERE user_id = 4')->fetchColumn() === 2, 'Guest cart transfers to Customer on login');
+$insertOrder = $db->prepare("INSERT INTO orders (order_code, user_id, customer_name, customer_phone, province, district, ward, street_address, status) VALUES (?, ?, 'QA', '0900000000', 'HCM', 'Q1', 'P1', 'Test', 'pending')");
+$insertOrder->execute(['QA-C05-CUST', 4]);
+$insertOrder->execute(['QA-C05-OTHER', 1]);
+checkAccess(count($orders->getOrdersForViewer(4, 'QA-C05-CUST')) === 1 && $orders->getOrdersForViewer(4, 'QA-C05-OTHER') === [], 'Customer sees only own order list');
+checkAccess($orders->getOrderByCodeForViewer('QA-C05-OTHER', 4) === null, 'Customer cannot open another account order');
 
 $_SESSION['bakemate_wishlist'] = [1];
 $content = new ContentModel($db);

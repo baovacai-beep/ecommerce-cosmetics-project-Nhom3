@@ -204,7 +204,7 @@ class ProductController extends Controller
     public function ajaxToggleWishlist(): void
     {
         $this->requirePostJson();
-        $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        $user = Rbac::requireRolesJson(['customer']);
         $in = $this->jsonInput();
         $productId = $this->parseStrictPositiveInt($in['product_id'] ?? null);
         if ($productId === null) {
@@ -219,7 +219,7 @@ class ProductController extends Controller
     public function ajaxSubmitReview(): void
     {
         $this->requirePostJson();
-        $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        $user = Rbac::requireRolesJson(['customer', 'admin']);
         $src = !empty($_POST) ? $_POST : $this->jsonInput();
         $productId = $this->parseStrictPositiveInt($src['product_id'] ?? null);
         $name = trim((string) ($src['reviewer_name'] ?? ($user['full_name'] ?? '')));
@@ -261,7 +261,7 @@ class ProductController extends Controller
     public function ajaxUpdateReview(): void
     {
         $this->requirePostJson();
-        $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        $user = Rbac::requireRolesJson(['customer', 'admin']);
         $in = $this->jsonInput();
         $reviewId = $this->parseStrictPositiveInt($in['review_id'] ?? null);
         $rating = $this->parseStrictRating($in['rating'] ?? 5.0);
@@ -280,7 +280,7 @@ class ProductController extends Controller
     public function ajaxDeleteReview(): void
     {
         $this->requirePostJson();
-        $user = Rbac::requireRolesJson(['customer', 'staff', 'admin']);
+        $user = Rbac::requireRolesJson(['customer', 'admin']);
         $in = $this->jsonInput();
         $reviewId = $this->parseStrictPositiveInt($in['review_id'] ?? null);
         if ($reviewId === null) {
