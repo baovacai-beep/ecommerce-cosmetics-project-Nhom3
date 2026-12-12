@@ -21,7 +21,10 @@ class ProductController extends Controller
         if (!is_array($brand)) {
             $brand = $brand !== '' ? [$brand] : [];
         }
-
+        $origin = $source['origin'] ?? [];
+        if (!is_array($origin)) {
+            $origin = $origin !== '' ? [$origin] : [];
+        }
         $stock = $source['stock'] ?? [];
         if (!is_array($stock)) {
             $stock = $stock !== '' ? [$stock] : [];
@@ -52,6 +55,7 @@ class ProductController extends Controller
             'category' => array_values(array_filter(array_map('trim', $category))),
             'sub' => array_values(array_filter(array_map('trim', $sub))),
             'brand' => array_values(array_filter(array_map('trim', $brand))),
+            'origin' => array_values(array_filter(array_map('trim', $origin))),
             'min_price' => $minPrice,
             'max_price' => $maxPrice,
             'stock' => array_values(array_filter(array_map('trim', $stock))),
