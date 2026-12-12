@@ -173,11 +173,11 @@ $flipJson = array_map(static function (array $r): array {
     </div>
   </section>
 
-  <!-- Những sản phẩm được yêu thích -->
+  <!-- Sản phẩm nổi bật -->
   <section class="home-favorites-section" aria-labelledby="favorites-heading">
     <div class="home-section-head">
       <div>
-        <h2 class="home-section-head__title" id="favorites-heading">Những sản phẩm được yêu thích</h2>
+        <h2 class="home-section-head__title" id="favorites-heading">Sản phẩm nổi bật</h2>
         <p class="home-section-head__sub">Chọn lựa những nguyên liệu và dụng cụ phù hợp cho chiếc bánh hoàn hảo.</p>
       </div>
       <a href="<?= App::e(App::url('?c=product&a=catalog')) ?>" class="home-section-head__link">Xem tất cả sản phẩm &rarr;</a>
