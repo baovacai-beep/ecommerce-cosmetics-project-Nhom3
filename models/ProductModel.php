@@ -180,6 +180,51 @@ class ProductModel extends Model
         return array_slice($featured ?: $all, 0, $limit);
     }
 
+public function getBestSellingProducts(int $limit = 4): array
+{
+    $limit = max(1, min(12, $limit));
+
+    $stmt = $this->db->prepare(
+        "SELECT oi.product_id, SUM(oi.quantity) AS total_sold
+         FROM order_items oi
+         INNER JOIN orders o ON o.id = oi.order_id
+         INNER JOIN products p ON p.id = oi.product_id
+         WHERE o.status = 'completed'
+           AND p.is_hidden = 0
+         GROUP BY oi.product_id
+         ORDER BY total_sold DESC, oi.product_id ASC
+         LIMIT {$limit}"
+    );
+
+    $stmt->execute();
+    $rows = $stmt->fetchAll();
+
+    if (empty($rows)) {
+        return [];
+    }
+
+    $catalog = $this->getCatalog([], false);
+    $productsById = [];
+
+    foreach ($catalog as $product) {
+        $productsById[(int) $product['id']] = $product;
+    }
+
+    $bestSelling = [];
+
+    foreach ($rows as $row) {
+        $productId = (int) $row['product_id'];
+
+        if (isset($productsById[$productId])) {
+            $product = $productsById[$productId];
+            $product['total_sold'] = (int) $row['total_sold'];
+            $bestSelling[] = $product;
+        }
+    }
+
+    return $bestSelling;
+}
+
     public function getProductDetailBySlug(string $slug): ?array
     {
         $stmt = $this->db->prepare('SELECT id FROM products WHERE slug = ? AND is_hidden = 0 LIMIT 1');
