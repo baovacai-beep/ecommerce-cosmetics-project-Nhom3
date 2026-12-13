@@ -28,26 +28,21 @@ if (!empty($filters['q'])) {
     $breadcrumbLeaf = (string) $selectedCats[0];
 }
 
-$catQuickCards = [
-    [
-        'key' => 'Nguyên liệu',
-        'label' => 'Nguyên liệu làm bánh',
-        'desc' => 'Bột mì, đường, bơ lạt, kem tươi, cacao & matcha',
-        'img' => 'images/categories/baking-ingredients.webp',
-    ],
-    [
-        'key' => 'Dụng cụ',
-        'label' => 'Dụng cụ làm bánh',
-        'desc' => 'Khuôn nướng, cân điện tử, phới lồng & spatula',
-        'img' => 'images/categories/baking-tools.webp',
-    ],
-    [
-        'key' => 'Phụ kiện & Đóng gói',
-        'label' => 'Phụ kiện & đóng gói',
-        'desc' => 'Hộp bánh, túi kraft, đế bánh & đồ trang trí',
-        'img' => 'images/categories/baking-accessories.jfif',
-    ],
+$quickCardDetails = [
+    'Nguyên liệu' => ['Nguyên liệu làm bánh', 'Bột mì, đường, bơ lạt, kem tươi, cacao & matcha'],
+    'Dụng cụ' => ['Dụng cụ làm bánh', 'Khuôn nướng, cân điện tử, phới lồng & spatula'],
+    'Phụ kiện & Đóng gói' => ['Phụ kiện & đóng gói', 'Hộp bánh, túi kraft, đế bánh & đồ trang trí'],
 ];
+$catQuickCards = [];
+foreach ($filterMeta['categories'] as $category) {
+    [$label, $description] = $quickCardDetails[$category['name']] ?? [$category['name'], $category['description']];
+    $catQuickCards[] = [
+        'key' => $category['name'],
+        'label' => $label,
+        'desc' => $description ?? '',
+        'img' => $category['image_path'] ?: 'images/logo.jpg',
+    ];
+}
 $initialPerPage = 12;
 $initialTotal = count($products);
 $initialPages = max(1, (int) ceil($initialTotal / $initialPerPage));
@@ -304,8 +299,9 @@ document.addEventListener("DOMContentLoaded", function () {
   const paginationWrap = document.getElementById("catalog-pagination");
   const sidebar = document.getElementById("products-sidebar");
 
-  let allLoadedItems = <?= json_encode(array_values($products), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+  let allLoadedItems = <?= json_encode(array_values($products), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
   let currentWishIds = <?= json_encode(array_values($wishlistIds ?? []), JSON_UNESCAPED_UNICODE) ?>;
+  const canWishlist = <?= json_encode(Rbac::currentRole() === 'customer') ?>;
   let currentPage = 1;
 
   document.querySelector(".js-mobile-filter-toggle")?.addEventListener("click", () => {
@@ -446,9 +442,9 @@ document.addEventListener("DOMContentLoaded", function () {
         <div class="product-card__content">
           <div class="product-card__top-meta" style="margin-top:0;margin-bottom:6px;">
             <span class="product-card__category" style="margin-bottom:0;">${esc(p.category_name)}</span>
-            <button type="button" class="wishlist-heart-btn js-wishlist-toggle ${isWish ? "is-active" : ""}" data-product-id="${pid}" aria-label="${isWish ? "Bỏ yêu thích" : "Thêm vào yêu thích"}">
+            ${canWishlist ? `<button type="button" class="wishlist-heart-btn js-wishlist-toggle ${isWish ? "is-active" : ""}" data-product-id="${pid}" aria-label="${isWish ? "Bỏ yêu thích" : "Thêm vào yêu thích"}">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="${isWish ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
-            </button>
+            </button>` : ""}
           </div>
           <h3 class="product-card__title"><a href="${detailUrl}" style="color:inherit;text-decoration:none;">${esc(p.name)}</a></h3>
           <p class="product-card__pack" style="margin:0 0 8px;font-size:12.5px;color:#7c5c46;">${esc(p.packaging_label || p.default_variant_label || "")}</p>

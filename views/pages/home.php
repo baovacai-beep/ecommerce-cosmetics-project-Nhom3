@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+$categoryNamesBySlug = array_column($catalogHierarchy['categories'], 'name', 'slug');
+$categoryUrl = static fn(string $slug): string => App::url('?c=product&a=catalog'
+    . (isset($categoryNamesBySlug[$slug]) ? '&category=' . urlencode($categoryNamesBySlug[$slug]) : ''));
+
 $flipJson = array_map(static function (array $r): array {
     $comboItems = [];
     $comboPrice = 0;
@@ -116,7 +120,7 @@ $flipJson = array_map(static function (array $r): array {
 
     <div class="category-grid-3">
       <!-- Thẻ 1: Nguyên liệu làm bánh -->
-      <a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Nguyên liệu'))) ?>" class="category-card" aria-label="Nguyên liệu làm bánh">
+      <a href="<?= App::e($categoryUrl('nguyen-lieu')) ?>" class="category-card" aria-label="Nguyên liệu làm bánh">
         <div class="category-card__image-wrap">
           <img src="<?= App::e(App::asset('images/categories/baking-ingredients.webp')) ?>" alt="Nguyên liệu làm bánh" class="category-card__img" loading="lazy">
           <span class="category-card__scrim" aria-hidden="true"></span>
@@ -129,7 +133,7 @@ $flipJson = array_map(static function (array $r): array {
       </a>
 
       <!-- Thẻ 2: Dụng cụ làm bánh -->
-      <a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Dụng cụ'))) ?>" class="category-card" aria-label="Dụng cụ làm bánh">
+      <a href="<?= App::e($categoryUrl('dung-cu')) ?>" class="category-card" aria-label="Dụng cụ làm bánh">
         <div class="category-card__image-wrap">
           <img src="<?= App::e(App::asset('images/categories/baking-tools.webp')) ?>" alt="Dụng cụ làm bánh" class="category-card__img" loading="lazy">
           <span class="category-card__scrim" aria-hidden="true"></span>
@@ -142,7 +146,7 @@ $flipJson = array_map(static function (array $r): array {
       </a>
 
       <!-- Thẻ 3: Phụ kiện & đóng gói -->
-      <a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Phụ kiện & Đóng gói'))) ?>" class="category-card" aria-label="Phụ kiện & đóng gói">
+      <a href="<?= App::e($categoryUrl('phu-kien-dong-goi')) ?>" class="category-card" aria-label="Phụ kiện & đóng gói">
         <div class="category-card__image-wrap">
           <img src="<?= App::e(App::asset('images/categories/baking-accessories.jfif')) ?>" alt="Phụ kiện và đóng gói bánh" class="category-card__img" loading="lazy">
           <span class="category-card__scrim" aria-hidden="true"></span>
@@ -173,11 +177,11 @@ $flipJson = array_map(static function (array $r): array {
     </div>
   </section>
 
-  <!-- Những sản phẩm được yêu thích -->
+  <!-- Sản phẩm nổi bật được quản trị viên chọn -->
   <section class="home-favorites-section" aria-labelledby="favorites-heading">
     <div class="home-section-head">
       <div>
-        <h2 class="home-section-head__title" id="favorites-heading">Những sản phẩm được yêu thích</h2>
+        <h2 class="home-section-head__title" id="favorites-heading">Sản phẩm nổi bật</h2>
         <p class="home-section-head__sub">Chọn lựa những nguyên liệu và dụng cụ phù hợp cho chiếc bánh hoàn hảo.</p>
       </div>
       <a href="<?= App::e(App::url('?c=product&a=catalog')) ?>" class="home-section-head__link">Xem tất cả sản phẩm &rarr;</a>
@@ -188,6 +192,28 @@ $flipJson = array_map(static function (array $r): array {
         <?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'product-card.php'; ?>
       <?php endforeach; ?>
     </div>
+    <?php if (empty($featuredProducts)): ?>
+      <p>Hiện chưa có sản phẩm nổi bật.</p>
+    <?php endif; ?>
+  </section>
+
+  <section class="home-favorites-section" aria-labelledby="bestsellers-heading">
+    <div class="home-section-head">
+      <div>
+        <h2 class="home-section-head__title" id="bestsellers-heading">Sản phẩm bán chạy</h2>
+        <p class="home-section-head__sub">Dựa trên số lượng sản phẩm trong các đơn đã hoàn tất.</p>
+      </div>
+      <a href="<?= App::e(App::url('?c=product&a=catalog')) ?>" class="home-section-head__link">Xem tất cả sản phẩm &rarr;</a>
+    </div>
+    <?php if (empty($bestsellingProducts)): ?>
+      <p>Chưa có sản phẩm bán chạy từ các đơn đã hoàn tất.</p>
+    <?php else: ?>
+      <div class="product-grid">
+        <?php foreach ($bestsellingProducts as $p): ?>
+          <?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'product-card.php'; ?>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
   </section>
 
   <!-- 4. Flipbook 3D (Hiệu ứng lật trang 3D, nút điều hướng, hỗ trợ di động & phương án hiển thị thay thế khi không hỗ trợ 3D) -->

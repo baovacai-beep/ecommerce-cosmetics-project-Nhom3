@@ -96,6 +96,7 @@
 
       if (kPending) kPending.textContent = String(pending);
       if (kPreparing) kPreparing.textContent = String(preparing);
+      document.getElementById("staff-kpi-awaiting-dispatch").textContent = String(stats.awaiting_dispatch_qty || 0);
       if (kLow) kLow.textContent = String(lowStock);
       if (kContacts) kContacts.textContent = String(newContacts);
 
@@ -202,13 +203,13 @@
     });
 
     // 1. Bộ lọc + phân trang Đơn hàng
-    const orderRows = Array.from(document.querySelectorAll(".js-staff-order-row"));
     const orderState = { page: 1 };
     const orderPager = document.getElementById("staff-orders-pager");
     const orderEmpty = document.getElementById("staff-orders-empty");
     const orderResetBtn = document.getElementById("staff-orders-reset");
 
     function filterOrders(resetPage) {
+      const orderRows = [...document.querySelectorAll(".js-staff-order-row")];
       if (resetPage) orderState.page = 1;
       const q = (document.getElementById("staff-order-search")?.value || "").trim().toLocaleLowerCase("vi");
       const st = document.getElementById("staff-order-status")?.value || "";
@@ -425,8 +426,8 @@
     });
 
     // 2. Bộ lọc + phân trang Tồn kho biến thể (không giới hạn 12 sản phẩm)
-    const stockRows = Array.from(document.querySelectorAll(".js-staff-stock-row"));
     const stockState = { page: 1 };
+    const expandedStock = new Set();
     const stockPager = document.getElementById("staff-stock-pager");
     const stockEmpty = document.getElementById("staff-stock-empty");
     const stockResetBtn = document.getElementById("staff-stock-reset");
@@ -437,15 +438,46 @@
       const cat = document.getElementById("staff-stock-category")?.value || "";
       const lvl = document.getElementById("staff-stock-level")?.value || "";
       if (stockResetBtn) stockResetBtn.hidden = !(q || cat || lvl);
-      const matched = stockRows.filter((row) => {
+      const groups = [...document.querySelectorAll(".js-staff-stock-group")];
+      const variants = [...document.querySelectorAll(".js-staff-stock-row")];
+      const byProduct = new Map();
+      variants.forEach((row) => {
+        const id = row.dataset.productId;
+        if (!byProduct.has(id)) byProduct.set(id, []);
+        byProduct.get(id).push(row);
+      });
+      const matched = new Set(variants.filter((row) => {
         const okQ = !q || (row.dataset.search || "").includes(q);
         const okCat = !cat || row.dataset.category === cat;
         const okLvl = !lvl || row.dataset.level === lvl;
         return okQ && okCat && okLvl;
+      }));
+      const matchedProducts = new Set([...matched].map((row) => row.dataset.productId));
+      const matchedGroups = groups.filter((row) => matchedProducts.has(row.dataset.productId));
+      if (resetPage && (q || lvl)) {
+        matchedProducts.forEach((id) => expandedStock.add(id));
+      }
+      if (stockEmpty) stockEmpty.hidden = matchedGroups.length > 0;
+      ws.paginateItems(matchedGroups, groups, stockState, stockPager, 12);
+      groups.forEach((group) => {
+        const id = group.dataset.productId;
+        const children = byProduct.get(id) || [];
+        const expanded = !group.hidden && expandedStock.has(id);
+        group.querySelector(".js-staff-expand-stock").setAttribute("aria-expanded", String(expanded));
+        group.querySelector(".js-staff-group-total").textContent = String(children.reduce((total, row) =>
+          total + Number(row.querySelector(".js-staff-open-stock").dataset.stock), 0));
+        children.forEach((row) => { row.hidden = !expanded || !matched.has(row); });
       });
-      if (stockEmpty) stockEmpty.hidden = matched.length > 0;
-      ws.paginateItems(matched, stockRows, stockState, stockPager, 15);
     }
+
+    document.getElementById("staff-stock-tbody").addEventListener("click", (event) => {
+      const group = event.target.closest(".js-staff-expand-stock")?.closest(".js-staff-stock-group");
+      if (!group) return;
+      const id = group.dataset.productId;
+      if (expandedStock.has(id)) expandedStock.delete(id);
+      else expandedStock.add(id);
+      filterStock(false);
+    });
 
     stockResetBtn?.addEventListener("click", () => {
       const s = document.getElementById("staff-stock-search");
@@ -709,13 +741,13 @@
     });
 
     // 3. Bộ lọc + phân trang Hỗ trợ khách hàng
-    const contactRows = Array.from(document.querySelectorAll(".js-staff-contact-row"));
     const contactState = { page: 1 };
     const contactPager = document.getElementById("staff-contacts-pager");
     const contactEmpty = document.getElementById("staff-contacts-empty");
     const contactResetBtn = document.getElementById("staff-contacts-reset");
 
     function filterContacts(resetPage) {
+      const contactRows = [...document.querySelectorAll(".js-staff-contact-row")];
       if (resetPage) contactState.page = 1;
       const q = (document.getElementById("staff-contact-search")?.value || "").trim().toLocaleLowerCase("vi");
       const st = document.getElementById("staff-contact-status")?.value || "";
@@ -751,6 +783,38 @@
       }
     });
     filterContacts(true);
+
+    const refreshButton = document.getElementById("staff-refresh-workspace");
+    refreshButton.addEventListener("click", async () => {
+      ws.setButtonLoading(refreshButton, true, "Đang tải...");
+      try {
+        const response = await fetch(app.apiUrl("staff", "index"), { cache: "no-store" });
+        if (!response.ok) throw new Error("Không tải được dữ liệu mới.");
+        const fresh = new DOMParser().parseFromString(await response.text(), "text/html");
+        if (!fresh.getElementById(root.id)) throw new Error("Không tải được dữ liệu. Vui lòng kiểm tra phiên đăng nhập.");
+        for (const id of ["staff-orders-tbody", "staff-stock-tbody", "staff-contacts-tbody", "staff-overview-orders-wrap", "staff-overview-low-stock-wrap"]) {
+          const target = document.getElementById(id);
+          target.replaceChildren(...fresh.getElementById(id).childNodes);
+        }
+        const category = document.getElementById("staff-stock-category");
+        const selected = category.value;
+        category.replaceChildren(...fresh.getElementById(category.id).childNodes);
+        if ([...category.options].some((option) => option.value === selected)) category.value = selected;
+        applyStaffStats(Object.fromEntries(Object.entries({
+          pending_orders: "staff-kpi-pending", preparing_orders: "staff-kpi-preparing",
+          awaiting_dispatch_qty: "staff-kpi-awaiting-dispatch", low_stock_variants: "staff-kpi-low-stock",
+          new_contacts: "staff-kpi-new-contacts",
+        }).map(([key, id]) => [key, fresh.getElementById(id).textContent])));
+        filterOrders(false);
+        filterStock(false);
+        filterContacts(false);
+        app.showToast("Đã tải dữ liệu mới.", "success");
+      } catch (error) {
+        app.showToast(error.message, "error");
+      } finally {
+        ws.setButtonLoading(refreshButton, false);
+      }
+    });
 
     const contactForm = document.getElementById("staff-contact-form");
     const contactChatForm = document.getElementById("staff-contact-chat-form");

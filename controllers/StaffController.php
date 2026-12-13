@@ -16,11 +16,13 @@ class StaffController extends Controller
     {
         $pendingCount = 0;
         $preparingCount = 0;
+        $awaitingDispatch = 0;
         foreach ($orders as $o) {
             if (($o['status'] ?? '') === 'pending') {
                 $pendingCount++;
             } elseif (($o['status'] ?? '') === 'preparing') {
                 $preparingCount++;
+                $awaitingDispatch += array_sum(array_column($o['items'] ?? [], 'quantity'));
             }
         }
         $lowStockCount = 0;
@@ -39,6 +41,7 @@ class StaffController extends Controller
         return [
             'pending_orders' => $pendingCount,
             'preparing_orders' => $preparingCount,
+            'awaiting_dispatch_qty' => $awaitingDispatch,
             'low_stock_variants' => $lowStockCount,
             'new_contacts' => $newContactCount,
         ];
@@ -106,7 +109,7 @@ class StaffController extends Controller
         $orders = $orderModel->getFilteredOrders();
         $variants = $productModel->getAllVariantsForStaff();
         $contacts = $contentModel->getAllContacts();
-        $filterMeta = $productModel->getFilterMetadata();
+        $filterMeta = $productModel->getCategoryHierarchy();
 
         $this->view('pages/staff', [
             'pageTitle' => 'Bàn làm việc Nhân viên | BakeMate',

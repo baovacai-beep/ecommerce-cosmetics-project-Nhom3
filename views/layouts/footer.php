@@ -24,7 +24,9 @@ declare(strict_types=1);
         <li><a href="<?= App::e(App::url('?c=recipe&a=index')) ?>">Công thức làm bánh</a></li>
         <li><a href="<?= App::e(App::url('?c=home&a=blog')) ?>">Blog</a></li>
         <li><a href="<?= App::e(App::url('?c=home&a=about')) ?>">Về BakeMate</a></li>
-        <li><a href="<?= App::e(App::url('?c=order&a=orders')) ?>">Theo dõi đơn hàng</a></li>
+        <?php if (in_array(Rbac::currentRole(), ['customer', 'admin'], true)): ?>
+          <li><a href="<?= App::e(App::url('?c=order&a=orders')) ?>">Theo dõi đơn hàng</a></li>
+        <?php endif; ?>
       </ul>
     </div>
 
@@ -45,7 +47,7 @@ declare(strict_types=1);
       <p class="footer-col__contact">Email: support@bakemate.vn</p>
       <p class="footer-col__contact">Giờ phục vụ: 08:30 – 21:00 (Hằng ngày)</p>
       <p class="footer-col__contact footer-col__cta">
-        <a href="<?= App::e(App::url('?c=home&a=contact')) ?>" class="footer-contact-link">Gửi tin nhắn hỗ trợ &rarr;</a>
+        <a href="<?= App::e(App::url('?c=home&a=contact')) ?>" class="footer-contact-link"><?= Rbac::currentRole() === 'guest' ? 'Xem thông tin hỗ trợ' : 'Gửi tin nhắn hỗ trợ' ?> &rarr;</a>
       </p>
     </div>
   </div>

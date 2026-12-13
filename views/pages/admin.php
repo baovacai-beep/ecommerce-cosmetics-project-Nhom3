@@ -63,6 +63,10 @@ $logEventLabels = [
     'admin_cancel_request' => 'Xử lý hủy đơn',
     'admin_save_product' => 'Lưu sản phẩm',
     'admin_toggle_product' => 'Ẩn/hiện sản phẩm',
+    'admin_save_category' => 'Lưu danh mục',
+    'admin_delete_category' => 'Xóa danh mục',
+    'admin_delete_product' => 'Xóa sản phẩm',
+    'admin_save_promotion' => 'Cập nhật ưu đãi sản phẩm',
     'admin_stock_adjust' => 'Điều chỉnh tồn kho',
     'admin_save_recipe' => 'Lưu công thức',
     'admin_toggle_recipe' => 'Ẩn/hiện công thức',
@@ -117,6 +121,8 @@ $linkableProducts = array_map(static function (array $p): array {
               ['key' => 'overview', 'label' => 'Tổng quan', 'icon' => '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>'],
           ],
           'Vận hành cửa hàng' => [
+              ['key' => 'categories', 'label' => 'Danh mục', 'icon' => '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'],
+              ['key' => 'promotions', 'label' => 'Ưu đãi sản phẩm', 'icon' => '<path d="M4 4h8l8 8-8 8-8-8Z"/><circle cx="8" cy="8" r="1"/>'],
               ['key' => 'orders', 'label' => 'Đơn hàng', 'count' => $pendingCancelCount, 'icon' => '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="8" y="2" rx="1"/>'],
               ['key' => 'products', 'label' => 'Sản phẩm & Tồn kho', 'icon' => '<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>'],
               ['key' => 'coupons', 'label' => 'Ưu đãi & Voucher', 'icon' => '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M9 9h.01"/><path d="M15 15h.01"/><path d="m15 9-6 6"/>'],
@@ -173,6 +179,7 @@ $linkableProducts = array_map(static function (array $p): array {
         BakeMate <span>/</span> Quản trị <span>/</span> <strong id="bm-admin-breadcrumb-cur">Tổng quan</strong>
       </div>
       <div class="bm-workspace-topline-actions">
+        <button type="button" class="btn btn--outline btn--sm" id="admin-refresh-workspace">Làm mới dữ liệu</button>
         <span class="bm-workspace-dot"></span>
         <a href="<?= App::e(App::url('?c=auth&a=profile')) ?>" title="Thông tin tài khoản"><?= App::e($currentUser['full_name'] ?? 'Quản trị viên') ?></a>
         <a href="<?= App::e(App::url('?c=staff&a=index')) ?>" class="btn btn--outline btn--sm">Khu vực nhân viên</a>
@@ -229,6 +236,13 @@ $linkableProducts = array_map(static function (array $p): array {
         </button>
       </div>
 
+      <div class="bm-workspace-kpis" aria-label="Doanh số và chuẩn bị giao">
+        <div class="bm-kpi"><span class="bm-kpi-label">Sản phẩm chờ bàn giao</span><strong id="kpi-awaiting-dispatch"><?= (int) $stats['awaiting_dispatch_qty'] ?></strong><small>Đơn đang chuẩn bị</small></div>
+        <div class="bm-kpi"><span class="bm-kpi-label">Số lượng đã bán</span><strong id="kpi-sold-qty"><?= (int) $stats['sold_qty'] ?></strong><small>Đơn đã thanh toán</small></div>
+        <div class="bm-kpi"><span class="bm-kpi-label">Giá trị đơn trung bình</span><strong id="kpi-average-order"><?= App::e(App::formatCurrency($stats['average_paid_order'])) ?></strong><small>Đơn đã thanh toán</small></div>
+      </div>
+      <p id="dash-previous-period" class="bm-card-sub" hidden></p>
+
       <div class="bm-overview-grid">
         <div class="php-card">
           <h2 class="bm-card-title">Biểu đồ doanh thu đã thanh toán</h2>
@@ -247,7 +261,7 @@ $linkableProducts = array_map(static function (array $p): array {
               <div class="bm-bar-chart">
                 <?php foreach ($series as $pt):
                   $rev = (int) ($pt['revenue'] ?? 0);
-                  $pct = $maxRev > 0 ? max(4, (int) round(($rev / $maxRev) * 100)) : 4;
+                  $pct = (int) round(($rev / $maxRev) * 100);
                   $lbl = date('d/m', strtotime((string) $pt['day_key']));
                 ?>
                   <div class="bm-bar-col" title="<?= App::e($lbl . ': ' . App::formatCurrency($rev) . ' (' . (int) $pt['orders_count'] . ' đơn)') ?>">
@@ -283,6 +297,13 @@ $linkableProducts = array_map(static function (array $p): array {
             </button>
           </div>
         </div>
+      </div>
+
+      <div class="bm-overview-grid bm-analytics-grid">
+        <section class="php-card"><h2 class="bm-card-title">Số đơn theo ngày</h2><div class="bm-chart-box" id="dash-order-chart"></div></section>
+        <section class="php-card"><h2 class="bm-card-title">Trạng thái đơn hàng</h2><div id="dash-status-chart"></div></section>
+        <section class="php-card"><h2 class="bm-card-title">Sản phẩm bán chạy</h2><div id="dash-top-products"></div></section>
+        <section class="php-card"><h2 class="bm-card-title">Giá trị hàng theo danh mục</h2><p class="bm-card-sub">Theo danh mục hiện tại, trước voucher và phí giao hàng.</p><div id="dash-category-chart"></div></section>
       </div>
 
       <div class="php-card">
@@ -523,14 +544,14 @@ $linkableProducts = array_map(static function (array $p): array {
                 <th style="text-align:right;">Thao tác</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="admin-products-tbody">
               <?php foreach ($products as $p):
                 $totStk = (int) ($p['total_stock_qty'] ?? 0);
                 $hasLowStock = (bool) array_filter($p['variants'] ?? [], static fn(array $v): bool =>
                     (int) $v['stock_qty'] > 0 && (int) $v['stock_qty'] <= 10);
                 $stkState = ($p['stock_status'] === 'coming_soon') ? 'coming_soon' : ($totStk <= 0 ? 'out' : ($hasLowStock ? 'low' : 'in'));
                 $stkBadgeColor = $stkState === 'coming_soon' ? 'blue' : ($stkState === 'out' ? 'red' : ($stkState === 'low' ? 'amber' : 'green'));
-                $stkBadgeText = $stkState === 'coming_soon' ? 'Sắp mở bán' : ($stkState === 'out' ? 'Hết hàng' : ($stkState === 'low' ? "Sắp hết ({$totStk})" : "Còn hàng ({$totStk})"));
+                $stkBadgeText = $stkState === 'coming_soon' ? 'Sắp mở bán' : ($stkState === 'out' ? 'Hết hàng' : ($stkState === 'low' ? 'Có biến thể sắp hết' : 'Còn hàng'));
                 $visVal = !empty($p['is_hidden']) ? 'hidden' : 'visible';
                 $varCount = count($p['variants'] ?? []);
               ?>
@@ -550,10 +571,10 @@ $linkableProducts = array_map(static function (array $p): array {
                       </span>
                     </div>
                   </td>
-                  <td><code><?= App::e($p['default_sku'] ?? '') ?></code></td>
-                  <td><?= App::e($p['category_name']) ?></td>
+                  <td><code class="bm-sku"><?= App::e($p['default_sku'] ?? '') ?></code></td>
+                  <td><?= App::e($p['category_name']) ?><?php if ($p['subCategories']): ?><div class="bm-card-sub"><?= App::e(implode(', ', $p['subCategories'])) ?></div><?php endif; ?></td>
                   <td><strong><?= App::e(App::formatCurrency((int) $p['default_price'])) ?></strong></td>
-                  <td><span class="bm-badge bm-badge--<?= $stkBadgeColor ?>"><?= App::e($stkBadgeText) ?></span></td>
+                  <td><strong><?= $totStk ?></strong> tổng tồn<div><span class="bm-badge bm-badge--<?= $stkBadgeColor ?>"><?= App::e($stkBadgeText) ?></span></div></td>
                   <td>
                     <span class="bm-badge bm-badge--<?= !empty($p['is_hidden']) ? 'gray' : 'green' ?>">
                       <?= !empty($p['is_hidden']) ? 'Đã ẩn' : 'Đang hiển thị' ?>
@@ -564,6 +585,7 @@ $linkableProducts = array_map(static function (array $p): array {
                       <button type="button" class="btn btn--outline btn--sm js-admin-toggle-vars" data-prod-id="<?= (int) $p['id'] ?>">Biến thể (<?= $varCount ?>)</button>
                       <button type="button" class="btn btn--outline btn--sm js-admin-edit-prod" data-prod='<?= App::e(json_encode($p, JSON_UNESCAPED_UNICODE)) ?>'>Sửa</button>
                       <button type="button" class="btn btn--outline btn--sm js-admin-hide-prod" data-id="<?= (int) $p['id'] ?>" data-hidden="<?= !empty($p['is_hidden']) ? '1' : '0' ?>" data-recipe-link="<?= !empty($p['has_recipe_link']) ? '1' : '0' ?>" data-name="<?= App::e($p['name']) ?>"><?= !empty($p['is_hidden']) ? 'Hiện lại' : 'Ẩn' ?></button>
+                      <button type="button" class="btn btn--outline btn--sm js-admin-delete-prod" data-id="<?= (int) $p['id'] ?>" data-name="<?= App::e($p['name']) ?>">Xóa</button>
                     </div>
                   </td>
                 </tr>
@@ -575,12 +597,16 @@ $linkableProducts = array_map(static function (array $p): array {
                         <tbody>
                           <?php foreach (($p['variants'] ?? []) as $vr): ?>
                             <tr>
-                              <td><code><?= App::e($vr['sku_display'] ?? '') ?></code></td>
+                              <td><code class="bm-sku"><?= App::e($vr['sku_display'] ?? '') ?></code></td>
                               <td><strong><?= App::e($vr['short_label']) ?></strong><?= !empty($vr['is_default']) ? ' <span class="bm-badge bm-badge--blue">Mặc định</span>' : '' ?></td>
                               <td><?= App::e($vr['unit_amount'] . ' ' . $vr['unit_type']) ?></td>
                               <td><?= App::e(App::formatCurrency((int) $vr['price'])) ?></td>
                               <td><?= App::e(App::formatCurrency((int) $vr['old_price'])) ?></td>
                               <td>
+                                <?php $variantQty = (int) $vr['stock_qty']; ?>
+                                <span class="bm-badge bm-badge--<?= $p['stock_status'] === 'coming_soon' ? 'blue' : ($variantQty === 0 ? 'red' : ($variantQty <= 10 ? 'amber' : 'green')) ?>">
+                                  <?= $p['stock_status'] === 'coming_soon' ? 'Sắp mở bán' : ($variantQty === 0 ? 'Hết hàng' : ($variantQty <= 10 ? 'Sắp hết' : 'Còn hàng')) ?>
+                                </span>
                                 <input type="number" min="0" step="1" required aria-label="Tồn kho mới" class="form-input js-admin-quick-stock-inp" value="<?= (int) $vr['stock_qty'] ?>" style="width:88px;min-height:32px;">
                               </td>
                               <td style="text-align:right;">
@@ -608,6 +634,8 @@ $linkableProducts = array_map(static function (array $p): array {
         <div id="admin-prods-pager" class="bm-pagination"></div>
       </div>
     </section>
+
+    <?php require dirname(__DIR__) . '/partials/admin-catalog-panels.php'; ?>
 
     <!-- PANEL 4: ƯU ĐÃI & VOUCHER -->
     <section class="js-admin-panel" data-panel="coupons" hidden>
@@ -1206,11 +1234,14 @@ $linkableProducts = array_map(static function (array $p): array {
 <!-- Bootstrap JSON an toàn cho Recipe Linking & Logs -->
 <script id="bm-admin-bootstrap-data" type="application/json"><?= json_encode([
     'products' => $linkableProducts,
+    'subcategories' => $subcategories,
+    'dashboard' => $stats,
     'securityLogs' => $securityLogsData ?? ['items' => [], 'total' => 0, 'page' => 1, 'total_pages' => 1],
     'logEventLabels' => $logEventLabels,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
 
 <!-- MODALS -->
+<?php require dirname(__DIR__) . '/partials/admin-catalog-modals.php'; ?>
 <div class="bm-ws-modal-backdrop" id="admin-stock-history-modal" hidden>
   <div class="bm-ws-modal" role="dialog" aria-modal="true" aria-labelledby="admin-stock-history-title">
     <div class="bm-ws-modal__head">
@@ -1265,12 +1296,13 @@ $linkableProducts = array_map(static function (array $p): array {
             <div class="bm-field"><label for="ap-name">Tên sản phẩm <span class="bm-req">*</span></label><input type="text" id="ap-name" name="name" class="form-input" required></div>
             <div class="bm-field">
               <label for="ap-cat">Danh mục <span class="bm-req">*</span></label>
-              <select id="ap-cat" name="category_name" class="form-input">
+              <select id="ap-cat" name="category_id" class="form-input" required>
                 <?php foreach ($categories as $cat): ?>
-                  <option value="<?= App::e($cat['name']) ?>"><?= App::e($cat['name']) ?></option>
+                  <option value="<?= (int) $cat['id'] ?>"><?= App::e($cat['name']) ?></option>
                 <?php endforeach; ?>
               </select>
             </div>
+            <fieldset class="bm-field" id="ap-group-fieldset" aria-describedby="ap-group-empty"><legend>Nhóm sản phẩm</legend><div id="ap-group-list" class="bm-group-options"></div><p id="ap-group-empty" class="bm-card-sub" hidden>Danh mục này chưa có nhóm sản phẩm.</p></fieldset>
             <div class="bm-field"><label for="ap-brand">Thương hiệu</label><input type="text" id="ap-brand" name="brand_name" class="form-input" value="BakeMate"></div>
             <div class="bm-field"><label for="ap-origin">Xuất xứ</label><input type="text" id="ap-origin" name="origin" class="form-input" value="Việt Nam"></div>
             <div class="bm-field"><label for="ap-unit-label">Đơn vị tính (hiển thị tồn kho)</label><input type="text" id="ap-unit-label" name="unit_label" class="form-input" maxlength="40" value="gói" placeholder="VD: gói, túi, hộp, cái, chai"></div>

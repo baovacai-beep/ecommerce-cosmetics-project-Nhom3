@@ -28,8 +28,7 @@ class ProductModel extends Model
 
     public function getFilterMetadata(): array
     {
-        $categories = $this->db->query('SELECT * FROM categories ORDER BY sort_order ASC')->fetchAll();
-        $subcats = $this->db->query('SELECT s.*, c.name AS category_name FROM subcategories s INNER JOIN categories c ON c.id = s.category_id ORDER BY s.sort_order ASC')->fetchAll();
+        $taxonomy = $this->getCategoryHierarchy();
         $brands = $this->db->query('SELECT * FROM brands ORDER BY name ASC')->fetchAll();
         $origins = $this->db->query(
     "SELECT DISTINCT TRIM(origin) AS origin
@@ -48,13 +47,106 @@ class ProductModel extends Model
         )->fetch();
 
         return [
-            'categories' => $categories,
-            'subcategories' => $subcats,
+            ...$taxonomy,
             'brands' => $brands,
             'origins' => $origins,
             'min_price' => (int) ($priceRange['min_price'] ?? 0),
             'max_price' => max(150000, (int) ($priceRange['max_price'] ?? 150000)),
         ];
+    }
+
+    public function getCategoryHierarchy(): array
+    {
+        return [
+            'categories' => $this->db->query('SELECT * FROM categories ORDER BY sort_order, id')->fetchAll(),
+            'subcategories' => $this->db->query(
+                'SELECT s.*, c.name AS category_name FROM subcategories s
+                 JOIN categories c ON c.id = s.category_id ORDER BY s.sort_order, s.id'
+            )->fetchAll(),
+        ];
+    }
+
+    public function saveCategory(bool $isGroup, int $id, string $name, int $sortOrder, ?int $parentId, string $description): int
+    {
+        $name = trim($name);
+        $slug = trim(preg_replace('/[^a-z0-9]+/', '-', self::normalizeSearch($name)), '-');
+        $description = trim($description);
+        if ($slug === '' || mb_strlen($name) > ($isGroup ? 120 : 100) || mb_strlen($description) > 255) {
+            throw new InvalidArgumentException('Tên danh mục hoặc mô tả không hợp lệ.');
+        }
+        $table = $isGroup ? 'subcategories' : 'categories';
+        $this->db->beginTransaction();
+        try {
+            if ($isGroup) {
+                $this->lockCategoryRow('categories', $parentId ?? 0);
+            }
+            if ($id > 0) {
+                $row = $this->lockCategoryRow($table, $id);
+                if ($isGroup && (int) $row['category_id'] !== $parentId && $this->categoryHasLink('product_subcategories', 'subcategory_id', $id)) {
+                    throw new InvalidArgumentException('Hãy gỡ các sản phẩm khỏi nhóm trước khi đổi danh mục chính.');
+                }
+                $sql = $isGroup
+                    ? 'UPDATE subcategories SET name = ?, sort_order = ?, category_id = ? WHERE id = ?'
+                    : 'UPDATE categories SET name = ?, sort_order = ?, description = ? WHERE id = ?';
+                $this->db->prepare($sql)->execute([$name, $sortOrder, $isGroup ? $parentId : $description, $id]);
+            } else {
+                $sql = $isGroup
+                    ? 'INSERT INTO subcategories (name, slug, sort_order, category_id) VALUES (?, ?, ?, ?)'
+                    : 'INSERT INTO categories (name, slug, sort_order, description) VALUES (?, ?, ?, ?)';
+                $this->db->prepare($sql)->execute([$name, $slug, $sortOrder, $isGroup ? $parentId : $description]);
+                $id = (int) $this->db->lastInsertId();
+            }
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            if ($error instanceof PDOException && (string) $error->getCode() === '23000') {
+                throw new InvalidArgumentException('Tên hoặc đường dẫn danh mục đã tồn tại.');
+            }
+            throw $error;
+        }
+        return $id;
+    }
+
+    public function deleteCategory(bool $isGroup, int $id): void
+    {
+        $table = $isGroup ? 'subcategories' : 'categories';
+        $this->db->beginTransaction();
+        try {
+            $this->lockCategoryRow($table, $id);
+            if ($isGroup && $this->categoryHasLink('product_subcategories', 'subcategory_id', $id)) {
+                throw new InvalidArgumentException('Nhóm đang có sản phẩm. Hãy gỡ liên kết trước khi xóa.');
+            }
+            if (!$isGroup && ($this->categoryHasLink('products', 'category_id', $id) || $this->categoryHasLink('subcategories', 'category_id', $id))) {
+                throw new InvalidArgumentException('Danh mục đang chứa sản phẩm hoặc nhóm sản phẩm.');
+            }
+            $this->db->prepare("DELETE FROM {$table} WHERE id = ?")->execute([$id]);
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    private function lockCategoryRow(string $table, int $id): array
+    {
+        $stmt = $this->db->prepare("SELECT * FROM {$table} WHERE id = ?" . $this->forUpdateSuffix());
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            throw new InvalidArgumentException('Không tìm thấy danh mục hoặc nhóm sản phẩm.');
+        }
+        return $row;
+    }
+
+    private function categoryHasLink(string $table, string $column, int $id): bool
+    {
+        $stmt = $this->db->prepare("SELECT 1 FROM {$table} WHERE {$column} = ? LIMIT 1" . $this->forUpdateSuffix());
+        $stmt->execute([$id]);
+        return (bool) $stmt->fetchColumn();
     }
 
     public function getCatalog(array $filters = [], bool $includeHidden = false): array
@@ -153,14 +245,14 @@ class ProductModel extends Model
         $rows = $stmt->fetchAll();
 
         $subRows = $this->db->query(
-            'SELECT ps.product_id, s.name
+            'SELECT ps.product_id, s.id, s.name
              FROM product_subcategories ps
              INNER JOIN subcategories s ON s.id = ps.subcategory_id
              ORDER BY s.sort_order ASC'
         )->fetchAll();
         $subMap = [];
         foreach ($subRows as $sr) {
-            $subMap[(int) $sr['product_id']][] = (string) $sr['name'];
+            $subMap[(int) $sr['product_id']][(int) $sr['id']] = (string) $sr['name'];
         }
 
         // Lọc từ khóa không phân biệt dấu & subcategory chính xác
@@ -171,7 +263,11 @@ class ProductModel extends Model
 
         $result = [];
         foreach ($rows as $row) {
-            $subs = $subMap[(int) $row['id']] ?? [];
+            $productGroups = $subMap[(int) $row['id']] ?? [];
+            $subs = array_values($productGroups);
+            if ($includeHidden) {
+                $row['subcategory_ids'] = array_keys($productGroups);
+            }
             $row['subCategories'] = $subs;
             $row['primary_image'] = $row['primary_image'] ?: 'images/logo.jpg';
 
@@ -205,7 +301,40 @@ class ProductModel extends Model
     {
         $all = $this->getCatalog(['sort' => 'featured'], false);
         $featured = array_values(array_filter($all, static fn(array $p): bool => !empty($p['is_featured'])));
-        return array_slice($featured ?: $all, 0, $limit);
+        return array_slice($featured, 0, max(0, $limit));
+    }
+
+    public function getBestsellingProducts(int $limit = 4): array
+    {
+        $limit = max(0, min(20, $limit));
+        if ($limit === 0) {
+            return [];
+        }
+        $rows = $this->db->query(
+            "SELECT oi.product_id, SUM(oi.quantity) AS sold_quantity
+             FROM order_items oi
+             INNER JOIN orders o ON o.id = oi.order_id
+             INNER JOIN products p ON p.id = oi.product_id
+             WHERE o.status = 'completed' AND p.is_hidden = 0
+             GROUP BY oi.product_id
+             ORDER BY sold_quantity DESC, oi.product_id ASC
+             LIMIT {$limit}"
+        )->fetchAll();
+        if (!$rows) {
+            return [];
+        }
+        $catalog = [];
+        foreach ($this->getCatalog([], false) as $product) {
+            $catalog[(int) $product['id']] = $product;
+        }
+        $result = [];
+        foreach ($rows as $row) {
+            $id = (int) $row['product_id'];
+            if (isset($catalog[$id])) {
+                $result[] = $catalog[$id];
+            }
+        }
+        return $result;
     }
 
     public function getProductDetailBySlug(string $slug): ?array
@@ -219,7 +348,7 @@ class ProductModel extends Model
     public function getProductDetail(int $productId): ?array
     {
         $stmt = $this->db->prepare(
-            'SELECT p.*, c.name AS category_name, b.name AS brand_name
+            'SELECT p.*, c.name AS category_name, c.slug AS category_slug, b.name AS brand_name
              FROM products p
              INNER JOIN categories c ON c.id = p.category_id
              INNER JOIN brands b ON b.id = p.brand_id
@@ -282,7 +411,7 @@ class ProductModel extends Model
         $relatedProducts = $relStmt->fetchAll();
 
         // Đa hình OOP Entity lấy hướng dẫn bảo quản
-        $entity = $product['category_name'] === 'Dụng cụ'
+        $entity = $product['category_slug'] === 'dung-cu' || $product['category_name'] === 'Dụng cụ'
             ? new BakingToolProduct($productId, (string) $product['name'], (string) $product['category_name'], false)
             : new IngredientProduct($productId, (string) $product['name'], (string) $product['category_name'], !empty($product['is_perishable']));
 
@@ -334,6 +463,9 @@ class ProductModel extends Model
 
     public function addReview(int $productId, ?int $userId, string $reviewerName, float $rating, string $comment, ?string $imagePath = null): array
     {
+        if ($userId === null || $userId <= 0) {
+            return ['ok' => false, 'code' => 401, 'message' => 'Vui lòng đăng nhập để gửi đánh giá.'];
+        }
         if ($productId <= 0) {
             return ['ok' => false, 'code' => 422, 'message' => 'Mã sản phẩm không hợp lệ.'];
         }
@@ -376,9 +508,6 @@ class ProductModel extends Model
             throw $e;
         }
 
-        if (session_status() === PHP_SESSION_ACTIVE && $id > 0) {
-            $_SESSION['bakemate_my_reviews'][] = $id;
-        }
         return [
             'ok' => true,
             'code' => 200,
@@ -416,9 +545,8 @@ class ProductModel extends Model
                 return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy đánh giá.'];
             }
 
-            $sessionOwned = session_status() === PHP_SESSION_ACTIVE && in_array($reviewId, array_map('intval', (array) ($_SESSION['bakemate_my_reviews'] ?? [])), true);
             $userOwned = $userId !== null && (int) ($existing['user_id'] ?? 0) === $userId;
-            if (!$userOwned && !$sessionOwned) {
+            if (!$userOwned) {
                 $this->db->rollBack();
                 return ['ok' => false, 'code' => 403, 'message' => 'Bạn chỉ có thể chỉnh sửa đánh giá do chính mình gửi.'];
             }
@@ -464,9 +592,8 @@ class ProductModel extends Model
                 return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy đánh giá.'];
             }
 
-            $sessionOwned = session_status() === PHP_SESSION_ACTIVE && in_array($reviewId, array_map('intval', (array) ($_SESSION['bakemate_my_reviews'] ?? [])), true);
             $userOwned = $userId !== null && (int) ($existing['user_id'] ?? 0) === $userId;
-            if (!$userOwned && !$sessionOwned) {
+            if (!$userOwned) {
                 $this->db->rollBack();
                 return ['ok' => false, 'code' => 403, 'message' => 'Bạn chỉ có thể xóa đánh giá do chính mình gửi.'];
             }
@@ -703,6 +830,7 @@ class ProductModel extends Model
 
         $hasSkuCol = $this->columnExists('product_variants', 'sku');
         $cleanVariants = [];
+        $priceSnapshot = [];
         $seenSkus = [];
         $defaultIdx = 0;
 
@@ -716,12 +844,15 @@ class ProductModel extends Model
             $oldPrice = filter_var(($rv['old_price'] ?? '') === '' ? 0 : $rv['old_price'], FILTER_VALIDATE_INT);
             $stockQty = filter_var($rv['stock_qty'] ?? 0, FILTER_VALIDATE_INT);
             $expectedQty = array_key_exists('expected_stock_qty', $rv) ? filter_var($rv['expected_stock_qty'], FILTER_VALIDATE_INT) : null;
-            if ($optIdx === false || $price === false || $oldPrice === false || $oldPrice < 0 ||
+            if ($optIdx === false || $price === false || $price > 4294967295 || $oldPrice === false || $oldPrice < 0 || $oldPrice > 4294967295 ||
                 $stockQty === false || $stockQty < 0 || $stockQty > 4294967295 || $expectedQty === false) {
                 throw new InvalidArgumentException('Mã biến thể, giá và tồn kho phải là số nguyên trong giới hạn cho phép.');
             }
             if ($oldPrice === 0) {
                 $oldPrice = $price;
+            }
+            if (isset($rv['expected_price'], $rv['expected_old_price'])) {
+                $priceSnapshot[$optIdx] = [(int) $rv['expected_price'], (int) $rv['expected_old_price']];
             }
             $unitAmount = (float) ($rv['unit_amount'] ?? 1);
             $unitType = trim((string) ($rv['unit_type'] ?? 'sản phẩm')) ?: 'sản phẩm';
@@ -777,15 +908,9 @@ class ProductModel extends Model
 
         $defaultVar = $cleanVariants[$defaultIdx];
         $isPerishable = Model::parseBoolFlag($data['is_perishable'] ?? false, false) ? 1 : 0;
-        $prodEntity = $catName === 'Dụng cụ'
-            ? new BakingToolProduct($id, $name, $catName, false)
-            : new IngredientProduct($id, $name, $catName, $isPerishable === 1);
-
-        $catStmt = $this->db->prepare('SELECT id FROM categories WHERE name = ? LIMIT 1');
-        $catStmt->execute([$catName]);
-        $catId = (int) $catStmt->fetchColumn();
-        if ($catId <= 0) {
-            throw new InvalidArgumentException('Danh mục sản phẩm không hợp lệ.');
+        $groupIds = $data['subcategory_ids'] ?? null;
+        if ($groupIds !== null && (!is_array($groupIds) || !array_is_list($groupIds) || count($groupIds) > 100)) {
+            throw new InvalidArgumentException('Danh sách nhóm sản phẩm không hợp lệ.');
         }
 
         $totalStock = array_sum(array_column($cleanVariants, 'stock_qty'));
@@ -837,6 +962,34 @@ class ProductModel extends Model
 
         $this->db->beginTransaction();
         try {
+            if (array_key_exists('category_id', $data)) {
+                $category = $this->lockCategoryRow('categories', (int) $data['category_id']);
+            } else {
+                $catStmt = $this->db->prepare('SELECT * FROM categories WHERE name = ? LIMIT 1' . $this->forUpdateSuffix());
+                $catStmt->execute([$catName]);
+                $category = $catStmt->fetch();
+                if (!$category) {
+                    throw new InvalidArgumentException('Danh mục sản phẩm không hợp lệ.');
+                }
+            }
+            $catId = (int) $category['id'];
+            $catName = (string) $category['name'];
+            $prodEntity = $category['slug'] === 'dung-cu' || $catName === 'Dụng cụ'
+                ? new BakingToolProduct($id, $name, $catName, false)
+                : new IngredientProduct($id, $name, $catName, $isPerishable === 1);
+
+            $selectedGroups = [];
+            foreach ($groupIds ?? [] as $rawGroupId) {
+                $groupId = (is_int($rawGroupId) || is_string($rawGroupId)) ? filter_var($rawGroupId, FILTER_VALIDATE_INT) : false;
+                if (!$groupId || $groupId < 0) {
+                    throw new InvalidArgumentException('Mã nhóm sản phẩm không hợp lệ.');
+                }
+                $group = $this->lockCategoryRow('subcategories', $groupId);
+                if ((int) $group['category_id'] !== $catId) {
+                    throw new InvalidArgumentException('Nhóm sản phẩm phải thuộc danh mục chính đã chọn.');
+                }
+                $selectedGroups[$groupId] = $groupId;
+            }
             if ($hasSkuCol && !empty($seenSkus)) {
                 $dupStmt = $this->db->prepare('SELECT product_id FROM product_variants WHERE sku = ? AND product_id <> ? LIMIT 1');
                 foreach (array_keys($seenSkus) as $skuCheck) {
@@ -858,28 +1011,37 @@ class ProductModel extends Model
 
             $ownedExistingImages = [];
             if ($id > 0) {
-                $prodExists = $this->db->prepare('SELECT id FROM products WHERE id = ? LIMIT 1');
+                $oldVars = $this->db->prepare(
+                    'SELECT option_index, short_label, stock_qty, price, old_price FROM product_variants WHERE product_id = ? ORDER BY option_index' . $this->forUpdateSuffix()
+                );
+                $oldVars->execute([$id]);
+                $previousVariants = $oldVars->fetchAll();
+                $prodExists = $this->db->prepare('SELECT category_id FROM products WHERE id = ? LIMIT 1' . $this->forUpdateSuffix());
                 $prodExists->execute([$id]);
-                if (!$prodExists->fetch()) {
+                $previousCategory = $prodExists->fetchColumn();
+                if ($previousCategory === false) {
                     throw new InvalidArgumentException('Không tìm thấy sản phẩm cần chỉnh sửa.');
+                }
+                if ($groupIds === null && (int) $previousCategory !== $catId) {
+                    $groupIds = [];
                 }
 
                 $ownedImgStmt = $this->db->prepare('SELECT image_path FROM product_images WHERE product_id = ? ORDER BY sort_order ASC');
                 $ownedImgStmt->execute([$id]);
                 $ownedExistingImages = array_values(array_map('strval', array_column($ownedImgStmt->fetchAll(), 'image_path')));
 
-                // Bảo vệ biến thể đã phát sinh đơn hàng hoặc đang liên kết công thức
+                // Giữ mã biến thể đã được dùng trong dữ liệu vận hành.
                 $incoming = array_column($cleanVariants, null, 'option_index');
-                $oldVars = $this->db->prepare(
-                    'SELECT option_index, short_label, stock_qty FROM product_variants WHERE product_id = ? ORDER BY option_index' . $this->forUpdateSuffix()
-                );
-                $oldVars->execute([$id]);
-                foreach ($oldVars->fetchAll() as $ov) {
+                $hasStockHistory = $this->tableExists('stock_adjustments');
+                foreach ($previousVariants as $ov) {
                     $oldOpt = (int) $ov['option_index'];
                     if (isset($incoming[$oldOpt])) {
                         $expected = $incoming[$oldOpt]['expected_stock_qty'];
                         if ($expected !== null && $expected !== (int) $ov['stock_qty']) {
                             throw new InvalidArgumentException('Tồn kho đã thay đổi. Hãy tải lại sản phẩm trước khi lưu.');
+                        }
+                        if (isset($priceSnapshot[$oldOpt]) && $priceSnapshot[$oldOpt] !== [(int) $ov['price'], (int) $ov['old_price']]) {
+                            throw new InvalidArgumentException('Giá đã thay đổi. Hãy tải lại sản phẩm trước khi lưu.');
                         }
                         continue;
                     }
@@ -887,6 +1049,9 @@ class ProductModel extends Model
                     $ordChk->execute([$id, $oldOpt]);
                     if ($ordChk->fetch()) {
                         throw new InvalidArgumentException("Không thể xóa biến thể \"{$ov['short_label']}\" vì đã phát sinh giao dịch đơn hàng.");
+                    }
+                    if ((int) $ov['stock_qty'] > 0 || ($hasStockHistory && $this->getStockHistory($id, $oldOpt))) {
+                        throw new InvalidArgumentException("Không thể xóa biến thể \"{$ov['short_label']}\" vì còn tồn kho hoặc có lịch sử điều chỉnh.");
                     }
                     foreach (['recipe_ingredients', 'recipe_tools', 'cart_items'] as $table) {
                         $optionColumn = $table === 'cart_items' ? 'option_index' : 'variant_option_index';
@@ -941,6 +1106,14 @@ class ProductModel extends Model
                     $isHidden,
                 ]);
                 $id = (int) $this->db->lastInsertId();
+            }
+
+            if ($groupIds !== null) {
+                $this->db->prepare('DELETE FROM product_subcategories WHERE product_id = ?')->execute([$id]);
+                $linkGroup = $this->db->prepare('INSERT INTO product_subcategories (product_id, subcategory_id) VALUES (?, ?)');
+                foreach ($selectedGroups as $groupId) {
+                    $linkGroup->execute([$id, $groupId]);
+                }
             }
 
             // Đồng bộ thông số & hướng dẫn sử dụng/bảo quản (nếu biểu mẫu có gửi lên)
@@ -1136,6 +1309,94 @@ class ProductModel extends Model
             'warnings' => $warnings,
             'message' => 'Đã lưu thông tin sản phẩm thành công!' . (!empty($warnings) ? ' ' . $warnings[0] : ''),
         ];
+    }
+
+    public function deleteAdminProduct(int $productId): void
+    {
+        $this->db->beginTransaction();
+        try {
+            $variants = $this->db->prepare('SELECT stock_qty FROM product_variants WHERE product_id = ?' . $this->forUpdateSuffix());
+            $variants->execute([$productId]);
+            $stock = array_sum($variants->fetchAll(PDO::FETCH_COLUMN));
+            $this->lockAdminProduct($productId);
+            if ($stock > 0) {
+                throw new InvalidArgumentException('Sản phẩm vẫn còn tồn kho. Bạn có thể ẩn sản phẩm.');
+            }
+            $dependencies = [
+                'order_items' => 'đơn hàng',
+                'recipe_ingredients' => 'công thức',
+                'recipe_tools' => 'công thức',
+                'stock_adjustments' => 'lịch sử tồn kho',
+                'product_reviews' => 'đánh giá',
+                'cart_items' => 'giỏ hàng',
+                'wishlist_items' => 'danh sách yêu thích',
+            ];
+            foreach ($dependencies as $table => $label) {
+                if ($table === 'stock_adjustments' && !$this->tableExists($table)) {
+                    continue;
+                }
+                if ($this->categoryHasLink($table, 'product_id', $productId)) {
+                    throw new InvalidArgumentException("Sản phẩm có dữ liệu {$label}. Bạn có thể ẩn sản phẩm.");
+                }
+            }
+            $this->db->prepare('DELETE FROM products WHERE id = ?')->execute([$productId]);
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    public function saveVariantPromotion(int $productId, int $optionIndex, ?int $regularPrice, ?int $salePrice, int $expectedPrice, int $expectedOldPrice): void
+    {
+        if ($regularPrice !== null && ($salePrice === null || $salePrice >= $regularPrice)) {
+            throw new InvalidArgumentException('Giá ưu đãi phải thấp hơn giá gốc.');
+        }
+        $this->db->beginTransaction();
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT id, option_index, price, old_price FROM product_variants WHERE product_id = ? ORDER BY option_index'
+                . $this->forUpdateSuffix()
+            );
+            $stmt->execute([$productId]);
+            $variants = array_column($stmt->fetchAll(), null, 'option_index');
+            $this->lockAdminProduct($productId);
+            $variant = $variants[$optionIndex] ?? null;
+            if (!$variant) {
+                throw new InvalidArgumentException('Biến thể không thuộc sản phẩm đã chọn.');
+            }
+            $price = (int) $variant['price'];
+            $oldPrice = (int) $variant['old_price'];
+            if ($price !== $expectedPrice || $oldPrice !== $expectedOldPrice) {
+                throw new InvalidArgumentException('Giá đã thay đổi. Hãy tải lại danh sách trước khi lưu.');
+            }
+            if ($regularPrice === null) {
+                $regularPrice = $salePrice = max($price, $oldPrice);
+            }
+            $this->db->prepare('UPDATE product_variants SET price = ?, old_price = ? WHERE id = ?')
+                ->execute([$salePrice, $regularPrice, $variant['id']]);
+            $variants[$optionIndex]['price'] = $salePrice;
+            $variants[$optionIndex]['old_price'] = $regularPrice;
+            $onSale = (bool) array_filter($variants, static fn(array $row): bool => (int) $row['old_price'] > (int) $row['price']);
+            $this->db->prepare('UPDATE products SET on_sale = ? WHERE id = ?')->execute([(int) $onSale, $productId]);
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    private function lockAdminProduct(int $productId): void
+    {
+        $stmt = $this->db->prepare('SELECT id FROM products WHERE id = ?' . $this->forUpdateSuffix());
+        $stmt->execute([$productId]);
+        if (!$stmt->fetchColumn()) {
+            throw new InvalidArgumentException('Không tìm thấy sản phẩm.');
+        }
     }
 
     public function toggleVisibility(int $productId): array

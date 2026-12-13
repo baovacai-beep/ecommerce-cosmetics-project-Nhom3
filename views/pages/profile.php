@@ -41,8 +41,12 @@ $roleLabel = match ((string) ($profileUser['role'] ?? 'customer')) {
         <a href="#section-profile-support" class="account-sidebar__link">Hộp thư hỗ trợ (<span id="profile-support-nav-count"><?= count($myContacts ?? []) ?></span>)</a>
         <a href="#section-profile-recipes" class="account-sidebar__link">Công thức yêu thích (<span id="profile-fav-rec-nav-count"><?= count($favoriteRecipes ?? []) ?></span>)</a>
         <a href="#section-profile-password" class="account-sidebar__link">Đổi mật khẩu</a>
-        <a href="<?= App::e(App::url('?c=order&a=orders')) ?>" class="account-sidebar__link">Đơn hàng của tôi</a>
-        <a href="<?= App::e(App::url('?c=product&a=wishlist')) ?>" class="account-sidebar__link">Sản phẩm yêu thích</a>
+        <?php if (in_array($currentUser['role'] ?? '', ['customer', 'admin'], true)): ?>
+          <a href="<?= App::e(App::url('?c=order&a=orders')) ?>" class="account-sidebar__link">Đơn hàng của tôi</a>
+        <?php endif; ?>
+        <?php if (($currentUser['role'] ?? '') === 'customer'): ?>
+          <a href="<?= App::e(App::url('?c=product&a=wishlist')) ?>" class="account-sidebar__link">Sản phẩm yêu thích</a>
+        <?php endif; ?>
         <a href="<?= App::e(App::url('?c=auth&a=logout')) ?>" class="account-sidebar__link account-sidebar__link--danger">Đăng xuất</a>
       </nav>
     </aside>

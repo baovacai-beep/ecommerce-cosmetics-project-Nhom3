@@ -44,6 +44,10 @@ $pendingOrderCount = (int) ($staffStats['pending_orders'] ?? 0);
 $preparingOrderCount = (int) ($staffStats['preparing_orders'] ?? 0);
 $lowStockCount = (int) ($staffStats['low_stock_variants'] ?? 0);
 $newContactCount = (int) ($staffStats['new_contacts'] ?? 0);
+$stockGroups = [];
+foreach ($variants as $variant) {
+    $stockGroups[(int) $variant['product_id']][] = $variant;
+}
 $isStaffOnlyRole = (($currentUser['role'] ?? 'staff') === 'staff');
 ?>
 <main class="php-page-container bm-admin-workspace bm-staff-workspace" id="bm-staff-workspace" data-user-role="<?= App::e($currentUser['role'] ?? 'staff') ?>">
@@ -97,6 +101,7 @@ $isStaffOnlyRole = (($currentUser['role'] ?? 'staff') === 'staff');
         BakeMate <span>/</span> Nhân viên <span>/</span> <strong id="bm-staff-breadcrumb-cur">Tổng quan</strong>
       </div>
       <div class="bm-workspace-topline-actions">
+        <button type="button" class="btn btn--outline btn--sm" id="staff-refresh-workspace">Làm mới dữ liệu</button>
         <span class="bm-workspace-dot"></span>
         <span><?= App::e($currentUser['full_name'] ?? 'Nhân viên') ?></span>
         <?php if (($currentUser['role'] ?? '') === 'admin'): ?>
@@ -126,7 +131,7 @@ $isStaffOnlyRole = (($currentUser['role'] ?? 'staff') === 'staff');
         <button type="button" class="bm-kpi is-clickable js-staff-goto" data-target="orders" data-order-status="preparing">
           <div class="bm-kpi-head"><span class="bm-kpi-label">Đơn đang chuẩn bị</span><span class="bm-kpi-symbol"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg></span></div>
           <strong id="staff-kpi-preparing"><?= $preparingOrderCount ?></strong>
-          <small>Nhấn để xem đơn đang đóng gói</small>
+          <small><span id="staff-kpi-awaiting-dispatch"><?= (int) $staffStats['awaiting_dispatch_qty'] ?></span> sản phẩm chờ bàn giao</small>
         </button>
         <button type="button" class="bm-kpi is-clickable js-staff-goto" data-target="stock" data-stock-level="low">
           <div class="bm-kpi-head"><span class="bm-kpi-label">Biến thể sắp hết (&le;10)</span><span class="bm-kpi-symbol"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span></div>
@@ -353,14 +358,33 @@ $isStaffOnlyRole = (($currentUser['role'] ?? 'staff') === 'staff');
               <tr>
                 <th>Sản phẩm</th>
                 <th>SKU</th>
-                <th>Quy cách</th>
+                  <th>Quy cách</th>
                 <th>Danh mục</th>
                 <th>Số lượng tồn</th>
                 <th style="text-align:right;">Thao tác</th>
               </tr>
             </thead>
             <tbody id="staff-stock-tbody">
-              <?php foreach ($variants as $v):
+              <?php foreach ($stockGroups as $productId => $productVariants):
+                $mainVariant = $productVariants[0];
+                foreach ($productVariants as $variant) {
+                    if ($variant['is_default']) {
+                        $mainVariant = $variant;
+                        break;
+                    }
+                }
+              ?>
+                <tr class="js-staff-stock-group" data-product-id="<?= $productId ?>">
+                  <td><div class="bm-product-info">
+                    <img src="<?= App::e(App::asset($mainVariant['primary_image'])) ?>" alt="" loading="lazy">
+                    <span><strong><?= App::e($mainVariant['product_name']) ?></strong><small><?= App::e($mainVariant['brand_name']) ?><?= $mainVariant['is_hidden'] ? ' · Đã ẩn' : ' · Đang hiển thị' ?></small></span>
+                  </div></td>
+                  <td><code class="bm-sku"><?= App::e($mainVariant['sku_display']) ?></code></td>
+                  <td><?= count($productVariants) ?> quy cách</td><td><?= App::e($mainVariant['category_name']) ?></td>
+                  <td><strong class="js-staff-group-total"><?= array_sum(array_column($productVariants, 'stock_qty')) ?></strong> tổng tồn</td>
+                  <td><div class="bm-actions-cell"><button type="button" class="btn btn--outline btn--sm js-staff-expand-stock" aria-expanded="false">Biến thể (<?= count($productVariants) ?>)</button></div></td>
+                </tr>
+                <?php foreach ($productVariants as $v):
                 $qty = (int) ($v['stock_qty'] ?? 0);
                 $prodStockStatus = (string) ($v['stock_status'] ?? 'in_stock');
                 $level = $qty <= 0 ? 'out' : ($qty <= 10 ? 'low' : 'in');
@@ -378,17 +402,12 @@ $isStaffOnlyRole = (($currentUser['role'] ?? 'staff') === 'staff');
                     data-category="<?= App::e($v['category_name']) ?>"
                     data-level="<?= $level ?>"
                     data-stock-status="<?= App::e($prodStockStatus) ?>"
-                    data-search="<?= App::e(mb_strtolower($v['product_name'] . ' ' . $v['sku_display'] . ' ' . $v['short_label'], 'UTF-8')) ?>">
+                    data-search="<?= App::e(mb_strtolower($v['product_name'] . ' ' . $v['sku_display'] . ' ' . $v['short_label'] . ' ' . $v['brand_name'], 'UTF-8')) ?>" hidden>
                   <td>
-                    <div class="bm-product-info">
-                      <img src="<?= App::e(App::asset($v['primary_image'])) ?>" alt="" loading="lazy">
-                      <span>
-                        <strong><?= App::e($v['product_name']) ?></strong>
-                        <small><?= App::e($v['brand_name']) ?><?= !empty($v['is_hidden']) ? ' · Đang ẩn' : '' ?></small>
-                      </span>
-                    </div>
+                    <?= App::e($v['unit_amount'] . ' ' . $v['unit_type']) ?>
+                    <?php if ($v['is_default']): ?><span class="bm-badge bm-badge--blue">Mặc định</span><?php endif; ?>
                   </td>
-                  <td><code><?= App::e($v['sku_display']) ?></code></td>
+                  <td><code class="bm-sku"><?= App::e($v['sku_display']) ?></code></td>
                   <td><?= App::e($v['short_label']) ?></td>
                   <td><?= App::e($v['category_name']) ?></td>
                   <td class="js-stock-badge-cell"><span class="bm-badge bm-badge--<?= $badgeColor ?>"><?= App::e($badgeText) ?></span></td>
@@ -410,6 +429,7 @@ $isStaffOnlyRole = (($currentUser['role'] ?? 'staff') === 'staff');
                     </div>
                   </td>
                 </tr>
+                <?php endforeach; ?>
               <?php endforeach; ?>
             </tbody>
           </table>

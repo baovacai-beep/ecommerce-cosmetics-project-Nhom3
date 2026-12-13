@@ -47,7 +47,7 @@ class AdminController extends Controller
         $cancelRequests = $this->extractCancelRequests($orders);
         $chatbotService = new ChatbotService();
         $cbCfg = $chatbotService->getEffectiveConfig($contentModel);
-        $filterMeta = $productModel->getFilterMetadata();
+        $filterMeta = $productModel->getCategoryHierarchy();
 
         $this->view('pages/admin', [
             'pageTitle' => 'Trung tâm Quản trị | BakeMate',
@@ -57,6 +57,7 @@ class AdminController extends Controller
             'cancelRequests' => $cancelRequests,
             'products' => $productModel->getAdminCatalogWithVariants(),
             'categories' => $filterMeta['categories'] ?? [],
+            'subcategories' => $filterMeta['subcategories'] ?? [],
             'recipes' => $recipeModel->getAdminRecipesWithLinkHealth(),
             'coupons' => $contentModel->getAllCoupons(),
             'blogPosts' => $contentModel->getBlogPosts('all', '', true),
@@ -337,6 +338,25 @@ class AdminController extends Controller
 
         $dbCommitted = false;
         try {
+            if (array_key_exists('id', $src)) {
+                $payload['id'] = $this->catalogInteger($src, 'id');
+            }
+            if (array_key_exists('category_id', $src)) {
+                $payload['category_id'] = $this->catalogInteger($src, 'category_id', 1);
+            }
+            if (array_key_exists('subcategory_ids_json', $src)) {
+                $raw = $src['subcategory_ids_json'];
+                $groups = is_string($raw) ? json_decode($raw) : null;
+                if (!is_array($groups)) {
+                    throw new InvalidArgumentException('Danh sách nhóm sản phẩm không hợp lệ.');
+                }
+                $payload['subcategory_ids'] = $groups;
+            } elseif (array_key_exists('subcategory_ids', $src)) {
+                if (!is_array($src['subcategory_ids'])) {
+                    throw new InvalidArgumentException('Danh sách nhóm sản phẩm không hợp lệ.');
+                }
+                $payload['subcategory_ids'] = $src['subcategory_ids'];
+            }
             $res = $this->model('ProductModel')->saveAdminProduct($payload);
             $dbCommitted = true;
             try {
@@ -356,6 +376,97 @@ class AdminController extends Controller
             error_log('AdminController::ajaxSaveProduct failed [' . get_class($e) . ' code=' . (string) $e->getCode() . ']');
             $this->jsonResponse('error', 500, [], 'Không thể lưu sản phẩm lúc này. Vui lòng thử lại sau.');
         }
+    }
+
+    private function catalogInteger(array $input, string $field, int $min = 0, int $max = 4294967295): int
+    {
+        $raw = $input[$field] ?? null;
+        $value = is_int($raw) || is_string($raw)
+            ? filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => $min, 'max_range' => $max]])
+            : false;
+        if ($value === false) {
+            throw new InvalidArgumentException('Mã hoặc giá trị số không hợp lệ.');
+        }
+        return $value;
+    }
+
+    private function manageCatalog(string $event, callable $update, string $message): never
+    {
+        $actor = Rbac::requireRolesJson(['admin']);
+        $this->requirePostJson();
+        try {
+            $id = $update($this->model('ProductModel'), $this->jsonInput());
+            $this->logAdminAction($actor, $event, "{$message} #{$id}");
+            $this->jsonResponse('success', 200, ['id' => $id], $message);
+        } catch (InvalidArgumentException $error) {
+            $this->jsonResponse('error', 422, [], $error->getMessage());
+        } catch (Throwable $error) {
+            error_log('AdminController catalog write failed [' . get_class($error) . ' code=' . $error->getCode() . ']');
+            $this->jsonResponse('error', 500, [], 'Không thể cập nhật danh mục hoặc sản phẩm lúc này. Vui lòng thử lại.');
+        }
+    }
+
+    public function ajaxSaveCategory(): void
+    {
+        $this->manageCatalog('admin_save_category', function (ProductModel $model, array $input): int {
+            $kind = $input['kind'] ?? null;
+            $name = $input['name'] ?? null;
+            $description = $input['description'] ?? '';
+            if (!in_array($kind, ['category', 'group'], true) || !is_string($name) || !is_string($description)) {
+                throw new InvalidArgumentException('Thông tin danh mục không hợp lệ.');
+            }
+            $isGroup = $kind === 'group';
+            return $model->saveCategory(
+                $isGroup,
+                $this->catalogInteger($input, 'id'),
+                $name,
+                $this->catalogInteger($input, 'sort_order'),
+                $isGroup ? $this->catalogInteger($input, 'category_id', 1) : null,
+                $isGroup ? '' : $description
+            );
+        }, 'Đã lưu danh mục.');
+    }
+
+    public function ajaxDeleteCategory(): void
+    {
+        $this->manageCatalog('admin_delete_category', function (ProductModel $model, array $input): int {
+            $kind = $input['kind'] ?? null;
+            if (!in_array($kind, ['category', 'group'], true)) {
+                throw new InvalidArgumentException('Loại danh mục không hợp lệ.');
+            }
+            $id = $this->catalogInteger($input, 'id', 1);
+            $model->deleteCategory($kind === 'group', $id);
+            return $id;
+        }, 'Đã xóa danh mục.');
+    }
+
+    public function ajaxDeleteProduct(): void
+    {
+        $this->manageCatalog('admin_delete_product', function (ProductModel $model, array $input): int {
+            $id = $this->catalogInteger($input, 'product_id', 1);
+            $model->deleteAdminProduct($id);
+            return $id;
+        }, 'Đã xóa sản phẩm.');
+    }
+
+    public function ajaxSavePromotion(): void
+    {
+        $this->manageCatalog('admin_save_promotion', function (ProductModel $model, array $input): int {
+            $id = $this->catalogInteger($input, 'product_id', 1);
+            $end = ($input['operation'] ?? null) === 'end';
+            if (!$end && ($input['operation'] ?? null) !== 'save') {
+                throw new InvalidArgumentException('Thao tác ưu đãi không hợp lệ.');
+            }
+            $model->saveVariantPromotion(
+                $id,
+                $this->catalogInteger($input, 'option_index', 0, 255),
+                $end ? null : $this->catalogInteger($input, 'regular_price', 1),
+                $end ? null : $this->catalogInteger($input, 'sale_price', 1),
+                $this->catalogInteger($input, 'expected_price'),
+                $this->catalogInteger($input, 'expected_old_price')
+            );
+            return $id;
+        }, 'Đã cập nhật ưu đãi sản phẩm.');
     }
 
     public function ajaxToggleProductVisibility(): void

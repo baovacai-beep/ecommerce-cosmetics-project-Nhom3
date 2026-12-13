@@ -773,8 +773,8 @@ INSERT INTO product_variants (product_id, option_index, short_label, unit_amount
   (47, 0, 'Cái tiêu chuẩn 11cm', '1.00', 'cái', 3000, 5000, 450, 1);
 
 INSERT INTO product_images (product_id, image_path, sort_order) VALUES
-  (1, 'images/products/bot-mi-baker-s-choice-so-8-1.webp', 1),
-  (1, 'images/products/bot-mi-baker-s-choice-so-8-2.webp', 2),
+  (1, 'images/products/bot-mi-baker-s-choice-so-8-1.webp', 2),
+  (1, 'images/products/bot-mi-baker-s-choice-so-8-2.webp', 1),
   (2, 'images/products/bot-mi-baker-s-choice-so-11-1.webp', 1),
   (2, 'images/products/bot-mi-baker-s-choice-so-11-2.webp', 2),
   (2, 'images/products/bot-mi-baker-s-choice-so-11-3.webp', 3),

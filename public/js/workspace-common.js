@@ -127,8 +127,13 @@
       modalOpenerMap.set(el, document.activeElement);
     }
     el.hidden = false;
-    document.body.style.overflow = "hidden";
+    document.documentElement.classList.add("bm-ws-modal-open");
     const dialog = el.querySelector('[role="dialog"]') || el;
+    const scrollArea = dialog.querySelector(".bm-ws-modal__body");
+    if (scrollArea) {
+      scrollArea.tabIndex = 0;
+      scrollArea.scrollTop = 0;
+    }
     if (dialog && !dialog.hasAttribute("tabindex")) {
       dialog.setAttribute("tabindex", "-1");
     }
@@ -136,7 +141,7 @@
       if (el.hidden) return;
       const focusables = getFocusableInside(dialog);
       const firstInput = focusables.find((n) => n.matches("input, select, textarea"));
-      const target = firstInput || focusables[0] || dialog;
+      const target = firstInput || scrollArea || focusables[0] || dialog;
       if (target && typeof target.focus === "function") {
         target.focus({ preventScroll: true });
       }
@@ -155,20 +160,17 @@
         ? await app.showConfirm("Biểu mẫu có thay đổi chưa lưu. Bạn chắc chắn muốn đóng?", "Cảnh báo chưa lưu")
         : window.confirm("Biểu mẫu có thay đổi chưa lưu. Bạn chắc chắn muốn đóng?");
       if (!ok) {
-        document.body.style.overflow = "hidden";
         return false;
       }
       markFormDirty(dirtyForm, false);
     }
     el.hidden = true;
     const anyOpen = document.querySelector(".bm-ws-modal-backdrop:not([hidden])");
-    if (!anyOpen) {
-      document.body.style.overflow = "";
-      const opener = modalOpenerMap.get(el);
-      modalOpenerMap.delete(el);
-      if (opener && opener.isConnected && typeof opener.focus === "function") {
-        opener.focus({ preventScroll: true });
-      }
+    if (!anyOpen) document.documentElement.classList.remove("bm-ws-modal-open");
+    const opener = modalOpenerMap.get(el);
+    modalOpenerMap.delete(el);
+    if (opener?.isConnected && (!anyOpen || anyOpen.contains(opener))) {
+      opener.focus({ preventScroll: true });
     }
     return true;
   }

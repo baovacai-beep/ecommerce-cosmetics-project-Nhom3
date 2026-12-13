@@ -62,6 +62,8 @@
     const tables = [
       ["orders", "order", "orders", { status: "admin-order-status", payStatus: "admin-order-pay-status", payMethod: "admin-order-pay-method" }, ["admin-order-from", "admin-order-to"]],
       ["products", "prod", "prods", { category: "admin-prod-category", stock: "admin-prod-stock", vis: "admin-prod-vis" }],
+      ["categories", "taxonomy", "taxonomies", { kind: "admin-taxonomy-kind" }],
+      ["promotions", "promotion", "promotions", { state: "admin-promotion-state" }],
       ["coupons", "coupon", "coupons", { state: "admin-coupon-filter" }],
       ["recipes", "recipe", "recipes", { cat: "admin-recipe-cat", diff: "admin-recipe-diff", pub: "admin-recipe-pub" }],
       ["blog", "blog", "blog", { cat: "admin-blog-cat", pub: "admin-blog-pub" }],
@@ -134,13 +136,56 @@
       switchPanel(target);
     }
 
+    function renderSeries(container, points, key, format) {
+      const scale = Math.max(1, ...points.map((point) => Number(point[key])));
+      const columns = points.map((point) => {
+        const amount = Number(point[key]);
+        const date = point.day_key.split("-").slice(1).reverse().join("/");
+        return `<div class="bm-bar-col" title="${esc(`${point.day_key} · ${format(amount)}`)}">
+          <span class="bm-bar-val">${esc(format(amount))}</span>
+          <div class="bm-bar-track"><div class="bm-bar-fill" style="height:${Math.round(100 * amount / scale)}%"></div></div>
+          <span class="bm-bar-lbl">${esc(date)}</span></div>`;
+      });
+      container.innerHTML = columns.length ? `<div class="bm-bar-chart">${columns.join("")}</div>`
+        : '<div class="bm-empty-state">Chưa có dữ liệu đơn hàng trong khoảng thời gian đã chọn.</div>';
+    }
+
+    function renderRanking(id, rows, key, format) {
+      const scale = Math.max(1, ...rows.map((row) => Number(row[key])));
+      $(id).innerHTML = rows.length ? `<ul class="bm-analytics-list">${rows.map((row) =>
+        `<li><span>${esc(row.label)}</span><strong>${esc(format(Number(row[key])))}</strong>
+          <progress aria-label="${esc(row.label)}" max="${scale}" value="${Number(row[key])}"></progress></li>`
+      ).join("")}</ul>` : '<div class="bm-empty-state">Chưa có dữ liệu trong kỳ.</div>';
+    }
+
+    function renderAnalytics(stats) {
+      setText("kpi-awaiting-dispatch", stats.awaiting_dispatch_qty);
+      setText("kpi-sold-qty", stats.sold_qty);
+      setText("kpi-average-order", money(stats.average_paid_order));
+      renderSeries($("dash-revenue-chart"), stats.revenue_series, "revenue",
+        (amount) => amount >= 1000 ? `${Math.round(amount / 1000).toLocaleString("vi-VN")}k` : amount);
+      renderSeries($("dash-order-chart"), stats.revenue_series, "orders_count", (amount) => amount);
+      renderRanking("dash-status-chart", Object.entries(stats.status_counts).map(([status, count]) => ({
+        label: ws.ORDER_STATUS[status]?.label || status, count,
+      })), "count", (amount) => `${amount} đơn`);
+      renderRanking("dash-top-products", stats.top_products, "quantity", (amount) => `${amount} sản phẩm`);
+      renderRanking("dash-category-chart", stats.category_revenue, "revenue", money);
+      const previous = stats.previous_period;
+      const comparison = $("dash-previous-period");
+      comparison.hidden = !previous;
+      if (previous) {
+        const sign = (amount, format) => `${amount > 0 ? "+" : amount < 0 ? "−" : ""}${format(Math.abs(amount))}`;
+        comparison.textContent = `So với kỳ trước cùng độ dài · Doanh thu ${sign(stats.paid_revenue - previous.paid_revenue, money)} · Đơn hàng ${sign(stats.total_orders - previous.total_orders, String)}`;
+      }
+    }
+
     async function loadDashboard(query) {
       const request = ++dashboardRequest;
       const chart = $("dash-revenue-chart");
       chart.setAttribute("aria-busy", "true");
       try {
         const { stats } = await get("ajaxDashboardStats", query);
-        if (request !== dashboardRequest) return;
+        if (request !== dashboardRequest) return false;
         dashboardQuery = query;
         all(".js-dash-range").forEach((button) => {
           const active = button.dataset.range === query.range;
@@ -159,19 +204,7 @@
         setText("todo-low-stock", stats.low_stock_variants);
         setText("todo-new-contacts", stats.new_contacts);
 
-        const max = Math.max(1, ...stats.revenue_series.map((point) => Number(point.revenue)));
-        const columns = stats.revenue_series.map((point) => {
-          const amount = Number(point.revenue);
-          const label = point.day_key.split("-").slice(1).reverse().join("/");
-          return `<div class="bm-bar-col" title="${esc(`${point.day_key} · ${money(amount)} · ${point.orders_count} đơn`)}">
-            <span class="bm-bar-val">${amount ? Math.round(amount / 1000).toLocaleString("vi-VN") + "k" : "0"}</span>
-            <div class="bm-bar-track"><div class="bm-bar-fill" style="height:${Math.round(100 * amount / max)}%"></div></div>
-            <span class="bm-bar-lbl">${esc(label)}</span>
-          </div>`;
-        });
-        chart.innerHTML = columns.length
-          ? `<div class="bm-bar-chart">${columns.join("")}</div>`
-          : '<div class="bm-empty-state">Chưa có dữ liệu đơn hàng trong khoảng thời gian đã chọn.</div>';
+        renderAnalytics(stats);
         $("dash-recent-orders-tbody").innerHTML = stats.recent_orders.map((order) => {
           const status = ws.ORDER_STATUS[order.status];
           const payment = ws.PAYMENT_STATUS[order.payment_status];
@@ -182,8 +215,10 @@
             <td>${ws.badge(status?.label || order.status, status?.color)}</td>
           </tr>`;
         }).join("") || '<tr><td colspan="6" class="bm-empty-state">Chưa có đơn hàng.</td></tr>';
+        return true;
       } catch (error) {
         if (request === dashboardRequest) fail(error);
+        return false;
       } finally {
         if (request === dashboardRequest) chart.removeAttribute("aria-busy");
       }
@@ -239,9 +274,12 @@
       }
     }
 
+    const catalogRows = ["#admin-products-tbody", '[data-panel="promotions"] tbody', '[data-panel="recipes"] tbody'];
     const sectionsToRefresh = {
       orders: ['[data-subpanel="all-orders"] tbody', '[data-subpanel="cancel-requests"]', ".js-order-subtab"],
-      products: ['[data-panel="products"] tbody', '[data-panel="recipes"] tbody'],
+      products: catalogRows,
+      promotions: catalogRows,
+      categories: ['[data-panel="categories"] tbody', ...catalogRows],
     };
 
     async function refreshPanel(panel) {
@@ -264,8 +302,15 @@
           target.replaceChildren(...node.childNodes);
         });
       });
-      if (panel === "products") bootstrap.products = readBootstrap(fresh).products;
-      all(`[data-panel="${panel}"] select[id]`, fresh).forEach((select) => {
+      if (["products", "promotions", "categories"].includes(panel)) {
+        const freshData = readBootstrap(fresh);
+        bootstrap.products = freshData.products;
+        bootstrap.subcategories = freshData.subcategories;
+      }
+      const filterSelector = panel === "categories"
+        ? '#admin-prod-category, #ap-cat, #admin-category-parent'
+        : `[data-panel="${panel}"] select[id]`;
+      all(filterSelector, fresh).forEach((select) => {
         const current = $(select.id);
         if (!current || current.type !== "select-one") return;
         const selected = current.value;
@@ -474,15 +519,51 @@
             `required type="number" min="0" max="4294967295" step="1" ${isNew ? "" : "readonly"}`)}
         </div><div class="bm-actions-cell">
           <input type="hidden" data-field="option_index" value="${optionIndex}">
-          ${isNew ? "" : `<input type="hidden" data-field="expected_stock_qty" value="${Number(variant.stock_qty)}">`}
+          ${isNew ? "" : `
+            <input type="hidden" data-field="expected_stock_qty" value="${Number(variant.stock_qty)}">
+            <input type="hidden" data-field="expected_price" value="${Number(variant.price)}">
+            <input type="hidden" data-field="expected_old_price" value="${Number(variant.old_price)}">`}
           <label><input type="radio" name="default_variant" data-field="is_default" ${Number(variant.is_default) || !list.children.length ? "checked" : ""}> Mặc định</label>
           ${isNew ? removeRow : ""}
         </div>`);
     }
 
+    function renderProductGroups(selected = []) {
+      const list = $("ap-group-list");
+      const groups = bootstrap.subcategories.filter((group) => String(group.category_id) === value("ap-cat"));
+      list.innerHTML = groups.map((group) => `<label><input type="checkbox" value="${Number(group.id)}"
+        ${selected.includes(Number(group.id)) ? "checked" : ""}> ${esc(group.name)}</label>`).join("");
+      $("ap-group-empty").hidden = groups.length !== 0;
+    }
+
+    $("ap-cat").addEventListener("change", () => renderProductGroups());
+
+    function openCategory(record) {
+      const isGroup = record.kind === "group";
+      if (isGroup && !$("admin-category-parent").options.length) {
+        throw new Error("Hãy tạo một danh mục chính trước.");
+      }
+      const form = $("admin-category-form");
+      setFormFields(form, record);
+      $("admin-category-parent-field").hidden = !isGroup;
+      $("admin-category-parent").required = isGroup;
+      $("admin-category-description-field").hidden = isGroup;
+      $("admin-category-name").maxLength = isGroup ? 120 : 100;
+      setText("admin-category-title", `${record.id ? "Sửa" : "Thêm"} ${isGroup ? "nhóm sản phẩm" : "danh mục chính"}`);
+      openForm("admin-category-modal", form);
+    }
+
+    function openPromotion(record) {
+      const form = $("admin-promotion-form");
+      setFormFields(form, record);
+      setText("admin-promotion-product", record.label);
+      openForm("admin-promotion-modal", form);
+    }
+
     function openProduct(product = {}) {
       const form = $("admin-prod-form");
       setFormFields(form, product);
+      renderProductGroups(product.subcategory_ids || []);
       if (!product.id) {
         $("ap-unit-label").value = "gói";
       } else if (!Object.hasOwn(product, "unit_label") || !product.unit_label) {
@@ -982,6 +1063,14 @@
       return { request_id: value("acr-request-id"), decision: "reject", admin_note: note };
     });
 
+    saveForm("admin-category-form", "ajaxSaveCategory", "categories", jsonFields);
+    saveForm("admin-promotion-form", "ajaxSavePromotion", "promotions", (form) => {
+      const payload = jsonFields(form);
+      if (Number(payload.sale_price) >= Number(payload.regular_price)) {
+        throw new Error("Giá ưu đãi phải thấp hơn giá gốc.");
+      }
+      return payload;
+    });
     saveForm("admin-prod-form", "ajaxSaveProduct", "products", (form) => {
       const variants = [...$("ap-variants-list").children].map(readRow);
       if (!variants.length) throw new Error("Cần ít nhất một biến thể.");
@@ -1001,6 +1090,7 @@
         }
       }
       payload.set("variants_json", JSON.stringify(variants));
+      payload.set("subcategory_ids_json", JSON.stringify(all("#ap-group-list input:checked").map((input) => Number(input.value))));
       payload.set("specs_json", JSON.stringify(specs));
       payload.set("existing_images_json", JSON.stringify(existingImages));
       payload.set("image_order_json", JSON.stringify(imageOrder));
@@ -1091,6 +1181,15 @@
 
     const clickActions = {
       ".js-admin-tab-btn": (button) => switchPanel(button.dataset.tab),
+      "#admin-refresh-workspace": (button) => busy(button, async () => {
+        const active = root.querySelector(".js-admin-panel:not([hidden])").dataset.panel;
+        if (active === "overview") {
+          if (!await loadDashboard(dashboardQuery)) return;
+        }
+        else if (active === "security-logs") await loadLogs(logPage);
+        else await refreshRows(active);
+        app.showToast("Đã tải dữ liệu mới.", "success");
+      }),
       ".js-admin-goto": goto,
       ".js-order-subtab": (button) => switchOrderTab(button.dataset.subtab),
       ".js-dash-range": (button) => loadDashboard({ range: button.dataset.range }),
@@ -1130,6 +1229,15 @@
       },
       "#btn-admin-new-prod": () => openProduct(),
       ".js-admin-edit-prod": (button) => openProduct(data(button, "prod")),
+      ".js-admin-new-category": (button) => openCategory({ kind: button.dataset.kind }),
+      ".js-admin-edit-category": (button) => openCategory(data(button, "entry")),
+      ".js-admin-delete-category": (button) => confirmed(button, `Xóa “${button.dataset.name}”?`,
+        "ajaxDeleteCategory", { id: button.dataset.id, kind: button.dataset.kind }, "categories"),
+      ".js-admin-delete-prod": (button) => confirmed(button, `Xóa sản phẩm “${button.dataset.name}”?`,
+        "ajaxDeleteProduct", { product_id: button.dataset.id }, "products"),
+      ".js-admin-edit-promotion": (button) => openPromotion(data(button, "promotion")),
+      ".js-admin-end-promotion": (button) => confirmed(button, "Kết thúc ưu đãi và khôi phục giá gốc?",
+        "ajaxSavePromotion", { ...data(button, "promotion"), operation: "end" }, "promotions"),
       "#btn-ap-add-spec": () => {
         addProductSpec();
         ws.markFormDirty($("admin-prod-form"), true);
@@ -1334,6 +1442,7 @@
       }
     });
 
+    renderAnalytics(bootstrap.dashboard);
     renderLogs(bootstrap.securityLogs);
   });
 })();
