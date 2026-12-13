@@ -279,17 +279,3 @@ Các nhóm cần ưu tiên kiểm thử gồm:
 5. **Quản trị và vận hành:** quản lý sản phẩm, công thức, đơn hàng, tồn kho, tài khoản, liên hệ, đánh giá và cấu hình chatbot.
 6. **Chất lượng hệ thống:** bảo mật dữ liệu, kiểm tra đầu vào, tính toàn vẹn, khả năng sử dụng, tương thích thiết bị và xử lý lỗi.
 
-## 10. Đối chiếu với báo cáo
-
-| Thành phần | Nội dung cần thống nhất |
-|---|---|
-| Yêu cầu chức năng | FR01–FR43, giữ nguyên mã và nội dung tương ứng mục 2.4.1.1. |
-| Yêu cầu phi chức năng | NFR01–NFR12, giữ nguyên mã và nội dung tương ứng mục 2.4.1.2. |
-| Tác nhân | Guest, Customer, Staff, Admin; các dịch vụ ngoài được mô tả là hệ thống tích hợp khi có tương tác. |
-| Vai trò quản trị | Admin là vai trò quản trị cao nhất; không tách Super Admin thành actor riêng. |
-| Smart Recipe-to-Cart | Bao gồm FR06 và FR07, kết hợp với FR13 để quản lý giỏ hàng. |
-| AI Chatbot | Được mô tả tại FR20 (sử dụng) và FR35 (cấu hình). |
-| Tồn kho | Staff cập nhật số lượng tồn kho tại FR41; Admin quản lý tồn kho và lịch sử điều chỉnh tại FR28. |
-| Hồ sơ cá nhân | Customer tại FR11; Staff và Admin tại FR21. |
-
-**Nguồn chuẩn:** Báo cáo đồ án BakeMate, mục 2.4.1.1 “Xác định các yêu cầu chức năng” và mục 2.4.1.2 “Xác định các yêu cầu phi chức năng”. Khi có khác biệt giữa tài liệu này và báo cáo, cần ưu tiên nội dung đã được nhóm thống nhất trong báo cáo.
