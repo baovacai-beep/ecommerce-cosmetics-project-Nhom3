@@ -545,6 +545,8 @@
       }
       const form = $("admin-category-form");
       setFormFields(form, record);
+      form.elements.namedItem("id").value = record.id ?? 0;
+      form.elements.namedItem("kind").value = record.kind;
       $("admin-category-parent-field").hidden = !isGroup;
       $("admin-category-parent").required = isGroup;
       $("admin-category-description-field").hidden = isGroup;
