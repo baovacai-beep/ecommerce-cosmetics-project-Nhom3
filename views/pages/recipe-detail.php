@@ -167,10 +167,10 @@ declare(strict_types=1);
           </div>
 
           <div class="recipe-cart-summary-card__btns">
-            <button type="button" id="btn-add-recipe-combo-top" class="btn btn--primary js-add-recipe-combo-trigger" data-recipe-slug="<?= App::e($recipe['slug']) ?>">
+            <button type="button" id="btn-add-recipe-combo-top" class="btn btn--primary js-add-recipe-combo-trigger" data-recipe-slug="<?= App::e($recipe['slug']) ?>" <?= Rbac::currentRole() === 'staff' ? 'disabled' : '' ?>>
               Thêm nguyên liệu &amp; dụng cụ đã chọn
             </button>
-            <button type="button" id="btn-add-all-combo" class="btn btn--outline-dark">
+            <button type="button" id="btn-add-all-combo" class="btn btn--outline-dark" <?= Rbac::currentRole() === 'staff' ? 'disabled' : '' ?>>
               Thêm tất cả nguyên liệu &amp; dụng cụ
             </button>
           </div>
@@ -178,9 +178,11 @@ declare(strict_types=1);
           <p style="font-size:12.5px;color:#7c5c46;margin-top:14px;line-height:1.5;text-align:center;">
             Sản phẩm sẽ được nhóm theo công thức trong giỏ hàng
           </p>
+          <?php if (Rbac::currentRole() !== 'staff'): ?>
           <a href="<?= App::e(App::url('?c=order&a=cart')) ?>" class="recipe-view-cart-link" style="display:block;text-align:center;margin-top:10px;font-size:16px;font-weight:800;color:var(--primary-color);text-decoration:underline;">
             Xem giỏ hàng &rarr;
           </a>
+          <?php endif; ?>
         </aside>
       </div>
     </section>
@@ -242,6 +244,7 @@ declare(strict_types=1);
                   data-product-id="<?= (int) $tl['product_id'] ?>"
                   data-option-index="<?= (int) $tl['option_index'] ?>"
                   data-qty="<?= $toolQuantity ?>"
+                  <?= Rbac::currentRole() === 'staff' ? 'disabled' : '' ?>
                 >
                   + Thêm vào giỏ
                 </button>
@@ -487,6 +490,7 @@ document.addEventListener("DOMContentLoaded", function () {
   const ingredientsList = document.getElementById("recipe-ingredients-list");
   const addComboBtns = Array.from(document.querySelectorAll(".js-add-recipe-combo-trigger"));
   const addAllBtn = document.getElementById("btn-add-all-combo");
+  const staffCannotShop = <?= Rbac::currentRole() === 'staff' ? 'true' : 'false' ?>;
   let lastValidServings = Number(servInput?.value) || 1;
   let latestScaleRequest = 0;
 
@@ -519,7 +523,7 @@ document.addEventListener("DOMContentLoaded", function () {
   function updateAddButtonState() {
     const hasSelection = Boolean(document.querySelector(".js-combo-ing-check:checked, .js-combo-tool-check:checked"));
     addComboBtns.forEach((btn) => {
-      btn.disabled = !hasSelection;
+      btn.disabled = staffCannotShop || !hasSelection;
     });
   }
 
@@ -690,6 +694,7 @@ document.addEventListener("DOMContentLoaded", function () {
   if (servInput) servInput.addEventListener("change", () => scaleServings(servInput.value));
 
   async function submitComboItems(selector) {
+    if (staffCannotShop) return;
     const items = [];
     document.querySelectorAll(selector).forEach((cb) => {
       items.push({
@@ -717,7 +722,7 @@ document.addEventListener("DOMContentLoaded", function () {
     } catch (err) {
       window.BakeApp.showToast(err.message, "error");
     } finally {
-      if (addAllBtn) addAllBtn.disabled = false;
+      if (addAllBtn) addAllBtn.disabled = staffCannotShop;
       updateAddButtonState();
     }
   }
@@ -732,6 +737,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   document.querySelectorAll(".js-add-single-tool").forEach((btn) => {
     btn.addEventListener("click", async () => {
+      if (staffCannotShop) return;
       btn.disabled = true;
       try {
         const res = await window.BakeApp.postJson("order", "ajaxCartAdd", {
