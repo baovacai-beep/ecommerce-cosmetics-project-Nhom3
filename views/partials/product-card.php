@@ -58,6 +58,8 @@ $isWish = in_array($pid, $wishlistIds ?? [], true);
     <div class="product-card__actions" style="margin-top:auto;display:grid;gap:8px;padding-top:10px;">
       <?php if ($isComingSoon || $isOutOfStock): ?>
         <button type="button" class="btn btn--outline-dark btn--full" disabled>Hết hàng</button>
+      <?php elseif (Rbac::currentRole() === 'staff'): ?>
+        <button type="button" class="btn btn--primary btn--full" disabled>Chỉ khách hàng mua sắm</button>
       <?php else: ?>
         <button type="button" class="btn btn--primary btn--full js-quick-add-cart" data-product-id="<?= $pid ?>" data-option-index="0">Thêm vào giỏ</button>
       <?php endif; ?>

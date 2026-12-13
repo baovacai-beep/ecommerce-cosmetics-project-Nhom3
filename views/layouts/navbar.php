@@ -129,6 +129,7 @@ $menuLabels = [
       </a>
       <?php endif; ?>
 
+      <?php if (($user['role'] ?? '') !== 'staff'): ?>
       <a href="<?= App::e(App::url('?c=order&a=cart')) ?>" class="site-header__cart" aria-label="Giỏ hàng">
         <span class="site-header__cart-icon" aria-hidden="true">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -138,6 +139,7 @@ $menuLabels = [
         </span>
         <span class="site-header__cart-badge <?= $cartCount === 0 ? 'is-empty' : '' ?>" id="cart-badge" aria-live="polite"><?= $cartCount ?></span>
       </a>
+      <?php endif; ?>
 
       <div class="account-wrap js-account-wrap">
         <button type="button" class="site-header__icon-btn account-trigger js-account-trigger" aria-expanded="false" aria-label="Tài khoản">

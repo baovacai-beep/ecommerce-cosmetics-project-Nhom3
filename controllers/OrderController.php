@@ -139,6 +139,7 @@ class OrderController extends Controller
     public function ajaxCartAdd(): void
     {
         $this->requirePostJson();
+        Rbac::requireCartActorJson();
         $in = $this->jsonInput();
         $pid = (int) ($in['product_id'] ?? 0);
         $opt = (int) ($in['option_index'] ?? 0);
@@ -160,6 +161,7 @@ class OrderController extends Controller
     public function ajaxCartUpdate(): void
     {
         $this->requirePostJson();
+        Rbac::requireCartActorJson();
         $in = $this->jsonInput();
         $pid = (int) ($in['product_id'] ?? 0);
         $opt = (int) ($in['option_index'] ?? 0);
@@ -181,6 +183,7 @@ class OrderController extends Controller
     public function ajaxCartRemove(): void
     {
         $this->requirePostJson();
+        Rbac::requireCartActorJson();
         $in = $this->jsonInput();
         $pid = (int) ($in['product_id'] ?? 0);
         $opt = (int) ($in['option_index'] ?? 0);
@@ -198,6 +201,7 @@ class OrderController extends Controller
     public function ajaxCartRemoveCombo(): void
     {
         $this->requirePostJson();
+        Rbac::requireCartActorJson();
         $in = $this->jsonInput();
         $group = trim((string) ($in['recipe_group_id'] ?? ''));
 
@@ -216,6 +220,7 @@ class OrderController extends Controller
     public function ajaxCartSelect(): void
     {
         $this->requirePostJson();
+        Rbac::requireCartActorJson();
         $in = $this->jsonInput();
         $targets = $in['targets'] ?? ['ALL'];
         $selected = !empty($in['selected']);
@@ -232,6 +237,7 @@ class OrderController extends Controller
     public function ajaxCartSelectGroup(): void
     {
         $this->requirePostJson();
+        Rbac::requireCartActorJson();
         $in = $this->jsonInput();
         $group = trim((string) ($in['recipe_group_id'] ?? ''));
         $selected = !empty($in['selected']);
@@ -248,6 +254,7 @@ class OrderController extends Controller
     public function ajaxCartRemoveSelected(): void
     {
         $this->requirePostJson();
+        Rbac::requireCartActorJson();
         $orderModel = $this->model('OrderModel');
         $user = Rbac::currentUser();
         $uid = $user ? (int) $user['id'] : null;
@@ -263,6 +270,7 @@ class OrderController extends Controller
     public function ajaxCartClear(): void
     {
         $this->requirePostJson();
+        Rbac::requireCartActorJson();
         $orderModel = $this->model('OrderModel');
         $user = Rbac::currentUser();
         $uid = $user ? (int) $user['id'] : null;

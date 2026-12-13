@@ -210,6 +210,7 @@ class RecipeController extends Controller
     public function ajaxAddComboToCart(): void
     {
         $this->requirePostJson();
+        Rbac::requireCartActorJson();
         $in = $this->jsonInput();
         $recipeGroupId = trim((string) ($in['recipe_group_id'] ?? ''));
         $items = $in['items'] ?? [];

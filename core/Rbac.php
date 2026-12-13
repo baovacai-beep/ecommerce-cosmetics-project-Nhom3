@@ -24,7 +24,7 @@ class Rbac
         'product.wishlist' => ['customer'],
         'recipe.index' => ['guest', 'customer', 'staff', 'admin'],
         'recipe.detail' => ['guest', 'customer', 'staff', 'admin'],
-        'order.cart' => ['guest', 'customer', 'staff', 'admin'],
+        'order.cart' => ['guest', 'customer', 'admin'],
         'order.checkout' => ['customer', 'admin'],
         'order.orderSuccess' => ['customer', 'admin'],
         'order.orders' => ['customer', 'admin'],
@@ -210,5 +210,13 @@ class Rbac
             exit;
         }
         return $user;
+    }
+
+    public static function requireCartActorJson(): void
+    {
+        // Guest carts remain available; Staff must not mutate a shopping cart.
+        if (self::currentRole() === 'staff') {
+            self::requireRolesJson(['customer', 'admin']);
+        }
     }
 }

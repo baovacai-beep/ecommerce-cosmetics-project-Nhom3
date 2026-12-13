@@ -136,6 +136,12 @@
    * Global AJAX POST JSON helper
    */
   async function postJson(controller, action, payload) {
+    if (cfg.user?.role === "staff" && (
+      (controller === "order" && action.startsWith("ajaxCart")) ||
+      (controller === "recipe" && action === "ajaxAddComboToCart")
+    )) {
+      throw new Error("Tài khoản nhân viên không thể thao tác giỏ hàng.");
+    }
     const url = apiUrl(controller, action);
     const res = await fetch(url, {
       method: "POST",

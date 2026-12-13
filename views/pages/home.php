@@ -808,7 +808,7 @@ $flipJson = array_map(static function (array $r): array {
             <a href="${esc(detailUrl)}" class="btn btn--primary" style="background-color:var(--primary-color);border-color:var(--primary-color);">
               Xem công thức chi tiết &rarr;
             </a>
-            <button type="button" class="btn btn--outline-dark js-flip-add-combo" data-idx="${idx}" aria-label="Thêm combo nguyên liệu ${esc(r.title)} vào giỏ hàng">
+            <button type="button" class="btn btn--outline-dark js-flip-add-combo" data-idx="${idx}" aria-label="Thêm combo nguyên liệu ${esc(r.title)} vào giỏ hàng" <?= Rbac::currentRole() === 'staff' ? 'disabled' : '' ?>>
               + Combo (${esc(fmt(r.comboTotal))})
             </button>
           </div>

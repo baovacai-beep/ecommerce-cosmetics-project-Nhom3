@@ -262,7 +262,7 @@ declare(strict_types=1);
               Điều chỉnh khẩu phần
             </a>
             <?php if (!empty($comboItemsPayload)): ?>
-              <button type="button" id="btn-blog-add-combo" class="btn btn--primary blog-modal__combo-btn">
+              <button type="button" id="btn-blog-add-combo" class="btn btn--primary blog-modal__combo-btn" <?= Rbac::currentRole() === 'staff' ? 'disabled' : '' ?>>
                 Thêm combo vào giỏ
               </button>
             <?php endif; ?>

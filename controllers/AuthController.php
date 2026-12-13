@@ -5,6 +5,16 @@ require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'core' . DIRECTORY_SEPARAT
 
 class AuthController extends Controller
 {
+    private function mergeGuestCartAfterLogin(array $user): void
+    {
+        if (($user['role'] ?? '') === 'staff') {
+            // A Staff session must not inherit a Guest shopping cart, including on a later login.
+            unset($_SESSION['bakemate_cart']);
+            return;
+        }
+        $this->model('OrderModel')->mergeGuestCartToDb((int) $user['id']);
+    }
+
     
 private function sanitizeRedirect(string $redirect): string
 {
@@ -181,10 +191,9 @@ private function normalizeVnPhone(string $raw): string
 
         // Đồng bộ giỏ hàng, yêu thích sản phẩm & công thức yêu thích từ Guest Session sang DB tài khoản
         try {
-            $orderModel = $this->model('OrderModel');
+            $this->mergeGuestCartAfterLogin($user);
             $contentModel = $this->model('ContentModel');
             $recipeModel = $this->model('RecipeModel');
-            $orderModel->mergeGuestCartToDb((int) $user['id']);
             $contentModel->mergeGuestWishlistToDb((int) $user['id']);
             $recipeModel->mergeGuestRecipeFavoritesToDb((int) $user['id']);
         } catch (Throwable $e) {
@@ -270,10 +279,9 @@ private function normalizeVnPhone(string $raw): string
 
         // Đồng bộ giỏ hàng, yêu thích sản phẩm & công thức từ phiên khách vào tài khoản
         try {
-            $orderModel = $this->model('OrderModel');
+            $this->mergeGuestCartAfterLogin($user);
             $contentModel = $this->model('ContentModel');
             $recipeModel = $this->model('RecipeModel');
-            $orderModel->mergeGuestCartToDb((int) $user['id']);
             $contentModel->mergeGuestWishlistToDb((int) $user['id']);
             $recipeModel->mergeGuestRecipeFavoritesToDb((int) $user['id']);
         } catch (Throwable $e) {
@@ -373,7 +381,7 @@ private function normalizeVnPhone(string $raw): string
         $user = $res['user'];
         Rbac::loginUser($user);
         try {
-            $this->model('OrderModel')->mergeGuestCartToDb((int) $user['id']);
+            $this->mergeGuestCartAfterLogin($user);
             $this->model('ContentModel')->mergeGuestWishlistToDb((int) $user['id']);
             $this->model('RecipeModel')->mergeGuestRecipeFavoritesToDb((int) $user['id']);
         } catch (Throwable $e) {

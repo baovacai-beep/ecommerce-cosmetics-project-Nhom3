@@ -163,8 +163,8 @@ declare(strict_types=1);
         </div>
 
         <div class="product-detail__actions">
-          <button type="button" class="btn btn--cart" id="pd-btn-add" data-product-id="<?= (int) $product['id'] ?>" <?= $canBuyInitial ? '' : 'disabled' ?>>
-            <?= $canBuyInitial ? 'Thêm vào giỏ hàng' : App::e($blockedLabel) ?>
+          <button type="button" class="btn btn--cart" id="pd-btn-add" data-product-id="<?= (int) $product['id'] ?>" <?= $canBuyInitial && ($currentUser['role'] ?? '') !== 'staff' ? '' : 'disabled' ?>>
+            <?= ($currentUser['role'] ?? '') === 'staff' ? 'Chỉ khách hàng mua sắm' : ($canBuyInitial ? 'Thêm vào giỏ hàng' : App::e($blockedLabel)) ?>
           </button>
           <button type="button" class="btn btn--buy" id="pd-btn-buy" data-product-id="<?= (int) $product['id'] ?>" <?= $canBuyInitial && ($currentUser['role'] ?? '') !== 'staff' ? '' : 'disabled' ?>>
             <?= ($currentUser['role'] ?? '') === 'staff' ? 'Chỉ khách hàng đặt hàng' : 'Mua ngay' ?>
@@ -465,8 +465,8 @@ document.addEventListener("DOMContentLoaded", function () {
     if (qtyMinus) qtyMinus.disabled = !canBuy || q <= 1;
     if (qtyPlus) qtyPlus.disabled = !canBuy || q >= cap;
     if (addBtn) {
-      addBtn.disabled = !canBuy;
-      addBtn.textContent = canBuy ? "Thêm vào giỏ hàng" : "Hết hàng";
+      addBtn.disabled = !canBuy || isStaff;
+      addBtn.textContent = isStaff ? "Chỉ khách hàng mua sắm" : (canBuy ? "Thêm vào giỏ hàng" : "Hết hàng");
     }
     if (buyBtn) buyBtn.disabled = !canBuy || isStaff;
     if (subtotalEl) {
@@ -661,6 +661,7 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
   async function addAndMaybeGo(goCart) {
+    if (isStaff) return;
     if (isProductBlocked || maxStock <= 0) {
       window.BakeApp.showToast("Quy cách này hiện đã hết hàng.", "warning");
       return;
