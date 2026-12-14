@@ -684,8 +684,19 @@ class OrderModel extends Model
         if ($payMethod === 'vietqr' && !VietQrBankService::isReady()) {
             return ['ok' => false, 'code' => 503, 'message' => 'Chuyển khoản VietQR tạm chưa khả dụng. Vui lòng chọn thanh toán khi nhận hàng.'];
         }
-        if ($payMethod === 'ewallet' && !VnPayService::isCheckoutReady($this->db)) {
-            return ['ok' => false, 'code' => 503, 'message' => 'Cổng VNPay tạm chưa khả dụng. Vui lòng chọn thanh toán khi nhận hàng.'];
+        if ($payMethod === 'ewallet') {
+            $actorUser = null;
+            if ($userId !== null && $userId > 0) {
+                $uStmt = $this->db->prepare('SELECT id, email, role FROM users WHERE id = ? LIMIT 1');
+                $uStmt->execute([$userId]);
+                $uRow = $uStmt->fetch();
+                if (is_array($uRow)) {
+                    $actorUser = $uRow;
+                }
+            }
+            if (!VnPayService::isCheckoutReady($this->db, $actorUser)) {
+                return ['ok' => false, 'code' => 503, 'message' => 'Cổng VNPay tạm chưa khả dụng. Vui lòng chọn thanh toán khi nhận hàng.'];
+            }
         }
 
         if (mb_strlen($customerName, 'UTF-8') < 2) {
@@ -1369,6 +1380,7 @@ class OrderModel extends Model
             'sepay_live', 'sepay_webhook' => 'sepay',
             'casso_live', 'casso_webhook', 'casso_vietqr' => 'casso',
             'vnpay', 'vnpay_ipn' => 'vnpay',
+            'vnpay_sandbox', 'vnpay_sandbox_ipn' => 'vnpay_sandbox',
             'vnpay_local_sandbox' => 'vnpay_local_sandbox',
             'simulation_fallback' => 'simulation_fallback',
             default => '',
@@ -1403,13 +1415,17 @@ class OrderModel extends Model
             }
             $gateway = strtolower(trim((string) $rawGateway));
             $bankGateways = ['sepay_live', 'sepay_webhook', 'casso_live', 'casso_webhook', 'casso_vietqr', 'simulation_fallback'];
-            $vnpayGateways = ['vnpay', 'vnpay_ipn', 'vnpay_local_sandbox'];
+            $vnpayGateways = ['vnpay', 'vnpay_ipn', 'vnpay_sandbox', 'vnpay_sandbox_ipn', 'vnpay_local_sandbox'];
             $demoGateways = ['simulation_fallback', 'vnpay_local_sandbox'];
+            $remoteSandboxGateways = ['vnpay_sandbox', 'vnpay_sandbox_ipn'];
             if (!in_array($gateway, array_merge($bankGateways, $vnpayGateways), true)) {
                 return ['ok' => false, 'message' => 'Cổng thanh toán không hợp lệ hoặc không được hỗ trợ đối soát tự động.'];
             }
             if (in_array($gateway, $demoGateways, true) && (!class_exists('App') || !App::isLocalDemoMode($this->db))) {
                 return ['ok' => false, 'message' => 'Cổng thanh toán mô phỏng bị vô hiệu hóa ngoài môi trường Demo cục bộ được bật chủ động.'];
+            }
+            if (in_array($gateway, $remoteSandboxGateways, true) && (!class_exists('VnPayService') || !VnPayService::isConfigured() || !VnPayService::isSandboxUrl())) {
+                return ['ok' => false, 'message' => 'Cổng VNPay Sandbox chưa được kích hoạt hợp lệ.'];
             }
 
             $rawOrderCode = $txRecord['order_code'] ?? null;

@@ -185,17 +185,17 @@ $bankLive = !empty($bankVerifyIsLive);
               <input type="radio" name="payment_method" value="ewallet" <?= $vnpayAvailable ? '' : 'disabled' ?>>
               <span>
                 <strong>
-                  Cổng thanh toán VNPAY
-                  <span class="pay-mode-pill <?= $vnpayLive ? 'is-live' : 'is-demo' ?>">
-                    <?= $vnpayLive ? 'Cổng đã cấu hình' : ($vnpayAvailable ? 'Demo cục bộ' : 'Tạm chưa khả dụng') ?>
+                  <?= !empty($vnpayIsSandbox) ? 'VNPay Sandbox – Thanh toán thử nghiệm, không dùng tiền thật' : 'Cổng thanh toán VNPAY' ?>
+                  <span class="pay-mode-pill <?= $vnpayLive && empty($vnpayIsSandbox) ? 'is-live' : 'is-demo' ?>">
+                    <?= !$vnpayAvailable ? 'Tạm chưa khả dụng' : (!empty($vnpayIsSandbox) ? 'VNPay Sandbox (QA/Demo)' : 'Cổng đã cấu hình') ?>
                   </span>
                 </strong>
                 <small>
-                  <?= $vnpayLive
-                    ? 'Chuyển sang cổng VNPAY và cập nhật trạng thái sau khi xác thực chữ ký trả về.'
-                    : ($vnpayAvailable
-                      ? 'Chế độ giả lập VNPay Sandbox nội bộ phục vụ kiểm thử cục bộ, không trừ tiền thật.'
-                      : 'Cổng VNPay chưa sẵn sàng. Vui lòng chọn COD.') ?>
+                  <?= !$vnpayAvailable
+                    ? 'Cổng VNPay chưa sẵn sàng. Vui lòng chọn COD.'
+                    : (!empty($vnpayIsSandbox)
+                      ? 'VNPay Sandbox – Thanh toán thử nghiệm, không dùng tiền thật. Trạng thái chỉ cập nhật sau khi xác thực IPN và không tính vào doanh thu thực tế.'
+                      : 'Chuyển sang cổng VNPAY; trạng thái thanh toán được xác nhận qua IPN.') ?>
                 </small>
               </span>
             </label>

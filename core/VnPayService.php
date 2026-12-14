@@ -8,7 +8,10 @@ declare(strict_types=1);
  */
 class VnPayService
 {
-    private const DEFAULT_SANDBOX_URL = 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
+    private const DEFAULT_SANDBOX_URL = 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html';
+    private const ALLOWED_SANDBOX_HOSTS = ['sandbox.vnpaytest.vn', 'sandbox.vnpayment.vn'];
+    private const ALLOWED_LIVE_HOSTS = ['pay.vnpay.vn', 'pay.vnpayment.vn'];
+    private const ALLOWED_PAYMENT_PATH = '/paymentv2/vpcpay.html';
 
     public static function getConfig(): array
     {
@@ -19,37 +22,107 @@ class VnPayService
             'tmn_code' => trim((string) ($cfg['tmn_code'] ?? '')),
             'hash_secret' => trim((string) ($cfg['hash_secret'] ?? '')),
             'url' => trim((string) ($cfg['url'] ?? '')) ?: self::DEFAULT_SANDBOX_URL,
+            'sandbox_enabled' => trim((string) ($cfg['sandbox_enabled'] ?? '0')),
+            'sandbox_allowed_emails' => trim((string) ($cfg['sandbox_allowed_emails'] ?? '')),
         ];
     }
 
-    public static function isConfigured(): bool
+    public static function isAllowedPaymentUrl(string $rawUrl): bool
     {
-        $cfg = self::getConfig();
-        $url = parse_url($cfg['url']);
-        $host = is_array($url) ? strtolower((string) ($url['host'] ?? '')) : '';
-        return preg_match('/^[A-Za-z0-9]{4,20}$/D', $cfg['tmn_code']) === 1
-            && strlen($cfg['hash_secret']) >= 8
-            && is_array($url)
-            && strtolower((string) ($url['scheme'] ?? '')) === 'https'
-            && ($host === 'vnpayment.vn' || str_ends_with($host, '.vnpayment.vn'))
-            && str_starts_with((string) ($url['path'] ?? ''), '/')
+        $clean = trim($rawUrl);
+        if ($clean === '' || strpbrk($clean, "\r\n\t ") !== false) {
+            return false;
+        }
+        $url = parse_url($clean);
+        if (!is_array($url)) {
+            return false;
+        }
+        $scheme = strtolower((string) ($url['scheme'] ?? ''));
+        $host = strtolower((string) ($url['host'] ?? ''));
+        $path = (string) ($url['path'] ?? '');
+        $allowedHosts = array_merge(self::ALLOWED_SANDBOX_HOSTS, self::ALLOWED_LIVE_HOSTS);
+
+        return $scheme === 'https'
+            && in_array($host, $allowedHosts, true)
+            && $path === self::ALLOWED_PAYMENT_PATH
             && !isset($url['user']) && !isset($url['pass'])
             && (!isset($url['port']) || $url['port'] === 443)
             && !isset($url['query']) && !isset($url['fragment']);
     }
 
-    public static function paymentReturnUrl(): ?string
+    public static function isSandboxUrl(?string $rawUrl = null): bool
+    {
+        $target = $rawUrl !== null ? trim($rawUrl) : self::getConfig()['url'];
+        if (!self::isAllowedPaymentUrl($target)) {
+            return false;
+        }
+        $host = strtolower((string) (parse_url($target, PHP_URL_HOST) ?? ''));
+        return in_array($host, self::ALLOWED_SANDBOX_HOSTS, true);
+    }
+
+    public static function isSandboxEnabled(): bool
+    {
+        $flag = strtolower(self::getConfig()['sandbox_enabled']);
+        return in_array($flag, ['1', 'true', 'yes', 'on'], true);
+    }
+
+    public static function isSandboxMode(?PDO $pdo = null): bool
+    {
+        return (self::isConfigured() && self::isSandboxUrl()) || self::isLocalSandboxAllowed($pdo);
+    }
+
+    public static function ipnGatewayName(): string
+    {
+        return self::isSandboxUrl() ? 'vnpay_sandbox_ipn' : 'vnpay_ipn';
+    }
+
+    public static function isUserAllowedForSandbox(?array $user): bool
+    {
+        if (!self::isSandboxEnabled() || !is_array($user)) {
+            return false;
+        }
+        $role = strtolower(trim((string) ($user['role'] ?? '')));
+        if (in_array($role, ['admin', 'staff'], true)) {
+            return true;
+        }
+        $email = strtolower(trim((string) ($user['email'] ?? '')));
+        if ($email === '') {
+            return false;
+        }
+        $rawAllowed = self::getConfig()['sandbox_allowed_emails'];
+        if ($rawAllowed === '') {
+            return false;
+        }
+        $allowedList = array_filter(array_map(
+            static fn(string $item): string => strtolower(trim($item)),
+            explode(',', $rawAllowed)
+        ));
+        return in_array($email, $allowedList, true);
+    }
+
+    public static function isConfigured(): bool
+    {
+        $cfg = self::getConfig();
+        return preg_match('/^[A-Za-z0-9]{4,20}$/D', $cfg['tmn_code']) === 1
+            && strlen($cfg['hash_secret']) >= 8
+            && self::isAllowedPaymentUrl($cfg['url']);
+    }
+
+    public static function paymentReturnUrl(?array $user = null): ?string
     {
         if (!self::isConfigured()) {
+            return null;
+        }
+        if (self::isSandboxUrl() && !self::isUserAllowedForSandbox($user)) {
             return null;
         }
         $url = App::absoluteUrl('?c=order&a=vnpayReturn');
         return $url !== null && str_starts_with($url, 'https://') ? $url : null;
     }
 
-    public static function isCheckoutReady(?PDO $pdo = null): bool
+    public static function isCheckoutReady(?PDO $pdo = null, ?array $user = null): bool
     {
-        return self::paymentReturnUrl() !== null || self::isLocalSandboxAllowed($pdo);
+        return self::paymentReturnUrl($user) !== null || self::isLocalSandboxAllowed($pdo);
     }
 
     public static function canRetryOrder(array $order): bool
@@ -95,10 +168,10 @@ class VnPayService
 
     public static function buildPaymentUrl(string $orderCode, int $amount, string $returnUrl, string $ipAddr = '127.0.0.1'): string
     {
-        $cfg = self::getConfig();
-        if ($cfg['tmn_code'] === '' || $cfg['hash_secret'] === '') {
+        if (!self::isConfigured()) {
             return '';
         }
+        $cfg = self::getConfig();
 
         $cleanRef = preg_replace('/[^A-Z0-9-]/', '', strtoupper($orderCode)) ?: 'BMORDER';
         $safeAmount = max(1000, $amount) * 100;
@@ -162,9 +235,21 @@ class VnPayService
         }
 
         $isLocalDev = ($vnpParams['vnp_SandboxMode'] ?? '') === 'local_dev' && self::isLocalSandboxAllowed($pdo);
-        $secret = $isLocalDev ? self::localDevSecret() : self::getConfig()['hash_secret'];
+        $cfg = self::getConfig();
+        $secret = $isLocalDev ? self::localDevSecret() : $cfg['hash_secret'];
         if ($secret === '') {
             return ['valid_sig' => false, 'success' => false, 'message' => 'Chưa cấu hình VNPAY_HASH_SECRET để xác thực chữ ký.'];
+        }
+
+        $receivedTmn = trim((string) ($vnpParams['vnp_TmnCode'] ?? ''));
+        $expectedTmn = $isLocalDev ? 'BAKEMATESB' : $cfg['tmn_code'];
+        if ($expectedTmn === '' || $receivedTmn === '' || !hash_equals($expectedTmn, $receivedTmn)) {
+            return [
+                'valid_sig' => false,
+                'success' => false,
+                'error_code' => 'tmn_mismatch',
+                'message' => 'Mã merchant VNPay (vnp_TmnCode) không khớp cấu hình hệ thống.',
+            ];
         }
 
         $expectedHash = strtolower(self::signParams($vnpParams, $secret));
@@ -195,6 +280,8 @@ class VnPayService
             'valid_sig' => true,
             'success' => $isSuccess,
             'is_local_sandbox' => $isLocalDev,
+            'is_sandbox' => $isLocalDev || self::isSandboxUrl(),
+            'tmn_code' => $receivedTmn,
             'order_code' => (string) ($vnpParams['vnp_TxnRef'] ?? ''),
             'amount' => $vndAmount,
             'transaction_no' => trim((string) ($vnpParams['vnp_TransactionNo'] ?? '')),

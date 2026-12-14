@@ -47,8 +47,9 @@ class OrderController extends Controller
             'addressesJson' => json_encode(array_values($addresses), JSON_UNESCAPED_UNICODE),
             'isLoggedIn' => $uid !== null,
             'vietQrReady' => VietQrBankService::isReady(),
-            'vnpayIsLive' => VnPayService::paymentReturnUrl() !== null,
-            'vnpayReady' => VnPayService::isCheckoutReady($orderModel->getConnection()),
+            'vnpayIsLive' => VnPayService::paymentReturnUrl($user) !== null,
+            'vnpayIsSandbox' => VnPayService::isSandboxMode($orderModel->getConnection()),
+            'vnpayReady' => VnPayService::isCheckoutReady($orderModel->getConnection(), $user),
             'bankVerifyIsLive' => SePayService::isConfigured() || (trim((string) (CassoService::getConfig()['api_key'] ?? '')) !== ''),
             'isLocalDemoMode' => App::isLocalDemoMode($orderModel->getConnection()),
             'locationsJson' => json_encode(ShippingService::VN_LOCATIONS, JSON_UNESCAPED_UNICODE),
@@ -88,7 +89,7 @@ class OrderController extends Controller
         $vnpayRetryUrl = '';
         $vnpayRetryEligible = $order && VnPayService::canRetryOrder($order);
         if ($vnpayRetryEligible) {
-            $returnUrl = VnPayService::paymentReturnUrl();
+            $returnUrl = VnPayService::paymentReturnUrl($user);
             if ($returnUrl !== null) {
                 $vnpayRetryUrl = VnPayService::buildPaymentUrl(
                     (string) $order['order_code'],
@@ -110,7 +111,8 @@ class OrderController extends Controller
             'vnpayRetryEligible' => $vnpayRetryEligible,
             'vnpayNotice' => trim((string) ($_GET['vnpay_msg'] ?? '')),
             'vnpayStatus' => trim((string) ($_GET['vnpay'] ?? '')),
-            'vnpayIsLive' => VnPayService::paymentReturnUrl() !== null,
+            'vnpayIsLive' => VnPayService::paymentReturnUrl($user) !== null,
+            'vnpayIsSandbox' => VnPayService::isSandboxMode($orderModel->getConnection()),
             'bankVerifyIsLive' => SePayService::isConfigured() || (trim((string) (CassoService::getConfig()['api_key'] ?? '')) !== ''),
             'isLocalDemoMode' => App::isLocalDemoMode($orderModel->getConnection()),
             'cassoPollSec' => CassoService::getConfig()['poll_cache_ttl_sec'] + 1,
@@ -674,7 +676,7 @@ class OrderController extends Controller
         if ($reqPayMethod === 'vietqr' && !VietQrBankService::isReady()) {
             $this->jsonResponse('error', 503, [], 'Chuyển khoản VietQR tạm chưa khả dụng. Vui lòng chọn thanh toán khi nhận hàng.');
         }
-        if ($reqPayMethod === 'ewallet' && !VnPayService::isCheckoutReady($orderModel->getConnection())) {
+        if ($reqPayMethod === 'ewallet' && !VnPayService::isCheckoutReady($orderModel->getConnection(), $user)) {
             $this->jsonResponse('error', 503, [], 'Cổng VNPay tạm chưa khả dụng. Vui lòng chọn thanh toán khi nhận hàng.');
         }
         $res = $orderModel->placeOrder($in, (int) $user['id']);
@@ -693,7 +695,7 @@ class OrderController extends Controller
             && ($payPayload['method'] ?? '') === 'ewallet'
             && strtoupper((string) ($payPayload['provider'] ?? '')) === 'VNPAY'
         ) {
-            $returnUrl = VnPayService::paymentReturnUrl();
+            $returnUrl = VnPayService::paymentReturnUrl($user);
             if ($returnUrl !== null) {
                 $vnpUrl = VnPayService::buildPaymentUrl(
                     $orderCode,
@@ -909,7 +911,7 @@ class OrderController extends Controller
         if (!VnPayService::canRetryOrder($order)) {
             $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']));
         }
-        $returnUrl = VnPayService::paymentReturnUrl();
+        $returnUrl = VnPayService::paymentReturnUrl($user);
         if ($returnUrl !== null) {
             $vnpUrl = VnPayService::buildPaymentUrl(
                 (string) $order['order_code'],
@@ -940,6 +942,20 @@ class OrderController extends Controller
         ]);
     }
 
+    protected function emitVnpayIpnJson(array $payload): never
+    {
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    /**
+     * VNPay Return URL: CHỈ xác thực và hiển thị kết quả cho người dùng.
+     * Tuyệt đối KHÔNG tự cập nhật trạng thái thanh toán trong DB (IPN chịu trách nhiệm cập nhật DB).
+     */
     public function vnpayReturn(): void
     {
         $orderModel = $this->model('OrderModel');
@@ -959,80 +975,74 @@ class OrderController extends Controller
             $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=error&vnpay_msg=' . urlencode('Số tiền phản hồi từ VNPay không khớp với đơn hàng.'));
         }
 
+        $label = !empty($verify['is_sandbox'])
+            ? 'VNPay Sandbox (thử nghiệm, không dùng tiền thật)'
+            : 'VNPay';
+
         if (!empty($verify['success'])) {
             $txNo = trim((string) ($verify['transaction_no'] ?? ''));
             if ($txNo === '' || $txNo === '0') {
                 $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=error&vnpay_msg=' . urlencode('Thiếu mã giao dịch hợp lệ từ VNPay.'));
             }
-            $gateway = !empty($verify['is_local_sandbox']) ? 'vnpay_local_sandbox' : 'vnpay';
-            $paid = $orderModel->markOrderPaid((int) $order['id'], [
-                'gateway' => $gateway,
-                'order_code' => (string) ($verify['order_code'] ?? ''),
-                'external_tx_id' => $txNo,
-                'amount' => $verify['amount'],
-                'description' => 'VNPay ' . (!empty($verify['is_local_sandbox']) ? 'Local Sandbox ' : '') . $order['order_code'] . ' (' . ($verify['bank_code'] ?? '') . ')',
-                'raw_payload' => json_encode($_GET, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            ]);
-            if (empty($paid['ok'])) {
-                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=error&vnpay_msg=' . urlencode($paid['message']));
+            if (($order['payment_status'] ?? '') === 'paid') {
+                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=success&vnpay_msg=' . urlencode('Đã xác nhận thanh toán ' . $label . ' thành công qua IPN (Mã GD: ' . $txNo . ').'));
             }
-            $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=success&vnpay_msg=' . urlencode('Đã xác thực thanh toán VNPay thành công (Mã GD: ' . $txNo . ').'));
+            $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=pending_ipn&vnpay_msg=' . urlencode($label . ' đã phản hồi thành công (Mã GD: ' . $txNo . '). Hệ thống đang chờ xác nhận IPN từ VNPay để cập nhật trạng thái đơn hàng.'));
         }
 
         $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=failed&vnpay_msg=' . urlencode($verify['message'] ?? 'Giao dịch VNPay không thành công.'));
     }
 
+    /**
+     * VNPay IPN URL: Kênh server-to-server duy nhất cập nhật trạng thái thanh toán VNPay vào DB.
+     */
     public function vnpayIpn(): void
     {
-        while (ob_get_level() > 0) {
-            @ob_end_clean();
-        }
-        header('Content-Type: application/json; charset=utf-8');
-
         $orderModel = $this->model('OrderModel');
         $verify = VnPayService::verifyReturnParams($_GET, $orderModel->getConnection());
         if (empty($verify['valid_sig'])) {
-            echo json_encode(['RspCode' => '97', 'Message' => 'Invalid signature'], JSON_UNESCAPED_UNICODE);
-            exit;
+            $this->emitVnpayIpnJson(['RspCode' => '97', 'Message' => 'Invalid signature']);
         }
 
         $order = $orderModel->getOrderByCode((string) ($verify['order_code'] ?? ''));
         if (!$order) {
-            echo json_encode(['RspCode' => '01', 'Message' => 'Order not found'], JSON_UNESCAPED_UNICODE);
-            exit;
+            $this->emitVnpayIpnJson(['RspCode' => '01', 'Message' => 'Order not found']);
+        }
+        if (($order['payment_method'] ?? '') !== 'ewallet' || strtoupper(trim((string) ($order['ewallet_provider'] ?? ''))) !== 'VNPAY') {
+            $this->emitVnpayIpnJson(['RspCode' => '99', 'Message' => 'Order is not a VNPay order']);
         }
         if ($verify['amount'] === null || (int) $verify['amount'] !== (int) $order['total_amount']) {
-            echo json_encode(['RspCode' => '04', 'Message' => 'Invalid amount'], JSON_UNESCAPED_UNICODE);
-            exit;
+            $this->emitVnpayIpnJson(['RspCode' => '04', 'Message' => 'Invalid amount']);
         }
-        if ($order['payment_status'] === 'paid') {
-            echo json_encode(['RspCode' => '02', 'Message' => 'Order already confirmed'], JSON_UNESCAPED_UNICODE);
-            exit;
+        if (($order['status'] ?? '') === 'cancelled') {
+            $this->emitVnpayIpnJson(['RspCode' => '99', 'Message' => 'Order already cancelled']);
+        }
+        if (($order['payment_status'] ?? '') === 'paid') {
+            $this->emitVnpayIpnJson(['RspCode' => '02', 'Message' => 'Order already confirmed']);
         }
 
         if (!empty($verify['success'])) {
             $txNo = trim((string) ($verify['transaction_no'] ?? ''));
             if ($txNo === '' || $txNo === '0') {
-                echo json_encode(['RspCode' => '99', 'Message' => 'Missing valid VNPay transaction number'], JSON_UNESCAPED_UNICODE);
-                exit;
+                $this->emitVnpayIpnJson(['RspCode' => '99', 'Message' => 'Missing valid VNPay transaction number']);
             }
-            $gateway = !empty($verify['is_local_sandbox']) ? 'vnpay_local_sandbox' : 'vnpay_ipn';
+            $gateway = !empty($verify['is_local_sandbox'])
+                ? 'vnpay_local_sandbox'
+                : VnPayService::ipnGatewayName();
             $paid = $orderModel->markOrderPaid((int) $order['id'], [
                 'gateway' => $gateway,
                 'order_code' => (string) ($verify['order_code'] ?? ''),
                 'external_tx_id' => $txNo,
                 'amount' => $verify['amount'],
-                'description' => 'VNPay IPN ' . $order['order_code'],
+                'description' => (!empty($verify['is_sandbox']) ? 'VNPay Sandbox IPN ' : 'VNPay IPN ') . $order['order_code'],
                 'raw_payload' => json_encode($_GET, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ]);
             if (empty($paid['ok'])) {
-                echo json_encode(['RspCode' => '99', 'Message' => $paid['message']], JSON_UNESCAPED_UNICODE);
-                exit;
+                $this->emitVnpayIpnJson(['RspCode' => '99', 'Message' => $paid['message']]);
             }
         }
 
-        echo json_encode(['RspCode' => '00', 'Message' => 'Confirm Success'], JSON_UNESCAPED_UNICODE);
-        exit;
+        $this->emitVnpayIpnJson(['RspCode' => '00', 'Message' => 'Confirm Success']);
     }
 
     public function ajaxRequestCancel(): void
