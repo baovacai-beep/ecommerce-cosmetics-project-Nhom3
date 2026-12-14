@@ -767,7 +767,9 @@ class OrderController extends Controller
                 'order_code' => (string) $order['order_code'],
                 'external_tx_id' => isset($tx['transaction_id']) ? (string) $tx['transaction_id'] : '',
                 'amount' => $tx['amount'] ?? null,
-                'description' => (string) ($tx['description'] ?? ''),
+                'description' => ($res['mode'] ?? '') === 'sepay_live'
+                    ? VietQrBankService::buildTransferMemo((string) $order['order_code'])
+                    : (string) ($tx['description'] ?? ''),
                 'paid_at' => !empty($tx['when']) ? (string) $tx['when'] : date('Y-m-d H:i:s'),
             ]);
             if (empty($paid['ok'])) {
@@ -776,7 +778,6 @@ class OrderController extends Controller
             $this->jsonResponse('success', 200, [
                 'payment_status' => 'paid',
                 'mode' => $res['mode'],
-                'transaction' => $tx,
             ], $res['message']);
         }
 
@@ -794,12 +795,16 @@ class OrderController extends Controller
 
         $orderModel = $this->model('OrderModel');
         $pendingOrders = $orderModel->getPendingVietQrOrders($ttlHours);
+        $dbOffset = $gateway === 'sepay_webhook' ? SePayService::dbOffsetMinutes($orderModel->getConnection()) : null;
         $usedTids = $orderModel->getUsedExternalTransactionIds();
         $matchedCodes = [];
 
         foreach ($pendingOrders as $ord) {
+            $eligibleRecords = $gateway === 'sepay_webhook'
+                ? SePayService::filterForOrder($records, (string) ($ord['created_at'] ?? ''), $ttlHours, $dbOffset)
+                : $records;
             $hit = CassoService::matchOrderTransaction(
-                $records,
+                $eligibleRecords,
                 (string) $ord['order_code'],
                 (int) $ord['total_amount'],
                 $usedTids
@@ -812,8 +817,10 @@ class OrderController extends Controller
                 'order_code' => (string) $ord['order_code'],
                 'external_tx_id' => isset($hit['transaction_id']) ? (string) $hit['transaction_id'] : '',
                 'amount' => $hit['amount'] ?? null,
-                'description' => (string) ($hit['description'] ?? ''),
-                'raw_payload' => $rawBody,
+                'description' => $gateway === 'sepay_webhook'
+                    ? VietQrBankService::buildTransferMemo((string) $ord['order_code'])
+                    : (string) ($hit['description'] ?? ''),
+                'raw_payload' => $gateway === 'sepay_webhook' ? null : $rawBody,
                 'paid_at' => !empty($hit['when']) ? (string) $hit['when'] : date('Y-m-d H:i:s'),
             ]);
             if (!empty($paid['ok'])) {

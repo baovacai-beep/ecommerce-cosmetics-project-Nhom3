@@ -1333,7 +1333,12 @@ class OrderModel extends Model
 
     public function getPendingVietQrOrders(int $ttlHours = 24): array
     {
-        $cutoff = date('Y-m-d H:i:s', time() - (max(1, $ttlHours) * 3600));
+        // So sánh với đồng hồ DB vì cột created_at do DB tự tạo (khác múi giờ PHP trên Hosting).
+        $hours = max(1, $ttlHours);
+        $driver = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $cutoff = $driver === 'sqlite'
+            ? $this->db->query("SELECT datetime('now', '-" . $hours . " hours')")->fetchColumn()
+            : $this->db->query('SELECT DATE_SUB(NOW(), INTERVAL ' . $hours . ' HOUR)')->fetchColumn();
         $stmt = $this->db->prepare(
             "SELECT * FROM orders
              WHERE payment_method = 'vietqr'
