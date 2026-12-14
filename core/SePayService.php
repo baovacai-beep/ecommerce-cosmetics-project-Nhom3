@@ -47,8 +47,19 @@ class SePayService
     public static function normalizeTransactions(array $rawList): array
     {
         $out = [];
+        $receiver = self::getConfig()['account_no'];
+        if ($receiver === '') {
+            return $out;
+        }
         foreach ($rawList as $tx) {
             if (!is_array($tx)) {
+                continue;
+            }
+            $account = $tx['account_number'] ?? $tx['accountNumber'] ?? null;
+            if (!is_string($account) && !is_int($account)) {
+                continue;
+            }
+            if (trim((string) $account) !== $receiver) {
                 continue;
             }
             // Hỗ trợ cả v1 (amount_in / transaction_content) và webhook/v2 (transferAmount / content)
@@ -63,6 +74,12 @@ class SePayService
                 $rawAmt = $tx['amount_in'];
             } elseif (array_key_exists('amount', $tx)) {
                 $rawAmt = $tx['amount'];
+            }
+
+            // API SePay v1 biểu diễn VND nguyên dưới dạng "9000.00".
+            // Chỉ bỏ phần .00, không chấp nhận tiền lẻ hoặc ký pháp khoa học.
+            if (is_string($rawAmt) && preg_match('/^\d+\.00$/D', trim($rawAmt)) === 1) {
+                $rawAmt = substr(trim($rawAmt), 0, -3);
             }
 
             $amtIn = Model::parseStrictVndAmount($rawAmt, false);
@@ -85,8 +102,8 @@ class SePayService
             $when = is_scalar($tx['transaction_date'] ?? $tx['transactionDate'] ?? '')
                 ? trim((string) ($tx['transaction_date'] ?? $tx['transactionDate'] ?? ''))
                 : '';
-            if ($when === '') {
-                $when = date('Y-m-d H:i:s');
+            if ($when === '' || strtotime($when) === false) {
+                continue;
             }
 
             $out[] = [
@@ -97,6 +114,24 @@ class SePayService
             ];
         }
         return $out;
+    }
+
+    /** Chỉ nhận giao dịch phát sinh trong cửa sổ thanh toán của chính đơn hàng. */
+    public static function filterForOrder(array $records, string $createdAt, int $ttlHours): array
+    {
+        $created = strtotime($createdAt);
+        if ($created === false || $createdAt === '') {
+            return [];
+        }
+        $start = $created - 300; // Dung sai đồng hồ giữa ngân hàng và ứng dụng: 5 phút.
+        $end = min(time() + 300, $created + max(1, $ttlHours) * 3600);
+        return array_values(array_filter($records, static function ($tx) use ($start, $end): bool {
+            if (!is_array($tx) || !is_string($tx['when'] ?? null)) {
+                return false;
+            }
+            $time = strtotime($tx['when']);
+            return $time !== false && $time >= $start && $time <= $end;
+        }));
     }
 
     public static function fetchTransactions(?string $fromDate = null, int $limit = 40, bool $bypassCache = false): array
@@ -260,7 +295,8 @@ class SePayService
         }
 
         $usedTids = is_array($options['used_tids'] ?? null) ? $options['used_tids'] : [];
-        $matched = CassoService::matchOrderTransaction($txResult['records'], $orderCode, $expectedAmount, $usedTids);
+        $eligible = self::filterForOrder($txResult['records'], (string) ($options['created_at'] ?? ''), $cfg['payment_ttl_hours']);
+        $matched = CassoService::matchOrderTransaction($eligible, $orderCode, $expectedAmount, $usedTids);
 
         if ($matched !== null) {
             return [

@@ -776,7 +776,6 @@ class OrderController extends Controller
             $this->jsonResponse('success', 200, [
                 'payment_status' => 'paid',
                 'mode' => $res['mode'],
-                'transaction' => $tx,
             ], $res['message']);
         }
 
@@ -798,8 +797,11 @@ class OrderController extends Controller
         $matchedCodes = [];
 
         foreach ($pendingOrders as $ord) {
+            $eligibleRecords = $gateway === 'sepay_webhook'
+                ? SePayService::filterForOrder($records, (string) ($ord['created_at'] ?? ''), $ttlHours)
+                : $records;
             $hit = CassoService::matchOrderTransaction(
-                $records,
+                $eligibleRecords,
                 (string) $ord['order_code'],
                 (int) $ord['total_amount'],
                 $usedTids
