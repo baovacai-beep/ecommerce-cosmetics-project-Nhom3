@@ -1,4 +1,3 @@
-
 # AI USAGE LOG – NHẬT KÝ SỬ DỤNG TRÍ TUỆ NHÂN TẠO
 
 ## Dự án BakeMate – Nền tảng cung cấp nguyên liệu và dụng cụ làm bánh theo công thức
@@ -35,26 +34,24 @@
 
 # 1. Mục đích và phạm vi sử dụng AI
 
-Trong quá trình thực hiện đồ án BakeMate, nhóm sử dụng các công cụ trí tuệ nhân tạo nhằm hỗ trợ tiếp cận kiến thức chuyên môn, tham khảo giải pháp kỹ thuật, phân tích yêu cầu nghiệp vụ, thiết kế giao diện, phát triển mã nguồn, kiểm thử chức năng và hoàn thiện tài liệu dự án.
+Trong quá trình thực hiện đồ án BakeMate – Nền tảng cung cấp nguyên liệu và dụng cụ làm bánh theo công thức, nhóm sử dụng các công cụ trí tuệ nhân tạo nhằm hỗ trợ nghiên cứu, phân tích yêu cầu nghiệp vụ, thiết kế giao diện, phát triển chức năng, rà soát mã nguồn, tìm hiểu dịch vụ tích hợp, kiểm thử và hoàn thiện báo cáo.
 
-Phạm vi sử dụng AI bao gồm:
+Phạm vi sử dụng AI gắn với quá trình phát triển website thương mại điện tử theo mô hình B2C, phục vụ các nhóm người dùng Guest, Customer, Super Admin, Admin và Staff. Nội dung hỗ trợ tập trung vào:
 
-- Tham khảo kiến thức về thương mại điện tử và mô hình kinh doanh B2C.
-- Phân tích yêu cầu và phản biện các chức năng được đề xuất.
-- Tham khảo cách xây dựng Use Case và quy trình nghiệp vụ.
-- Gợi ý bố cục và nguyên tắc thiết kế UI/UX.
-- Tham khảo, giải thích và rà soát mã nguồn.
-- Hỗ trợ phân tích nguyên nhân lỗi trong quá trình lập trình.
-- Tham khảo kiến trúc MVC và thiết kế cơ sở dữ liệu.
-- Tìm hiểu tài liệu tích hợp API và dịch vụ bên thứ ba.
-- Gợi ý kịch bản kiểm thử và trường hợp ngoại lệ.
-- Hỗ trợ tổ chức, biên tập và rà soát tài liệu dự án.
+- Hệ thống hóa bối cảnh đề tài, mục tiêu, đối tượng và phạm vi nghiên cứu.
+- Phân tích mô hình kinh doanh, yêu cầu chức năng, Use Case và quy trình nghiệp vụ.
+- Tham khảo bố cục giao diện Desktop, Mobile và giao diện quản trị trên Figma.
+- Giải thích công nghệ HTML5, CSS3, JavaScript, PHP, MariaDB và kiến trúc Model-View-Controller (MVC).
+- Tham khảo cách tổ chức cơ sở dữ liệu, sơ đồ ERD, cấu trúc bảng và quan hệ giữa các thực thể.
+- Hỗ trợ rà soát chức năng JavaScript, giỏ hàng và nghiệp vụ Smart Recipe-to-Cart.
+- Tìm hiểu các dịch vụ tích hợp như thanh toán, vận chuyển, email, xác thực, chống bot và AI Chatbot.
+- Gợi ý Test Case, tiêu chí đánh giá trải nghiệm, nội dung tổng kết và tài liệu hướng dẫn.
 
-AI được sử dụng như công cụ hỗ trợ. Nhóm chịu trách nhiệm lựa chọn giải pháp, kiểm tra kết quả, điều chỉnh mã nguồn và xác định phạm vi triển khai phù hợp với yêu cầu học phần.
+Trong đó, Smart Recipe-to-Cart là nghiệp vụ đặc trưng của BakeMate, hỗ trợ điều chỉnh khẩu phần, quy đổi định lượng, lựa chọn quy cách đóng gói và đưa nguyên liệu, dụng cụ cần thiết từ công thức vào giỏ hàng. AI Chatbot được xây dựng nhằm hỗ trợ tư vấn khách hàng thông qua dữ liệu nội bộ và các chế độ kết nối mô hình AI bên ngoài.
 
-Nhật ký này được xây dựng nhằm minh bạch hóa phạm vi sử dụng AI và hỗ trợ đối chiếu với quá trình thực hiện đồ án.
+AI chỉ đóng vai trò hỗ trợ. Nhóm chịu trách nhiệm lựa chọn phương án, kiểm tra tính phù hợp, chỉnh sửa nội dung và mã nguồn, thực hiện kiểm thử cũng như quyết định phạm vi triển khai. Những đề xuất của AI không được mặc nhiên xem là kết quả đã hoàn thành hoặc bằng chứng cho thấy dịch vụ bên thứ ba đã hoạt động thành công.
 
-Các prompt trong nhật ký được trình bày dưới dạng tóm tắt. Những nội dung thuộc bảng tổng hợp nhiệm vụ cuối kỳ không được xem là các phiên hội thoại AI độc lập nếu chưa có lịch sử sử dụng tương ứng.
+Nhật ký này giữ cấu trúc theo bản gốc, đồng thời cập nhật nội dung theo báo cáo BakeMate phiên bản mới nhất và Bảng H.1 trong Phụ lục H. Các mục AI-001 đến AI-015 ghi nhận những hoạt động hỗ trợ trong các giai đoạn phát triển ban đầu; các mục tại Giai đoạn 4 tổng hợp phạm vi hỗ trợ theo nhiệm vụ cuối kỳ. Prompt được trình bày dưới dạng tóm tắt, không phải bản sao nguyên văn lịch sử hội thoại nếu chưa có dữ liệu gốc tương ứng.
 
 ---
 
@@ -74,16 +71,16 @@ Việc sử dụng từng công cụ phụ thuộc vào nhiệm vụ và nhu c�
 
 | STT | Thành viên | Công cụ khai báo | Phạm vi công việc chính |
 |---|---|---|---|
-| 1 | Siu Đen Ny | ChatGPT, Gemini | Phân tích nghiệp vụ, thiết kế Mobile, tích hợp website, nghiên cứu API và tổng hợp nhật ký AI. |
-| 2 | Phạm Hoài Thương | ChatGPT, Gemini | Phương pháp nghiên cứu, thiết kế Desktop, đặc tả quản trị, nghiên cứu API và kiểm thử. |
-| 3 | Hồ Gia Bảo | ChatGPT, Gemini, Google Antigravity | Phát triển mã nguồn, JavaScript, tích hợp chức năng, thanh toán và Hosting. |
-| 4 | Trần Lê Như Hậu | ChatGPT, Gemini | Use Case, thiết kế Mobile, ERD, cơ sở dữ liệu, Recipe-to-Cart và đánh giá hệ thống. |
-| 5 | Nguyễn Thị Hoài Thương | ChatGPT, Gemini, Google Antigravity | Thiết kế Desktop, Backend, cơ sở dữ liệu, xác thực và tích hợp API. |
-| 6 | Dương Thuý Hiền | ChatGPT, Gemini, Google Antigravity | Phân tích website tham khảo, Backend, Hosting, API vận chuyển và chatbot. |
-| 7 | Trần Thị Bảo Ngọc | ChatGPT, Gemini | Phân tích yêu cầu, thiết kế Desktop, ERD, khảo sát và quản lý Issues. |
-| 8 | Vũ Ngọc Minh Thư | ChatGPT, Gemini | Phân tích website tham khảo, đặc tả giao diện quản trị và rà soát UI/UX. |
+| 1 | Siu Đen Ny | ChatGPT, Gemini | Tổng quan hệ thống, thiết kế Mobile, công nghệ sử dụng, tích hợp và hoàn thiện website, nghiên cứu API và tổng hợp Phụ lục H. |
+| 2 | Phạm Hoài Thương | ChatGPT, Gemini | Phương pháp thực hiện, phạm vi nghiên cứu, lựa chọn layout, thiết kế Desktop, đặc tả giao diện quản trị, tích hợp API, kiểm thử và tổng kết kết quả. |
+| 3 | Hồ Gia Bảo | ChatGPT, Gemini, Google Antigravity | Cấu trúc thư mục, giao diện website, chức năng JavaScript, tích hợp hệ thống, triển khai Hosting, thanh toán và hướng dẫn cài đặt, demo. |
+| 4 | Trần Lê Như Hậu | ChatGPT, Gemini | Phân tích yêu cầu, mô tả chức năng, thiết kế Mobile, ERD, cấu trúc bảng dữ liệu, JavaScript, khảo sát, hạn chế và hướng phát triển. |
+| 5 | Nguyễn Thị Hoài Thương | ChatGPT, Gemini, Google Antigravity | Mục tiêu, đối tượng nghiên cứu, layout, thiết kế Desktop, cơ sở dữ liệu, Backend, xử lý nghiệp vụ phía máy chủ, JavaScript và API xác thực. |
+| 6 | Dương Thuý Hiền | ChatGPT, Gemini, Google Antigravity | Phân tích website tương tự, cấu trúc thư mục, cơ sở dữ liệu, Backend, xử lý nghiệp vụ phía máy chủ, Hosting, API vận chuyển và chatbot. |
+| 7 | Trần Thị Bảo Ngọc | ChatGPT, Gemini | Lý do chọn đề tài, yêu cầu chức năng, layout, thiết kế Desktop, ERD, cấu trúc bảng dữ liệu, giao diện website, khảo sát và quản lý Issues. |
+| 8 | Vũ Ngọc Minh Thư | ChatGPT, Gemini | Phân tích website tương tự, giao diện website, đặc tả giao diện quản trị và rà soát, phản hồi giao diện. |
 
-Phạm vi công cụ theo từng thành viên được tổng hợp từ bảng khai báo cuối kỳ và cần được thành viên tương ứng xác nhận trước khi công bố chính thức.
+Phạm vi công cụ trong bảng trên được cập nhật theo Bảng H.1 của báo cáo mới nhất. Google Antigravity được khai báo đối với Hồ Gia Bảo, Nguyễn Thị Hoài Thương và Dương Thuý Hiền; không mở rộng công cụ này sang các thành viên khác nếu Bảng H.1 không ghi nhận.
 
 ---
 
@@ -142,46 +139,32 @@ ChatGPT.
 
 ### Mục đích sử dụng
 
-Hỗ trợ phân tích yêu cầu nghiệp vụ, xác định các chức năng cần thiết và đề xuất phạm vi phát triển website thương mại điện tử BakeMate.
+Hỗ trợ hệ thống hóa mô hình kinh doanh B2C, xác định nhóm người dùng, vấn đề cần giải quyết và các chức năng chính của website BakeMate.
 
 ### Prompt chính (tóm tắt)
 
-Nhóm cung cấp thông tin về mô hình kinh doanh BakeMate, nhóm khách hàng mục tiêu, những khó khăn trong việc chuẩn bị nguyên liệu làm bánh và các website tham khảo.
-
-AI được yêu cầu hỗ trợ xác định:
-
-- Mục tiêu và phạm vi dự án.
-- Các nhóm người dùng.
-- Danh sách chức năng cần thiết.
-- Quy trình nghiệp vụ chính.
-- Yêu cầu phi chức năng.
-- Mức độ ưu tiên của từng chức năng.
-- Rủi ro và giới hạn triển khai.
+Nhóm cung cấp thông tin về đề tài BakeMate, nhu cầu mua nguyên liệu và dụng cụ làm bánh, hành vi tìm kiếm công thức, các website thương mại điện tử tham khảo và định hướng phát triển chức năng mua nguyên liệu theo công thức. AI được yêu cầu hỗ trợ xác định mục tiêu, đối tượng, yêu cầu chức năng, quy trình nghiệp vụ và giới hạn triển khai.
 
 ### Kết quả AI đề xuất
 
-- Đề xuất mô hình người dùng gồm Guest, Customer và Admin.
-- Hệ thống hóa các chức năng thương mại điện tử cơ bản.
-- Đề xuất quy trình mua nguyên liệu theo công thức.
-- Gợi ý chức năng điều chỉnh khẩu phần và tính định lượng.
-- Đề xuất lựa chọn quy cách đóng gói và gợi ý dụng cụ làm bánh.
-- Phân loại các chức năng theo mức độ ưu tiên.
+- Hệ thống hóa mô hình B2C và hành trình mua sắm trực tuyến.
+- Phân nhóm người dùng theo vai trò Guest, Customer, Super Admin, Admin và Staff.
+- Xác định các nhóm chức năng sản phẩm, công thức, giỏ hàng, đặt hàng, quản trị và hỗ trợ khách hàng.
+- Đề xuất làm rõ mối liên kết giữa công thức, nguyên liệu, dụng cụ và sản phẩm thương mại.
+- Nhận diện Smart Recipe-to-Cart là chức năng tạo khác biệt cho BakeMate.
+- Đề xuất xem xét AI Chatbot như một kênh hỗ trợ tư vấn nguyên liệu, dụng cụ và công thức.
 
 ### Phản biện và kiểm chứng
 
-Một số đề xuất chưa làm rõ quy tắc quy đổi định lượng, kiểm tra tồn kho và xử lý các trường hợp đặt hàng không hợp lệ.
-
-Một số chức năng nâng cao có thể vượt quá phạm vi triển khai ban đầu.
+Các đề xuất ban đầu cần được làm rõ về phạm vi quyền hạn của từng vai trò, điều kiện đặt hàng, quy tắc quy đổi định lượng, tồn kho và quy cách đóng gói. Những chức năng có sử dụng dịch vụ bên ngoài cũng cần được phân biệt giữa mức nghiên cứu, xây dựng thành phần tích hợp và trạng thái đã xác minh hoạt động.
 
 ### Quyết định của nhóm
 
-Nhóm lựa chọn Recipe-to-Cart làm chức năng đặc trưng của BakeMate, kết hợp với các nghiệp vụ thương mại điện tử cơ bản.
-
-Các chức năng phức tạp được xem xét triển khai theo tiến độ phát triển của dự án.
+Nhóm lựa chọn mô hình B2C, tập trung vào các nghiệp vụ mua sắm và quản trị cửa hàng. Smart Recipe-to-Cart được xác định là chức năng đặc trưng, kết nối công thức với nguyên liệu, dụng cụ và giỏ hàng. AI Chatbot được đưa vào phạm vi hệ thống với các chế độ phản hồi khác nhau, nhưng mức độ hoạt động của từng dịch vụ AI bên ngoài phải được kiểm tra riêng.
 
 ### Nội dung sinh viên kiểm tra và chỉnh sửa
 
-Rà soát danh sách chức năng, điều chỉnh phạm vi dự án và xác định mức độ ưu tiên dựa trên yêu cầu học phần.
+Đối chiếu mô hình kinh doanh với định hướng phát triển BakeMate; điều chỉnh quy trình nghiệp vụ và mô tả quyền hạn của Customer, Super Admin, Admin và Staff. Rà soát các chức năng theo phạm vi thực tế của website.
 
 ### Người kiểm tra
 
@@ -189,8 +172,9 @@ Siu Đen Ny.
 
 ### Tài liệu đối chiếu
 
-- `REQUIREMENTS.md`
-- Nội dung phân tích nghiệp vụ trong báo cáo.
+- Mục 2.1. Tổng quan về hệ thống BakeMate.
+- Sơ đồ Use Case và quy trình nghiệp vụ.
+- Danh sách yêu cầu chức năng trong báo cáo.
 
 ---
 
@@ -202,50 +186,48 @@ Gemini.
 
 ### Mục đích sử dụng
 
-Đánh giá các yêu cầu do ChatGPT đề xuất, nhận diện những điểm thiếu sót, chưa rõ ràng hoặc vượt quá phạm vi dự án.
+Phản biện các yêu cầu chức năng, kiểm tra tính đầy đủ của tác nhân, luồng nghiệp vụ, điều kiện thực hiện và những trường hợp ngoại lệ trong hệ thống.
 
 ### Prompt chính (tóm tắt)
 
-Nhóm cung cấp mô tả dự án, khách hàng mục tiêu, kết quả tham khảo website và danh sách chức năng được đề xuất.
-
-Gemini được yêu cầu đánh giá tính cần thiết, khả năng triển khai, tính đầy đủ của nghiệp vụ và các rủi ro có thể phát sinh.
+Nhóm cung cấp mô tả mô hình BakeMate, danh sách chức năng dự kiến, nhóm người dùng và các luồng nghiệp vụ chính. Gemini được yêu cầu rà soát tác nhân, Use Case, điều kiện trước và sau khi thực hiện, luồng thay thế, trường hợp ngoại lệ và các yêu cầu có nguy cơ vượt quá phạm vi triển khai.
 
 ### Kết quả AI đề xuất
 
-- Làm rõ công thức quy đổi định lượng theo khẩu phần.
-- Xác định quy tắc lựa chọn quy cách đóng gói.
-- Cho phép bỏ chọn nguyên liệu hoặc dụng cụ đã có sẵn.
-- Bổ sung kiểm tra tồn kho và thông tin đặt hàng.
-- Xem xét các trường hợp dữ liệu không hợp lệ.
-- Làm rõ quyền hạn của các nhóm người dùng.
+- Làm rõ quyền truy cập và chức năng tương ứng với từng vai trò.
+- Rà soát luồng tìm kiếm, xem sản phẩm, xem công thức, thêm sản phẩm vào giỏ và đặt hàng.
+- Bổ sung các trường hợp dữ liệu đầu vào không hợp lệ hoặc sản phẩm không còn đủ tồn kho.
+- Làm rõ nghiệp vụ quản lý đơn hàng, tồn kho, sản phẩm, công thức và nội dung.
+- Xác định các luồng thay thế khi người dùng chưa đăng nhập hoặc dịch vụ tích hợp không khả dụng.
+- Kiểm tra sự nhất quán giữa đặc tả chức năng và hành vi thực tế của website.
 
 ### Phản biện và kiểm chứng
 
-Các đề xuất cần được đánh giá dựa trên mục tiêu của BakeMate, thời gian thực hiện và khả năng triển khai của nhóm.
+Không phải mọi đề xuất mở rộng đều cần triển khai trong phạm vi đồ án. Các luồng nghiệp vụ phải phù hợp với chức năng đã xây dựng, phân quyền thực tế và dữ liệu của hệ thống. Đặc biệt, không được mô tả một dịch vụ API hoặc chức năng quản trị là hoàn thiện nếu chưa có mã nguồn và kết quả kiểm tra tương ứng.
 
 ### Quyết định của nhóm
 
-Nhóm giữ lại những chức năng trực tiếp phục vụ quy trình mua hàng theo công thức.
-
-COD được xác định là phương thức thanh toán cơ bản trong giai đoạn đầu. Các phương thức thanh toán và dịch vụ tích hợp khác được xem xét theo tiến độ thực hiện.
+Nhóm điều chỉnh Use Case và đặc tả chức năng theo các vai trò thực tế của BakeMate. Những chức năng chưa hoàn thiện hoặc chưa có đủ minh chứng được ghi nhận là giới hạn, không trình bày như kết quả đã nghiệm thu.
 
 ### Nội dung sinh viên kiểm tra và chỉnh sửa
 
-Điều chỉnh yêu cầu chức năng, bổ sung các điều kiện xử lý nghiệp vụ và hoàn thiện phạm vi phát triển.
+Rà soát, điều chỉnh tác nhân, điều kiện thực hiện, luồng chính, luồng thay thế và ngoại lệ theo yêu cầu nghiệp vụ, đối tượng sử dụng và hành vi thực tế của hệ thống.
 
 ### Người kiểm tra
 
-Trần Thị Bảo Ngọc.
+Trần Thị Bảo Ngọc và Trần Lê Như Hậu.
 
 ### Tài liệu đối chiếu
 
-- `REQUIREMENTS.md`
-- Danh sách yêu cầu chức năng.
-- Sơ đồ và quy trình nghiệp vụ.
+- Mục 2.3. Phân tích yêu cầu chức năng.
+- Mục 2.4. Mô tả chức năng website.
+- Sơ đồ Use Case và đặc tả nghiệp vụ.
 
 ---
 
 # 5. GIAI ĐOẠN 2 – THIẾT KẾ VÀ PHÁT TRIỂN GIAO DIỆN
+
+Các bản ghi trong giai đoạn này mô tả quá trình tham khảo và hoàn thiện giao diện ban đầu. Những trang HTML, CSS và thành phần giao diện được nhắc đến trong các lần sử dụng AI là tư liệu của giai đoạn phát triển trước; không được hiểu là cấu trúc triển khai cuối cùng của website. Ở phiên bản báo cáo mới, giao diện được tổ chức theo các nhóm người dùng Guest/Customer, Admin và Staff, thiết kế trên Figma cho Desktop và Mobile, sau đó được hiện thực hóa trong hệ thống PHP theo kiến trúc MVC.
 
 ## AI-003. Lập kế hoạch triển khai giao diện
 
@@ -590,103 +572,69 @@ Trần Thị Bảo Ngọc.
 
 # 6. GIAI ĐOẠN 3 – PHÁT TRIỂN CHỨC NĂNG JAVASCRIPT
 
-## AI-015. Mở rộng danh mục sản phẩm, giỏ hàng và Blog
+## AI-015. Hoàn thiện tương tác sản phẩm, giỏ hàng và Smart Recipe-to-Cart
 
 ### Công cụ AI
 
-Google Antigravity (Antigravity Agent sử dụng Gemini).
+ChatGPT, Gemini và Google Antigravity.
 
 ### Mục đích sử dụng
 
-Hỗ trợ rà soát và hoàn thiện một số chức năng JavaScript sau giai đoạn xây dựng giao diện tĩnh, bao gồm danh mục sản phẩm, giỏ hàng và nội dung Blog.
+Hỗ trợ giải thích, rà soát và hoàn thiện các tương tác phía giao diện liên quan đến danh mục sản phẩm, tìm kiếm, lọc, giỏ hàng, nội dung công thức và nghiệp vụ Smart Recipe-to-Cart. Google Antigravity được sử dụng bổ trợ trong việc đọc mã nguồn và gợi ý vị trí có thể phát sinh lỗi theo nhiệm vụ kỹ thuật được khai báo.
 
 ### Prompt chính (tóm tắt)
 
-Nhóm yêu cầu giữ nguyên kiến trúc Vanilla JavaScript và CSS hiện có, không chuyển sang Bootstrap 5.
-
-Nội dung yêu cầu bao gồm:
-
-- Mở rộng danh mục lên 21 sản phẩm.
-- Chuẩn hóa ba nhóm danh mục sản phẩm.
-- Bổ sung hình ảnh sản phẩm.
-- Rà soát khóa lưu trữ `bakemate_cart`.
-- Bổ sung thuộc tính `recipeGroupId`.
-- Hoàn thiện trang Blog.
-- Bổ sung mã giảm giá `CHAOBANMOI`.
-- Rà soát luồng đặt hàng COD.
-- Cập nhật tài liệu kiểm thử.
+Nhóm yêu cầu AI xem xét mã nguồn và logic tương tác hiện có, tập trung vào việc kiểm tra dữ liệu đầu vào, điều kiện xử lý, kết quả cập nhật trên giao diện và sự phối hợp với Backend. Nội dung hỗ trợ bao gồm tìm kiếm, lọc sản phẩm, cập nhật giỏ hàng, nhóm sản phẩm theo công thức, thay đổi khẩu phần và hiển thị kết quả tính toán. Yêu cầu không tự ý thay đổi kiến trúc hoặc bổ sung nghiệp vụ ngoài phạm vi đã thống nhất.
 
 ### Kết quả hỗ trợ được ghi nhận
 
-Theo nhật ký Buổi 3, Antigravity hỗ trợ đề xuất và thực hiện các thay đổi liên quan đến:
-
-- Cập nhật dữ liệu 21 sản phẩm trong `js/products.js`.
-- Chuẩn hóa ba nhóm danh mục: Nguyên liệu, Dụng cụ, Phụ kiện và Đóng gói.
-- Tổ chức bộ 63 hình ảnh sản phẩm.
-- Cập nhật `js/storage.js`.
-- Cập nhật `js/search-filter.js`.
-- Cập nhật `js/product-detail.js`.
-- Cập nhật `js/cart.js`.
-- Bổ sung cơ chế phân nhóm sản phẩm theo `recipeGroupId`.
-- Xử lý áp dụng và hủy mã giảm giá.
-- Bổ sung `blog.html` và `js/blog.js`.
-- Hỗ trợ liên kết công thức với giỏ hàng.
-
-### Ghi nhận về hình ảnh sản phẩm
-
-Bộ hình ảnh sản phẩm trong giai đoạn này bao gồm ảnh sản phẩm thực tế, một số hình ảnh do AI tạo và hình ảnh minh họa được kết xuất bằng công cụ đồ họa cục bộ.
-
-Những hình ảnh này được sử dụng làm tài nguyên hiển thị sản phẩm trong website mô phỏng, không được xem là ảnh chụp minh chứng kiểm thử hoặc bằng chứng về hàng hóa thực tế.
+- Tham khảo cách tổ chức logic tìm kiếm và lọc sản phẩm.
+- Hỗ trợ giải thích các thao tác cập nhật số lượng, thêm và xóa sản phẩm trong giỏ hàng.
+- Tham khảo cách liên kết sản phẩm trong cùng một combo công thức thông qua `recipe_group_id`.
+- Hỗ trợ rà soát quá trình điều chỉnh khẩu phần và tính lại định lượng nguyên liệu.
+- Tham khảo cách kiểm tra quy cách đóng gói, số lượng cần mua và dữ liệu tồn kho.
+- Hỗ trợ xem xét việc đánh dấu nguyên liệu người dùng đã có thông qua chức năng tủ nguyên liệu.
+- Gợi ý hướng kiểm tra lỗi tương tác và cập nhật giao diện sau khi nhận phản hồi từ máy chủ.
 
 ### Phản biện và kiểm chứng
 
-- Không chuyển sang Bootstrap 5 vì có thể gây xung đột với hệ thống CSS hiện có.
-- Kiểm tra sự thống nhất giữa dữ liệu sản phẩm và hình ảnh.
-- Rà soát logic lưu trữ giỏ hàng.
-- Kiểm tra cách nhóm sản phẩm theo công thức.
-- Kiểm tra điều kiện áp dụng mã giảm giá.
-- Đối chiếu các chức năng với phạm vi yêu cầu Buổi 3.
+- Kết quả tính toán phải được đối chiếu với định lượng gốc, số khẩu phần, đơn vị đo và quy cách đóng gói.
+- Không mặc nhiên chấp nhận kết quả AI nếu chưa kiểm tra số lượng sản phẩm, lượng dư, giá bán và tồn kho.
+- Các sản phẩm được thêm từ cùng công thức phải được phân nhóm đúng, không ảnh hưởng đến sản phẩm mua riêng lẻ.
+- Cần kiểm tra dữ liệu đầu vào không hợp lệ và các trường hợp sản phẩm hết hàng.
+- Google Antigravity chỉ hỗ trợ đọc mã và gợi ý vị trí lỗi; thành viên phụ trách vẫn phải hiểu, chỉnh sửa và chạy thử mã nguồn.
 
 ### Quyết định của nhóm
 
-Giữ kiến trúc Vanilla JavaScript và CSS hiện có, lựa chọn các thay đổi phù hợp với cấu trúc dự án.
-
-Những thay đổi do Antigravity hỗ trợ cần được rà soát, điều chỉnh và kiểm thử trước khi ghi nhận là chức năng hoàn thành.
+Nhóm giữ nguyên kiến trúc và quy tắc nghiệp vụ đã thống nhất, sử dụng các đề xuất phù hợp để rà soát chức năng. Smart Recipe-to-Cart được kiểm tra theo các bước điều chỉnh khẩu phần, quy đổi định lượng, lựa chọn quy cách đóng gói và thêm sản phẩm theo nhóm công thức.
 
 ### Nội dung sinh viên kiểm tra và chỉnh sửa
 
-- Rà soát cấu trúc mã nguồn được thay đổi.
-- Kiểm tra dữ liệu và đường dẫn ảnh sản phẩm.
-- Kiểm tra các điều kiện xử lý giỏ hàng.
-- Đối chiếu chức năng Blog và Recipe-to-Cart.
-- Kiểm tra khả năng hiển thị trên các thiết bị.
-- Rà soát tài liệu kiểm thử trước khi cập nhật.
+- Kiểm tra logic tìm kiếm, lọc và cập nhật sản phẩm.
+- Rà soát công thức tính định lượng theo khẩu phần.
+- Kiểm tra đơn vị đo, quy cách đóng gói, số lượng cần mua và tồn kho.
+- Đối chiếu dữ liệu giỏ hàng và mã nhóm công thức.
+- Chạy thử các chức năng và kiểm tra phản hồi trên giao diện.
+- Rà soát thay đổi mã nguồn trước khi tích hợp.
 
 ### Người kiểm tra
 
 - Hồ Gia Bảo.
-- Trần Thị Bảo Ngọc.
-- Phạm Hoài Thương.
+- Trần Lê Như Hậu.
+- Nguyễn Thị Hoài Thương.
 
 ### Tài liệu đối chiếu
 
-- `js/products.js`
-- `js/storage.js`
-- `js/search-filter.js`
-- `js/product-detail.js`
-- `js/cart.js`
-- `js/blog.js`
-- `blog.html`
-- `docs/test-report.md`
-- Thư mục hình ảnh sản phẩm.
+- Mục 4.4. Xây dựng chức năng bằng JavaScript.
+- Mã nguồn RecipeController, RecipeModel và các thành phần tính toán liên quan.
+- Dữ liệu công thức, nguyên liệu, biến thể sản phẩm và giỏ hàng.
+- Kết quả kiểm thử Smart Recipe-to-Cart.
 
 ---
 
 # 7. GIAI ĐOẠN 4 – PHÁT TRIỂN FULL-STACK VÀ HOÀN THIỆN HỆ THỐNG
 
-Các nội dung dưới đây được tổng hợp theo nhiệm vụ cuối kỳ và Phụ lục H của báo cáo BakeMate.
-
-Khác với các bản ghi AI-001 đến AI-015, đây là bản tổng hợp phạm vi hỗ trợ theo nhóm công việc, không phải bản ghi nguyên văn từng phiên hội thoại AI. Thành viên phụ trách cần đối chiếu với lịch sử sử dụng và minh chứng tương ứng.
+Các nội dung dưới đây được tổng hợp theo nhiệm vụ trong Bảng H.1 của báo cáo BakeMate mới nhất. Đây là bản tổng hợp phạm vi hỗ trợ theo nhiệm vụ, không phải bản xuất nguyên văn từng phiên hội thoại AI. Những kết quả kiểm thử, trạng thái API và minh chứng được mô tả theo báo cáo; không suy rộng từ kết quả mô phỏng sang hoạt động thực tế trên Hosting.
 
 ## 7.1. Phân tích nghiệp vụ và hoàn thiện yêu cầu hệ thống
 
@@ -694,20 +642,27 @@ Khác với các bản ghi AI-001 đến AI-015, đây là bản tổng hợp ph
 
 **Phạm vi hỗ trợ:**
 
-- Tham khảo cách hoàn thiện mô hình kinh doanh B2C.
-- Hệ thống hóa các nhóm người dùng.
-- Tham khảo quy trình mua sản phẩm riêng lẻ và mua theo công thức.
-- Gợi ý các luồng nghiệp vụ và trường hợp ngoại lệ.
-- Làm rõ chức năng quản trị.
+- Hệ thống hóa mô hình kinh doanh B2C và quy trình hoạt động của BakeMate.
+- Phân loại các nhóm người dùng Guest, Customer, Super Admin, Admin và Staff.
+- Tham khảo cách xác định tác nhân, Use Case, luồng chính, luồng thay thế và ngoại lệ.
+- Hỗ trợ mô tả chức năng khách hàng, quản trị và nghiệp vụ Recipe-to-Cart.
+- Rà soát mối liên hệ giữa yêu cầu chức năng và quy trình nghiệp vụ.
 
 **Nội dung sinh viên phụ trách kiểm tra:**
 
-- Đối chiếu yêu cầu với chức năng website.
-- Rà soát Use Case và quy trình nghiệp vụ.
-- Điều chỉnh phạm vi quyền hạn của Customer, Super Admin, Admin và Staff.
-- Kiểm tra tính phù hợp của các yêu cầu với hệ thống thực tế.
+- Đối chiếu mô hình kinh doanh với định hướng phát triển BakeMate.
+- Rà soát quyền hạn và chức năng của từng vai trò.
+- Chỉnh sửa Use Case theo yêu cầu nghiệp vụ và hành vi thực tế.
+- Kiểm tra điều kiện thực hiện, dữ liệu đầu vào và kết quả của từng chức năng.
+- Loại bỏ những yêu cầu chưa thuộc phạm vi triển khai.
 
-**Tài liệu đối chiếu:** Chương 2, sơ đồ Use Case và tài liệu yêu cầu.
+**Thành viên liên quan:**
+
+- Siu Đen Ny.
+- Trần Lê Như Hậu.
+- Trần Thị Bảo Ngọc.
+
+**Tài liệu đối chiếu:** Mục 2.1, 2.3 và 2.4; sơ đồ Use Case và đặc tả chức năng.
 
 ---
 
@@ -717,50 +672,59 @@ Khác với các bản ghi AI-001 đến AI-015, đây là bản tổng hợp ph
 
 **Phạm vi hỗ trợ:**
 
-- Tham khảo phương án tổ chức bố cục.
-- Gợi ý phân cấp thông tin.
-- Tham khảo cách bố trí thành phần giao diện.
-- Đề xuất tiêu chí đánh giá UI/UX.
-- Tham khảo nguyên tắc thiết kế responsive.
+- Tham khảo tiêu chí lựa chọn layout và phân chia khu vực hiển thị.
+- Gợi ý cách phân cấp thông tin và tổ chức thành phần giao diện.
+- Tham khảo bố cục Desktop và Mobile.
+- Hỗ trợ rà soát luồng mua sắm, điều hướng và tính nhất quán giữa các màn hình.
+- Gợi ý cấu trúc Dashboard và các nhóm chức năng dành cho Super Admin, Admin và Staff.
 
 **Nội dung sinh viên phụ trách kiểm tra:**
 
-- Trực tiếp xây dựng và chỉnh sửa thiết kế trên Figma.
-- Lựa chọn màu sắc, kiểu chữ và thành phần giao diện.
-- Rà soát luồng thao tác trên Desktop và Mobile.
-- Đối chiếu thiết kế với website đã hiện thực hóa.
-- Điều chỉnh các thành phần chưa nhất quán.
+- Trực tiếp thiết kế và chỉnh sửa giao diện trên Figma.
+- Đánh giá bố cục theo yêu cầu chức năng, đặc điểm khách hàng và nhận diện BakeMate.
+- Kiểm tra tính nhất quán giữa các màn hình Desktop và Mobile.
+- Rà soát đặc tả giao diện quản trị theo quyền hạn thực tế của từng vai trò.
+- Đối chiếu bản thiết kế với giao diện website sau khi hiện thực hóa.
 
-**Tài liệu đối chiếu:** Figma, Chương 3 và hình ảnh giao diện.
+**Thành viên liên quan:**
+
+- Siu Đen Ny.
+- Phạm Hoài Thương.
+- Trần Lê Như Hậu.
+- Nguyễn Thị Hoài Thương.
+- Trần Thị Bảo Ngọc.
+- Vũ Ngọc Minh Thư.
+
+**Tài liệu đối chiếu:** Mục 3.1, 3.2.1, 3.2.2; file Figma và ảnh giao diện.
 
 ---
 
 ## 7.3. Tổ chức kiến trúc MVC và Backend
 
-**Công cụ khai báo:** ChatGPT, Gemini, Google Antigravity.
+**Công cụ khai báo:** ChatGPT, Gemini; Google Antigravity hỗ trợ một số nhiệm vụ rà soát mã nguồn của Nguyễn Thị Hoài Thương.
 
 **Phạm vi hỗ trợ:**
 
-- Tham khảo phương pháp tổ chức kiến trúc MVC.
-- Giải thích vai trò của Model, View và Controller.
-- Tham khảo cơ chế định tuyến và xử lý yêu cầu.
-- Google Antigravity hỗ trợ tra cứu cấu trúc thư mục và rà soát một số đoạn mã liên quan.
+- Tham khảo phương pháp tổ chức kiến trúc Model-View-Controller (MVC).
+- Giải thích vai trò của Model, View, Controller và Routes.
+- Hỗ trợ diễn giải luồng tiếp nhận yêu cầu, xử lý dữ liệu và trả kết quả.
+- Tham khảo cách kết nối Backend với MariaDB.
+- Google Antigravity hỗ trợ tra cứu thành phần mã nguồn và rà soát một số đoạn xử lý PHP theo nhiệm vụ được khai báo.
 
 **Nội dung sinh viên phụ trách kiểm tra:**
 
-- Đối chiếu kiến trúc với cấu trúc repository.
-- Kiểm tra mối liên hệ giữa các thành phần MVC.
-- Rà soát logic tiếp nhận và xử lý yêu cầu.
-- Điều chỉnh mã nguồn theo quy ước của dự án.
-- Kiểm tra sự phối hợp giữa Frontend và Backend.
+- Đối chiếu cấu trúc MVC với repository và mã nguồn PHP.
+- Kiểm tra mối liên hệ giữa Controller, Model, View và các thành phần xử lý.
+- Rà soát dữ liệu đầu vào, điều kiện nghiệp vụ và phản hồi từ máy chủ.
+- Kiểm tra sự phối hợp giữa Frontend, Backend và cơ sở dữ liệu.
+- Chỉnh sửa mô tả theo kiến trúc thực tế, không áp dụng nguyên trạng cấu trúc mẫu do AI đề xuất.
 
 **Thành viên liên quan:**
 
-- Hồ Gia Bảo.
 - Nguyễn Thị Hoài Thương.
 - Dương Thuý Hiền.
 
-**Tài liệu đối chiếu:** Mục 4.1, mục 4.2 và mã nguồn PHP.
+**Tài liệu đối chiếu:** Mục 4.1.1, 4.2.4, 4.2.5 và mã nguồn PHP.
 
 ---
 
@@ -770,53 +734,61 @@ Khác với các bản ghi AI-001 đến AI-015, đây là bản tổng hợp ph
 
 **Phạm vi hỗ trợ:**
 
-- Tham khảo phương pháp xác định thực thể và thuộc tính.
-- Giải thích khóa chính và khóa ngoại.
-- Tham khảo quan hệ giữa các bảng dữ liệu.
-- Gợi ý phương pháp trình bày sơ đồ ERD.
+- Hệ thống hóa vai trò của cơ sở dữ liệu trong website thương mại điện tử.
+- Tham khảo cách xác định thực thể, thuộc tính và mối quan hệ.
+- Giải thích khóa chính, khóa ngoại và cấu trúc các bảng.
+- Gợi ý cách trình bày sơ đồ ERD.
+- Hỗ trợ diễn giải nhóm dữ liệu sản phẩm, biến thể, công thức, nguyên liệu, giỏ hàng, đơn hàng và tài khoản.
 
 **Nội dung sinh viên phụ trách kiểm tra:**
 
-- Rà soát thực thể và thuộc tính.
-- Đối chiếu sơ đồ ERD với cấu trúc SQL.
-- Kiểm tra mối quan hệ giữa sản phẩm, công thức và nguyên liệu.
-- Kiểm tra dữ liệu giỏ hàng, khách hàng và đơn hàng.
-- Điều chỉnh các nội dung mô tả chưa phù hợp.
+- Đối chiếu mô tả với hệ quản trị MariaDB.
+- Kiểm tra sơ đồ ERD với cấu trúc dữ liệu thực tế.
+- Kiểm tra tên trường, kiểu dữ liệu, khóa và quan hệ dựa trên tệp SQL.
+- Rà soát sự nhất quán giữa dữ liệu công thức, nguyên liệu, sản phẩm và giỏ hàng.
+- Điều chỉnh những mô tả chưa phù hợp với cấu trúc cơ sở dữ liệu.
 
 **Thành viên liên quan:**
 
-- Trần Lê Như Hậu.
-- Trần Thị Bảo Ngọc.
 - Nguyễn Thị Hoài Thương.
 - Dương Thuý Hiền.
+- Trần Lê Như Hậu.
+- Trần Thị Bảo Ngọc.
 
-**Tài liệu đối chiếu:** Sơ đồ ERD, tệp SQL và mục 4.2.
+**Tài liệu đối chiếu:** Mục 4.2.1, 4.2.2, 4.2.3; sơ đồ ERD, tệp SQL và cấu trúc MariaDB.
 
 ---
 
 ## 7.5. Hoàn thiện chức năng Recipe-to-Cart
 
-**Công cụ khai báo:** ChatGPT, Gemini.
+**Công cụ khai báo:** ChatGPT, Gemini; Google Antigravity hỗ trợ rà soát mã nguồn trong nhiệm vụ JavaScript của Hồ Gia Bảo.
 
 **Phạm vi hỗ trợ:**
 
-- Tham khảo logic quy đổi định lượng.
-- Tham khảo phương pháp lựa chọn quy cách đóng gói.
-- Gợi ý các trường hợp ngoại lệ.
-- Giải thích logic liên kết nguyên liệu với sản phẩm.
+- Tham khảo logic điều chỉnh khẩu phần và quy đổi định lượng nguyên liệu.
+- Giải thích cách lựa chọn quy cách đóng gói.
+- Tham khảo cách kiểm tra tồn kho và số lượng sản phẩm cần mua.
+- Hỗ trợ diễn giải chức năng tủ nguyên liệu (Pantry Memory).
+- Tham khảo cách nhóm các sản phẩm được thêm từ cùng công thức vào giỏ hàng.
 
 **Nội dung sinh viên phụ trách kiểm tra:**
 
-- Kiểm tra định lượng nguyên liệu tiêu chuẩn.
-- Rà soát công thức tính theo khẩu phần.
-- Kiểm tra đơn vị đo và quy cách đóng gói.
-- Kiểm tra số lượng sản phẩm cần mua.
-- Rà soát cơ chế bỏ chọn nguyên liệu hoặc dụng cụ.
-- Đối chiếu tổng chi phí và dữ liệu giỏ hàng.
+- Kiểm tra công thức quy đổi khẩu phần trong khoảng giá trị được hệ thống cho phép.
+- Rà soát đơn vị đo và định lượng nguyên liệu.
+- Đối chiếu kết quả lựa chọn quy cách đóng gói với dữ liệu biến thể và tồn kho.
+- Kiểm tra nguyên liệu người dùng đánh dấu đã có được loại trừ phù hợp.
+- Kiểm tra mã nhóm `recipe_group_id` khi thêm combo vào giỏ hàng.
+- Đối chiếu tổng chi phí và dữ liệu giỏ hàng với kết quả tính toán.
 
-**Thành viên liên quan:** Hồ Gia Bảo, Trần Lê Như Hậu.
+**Thành viên liên quan:**
 
-**Tài liệu đối chiếu:** Mã nguồn Recipe-to-Cart, dữ liệu sản phẩm và công thức.
+- Hồ Gia Bảo.
+- Trần Lê Như Hậu.
+- Nguyễn Thị Hoài Thương.
+
+**Tài liệu đối chiếu:** Mục 4.4, RecipeController, RecipeModel, RecipeEntity, IngredientPackagingCalculator, ToolPackagingCalculator và dữ liệu cơ sở dữ liệu.
+
+**Giới hạn cần ghi nhận:** Hệ thống ưu tiên quy cách đóng gói được quản trị viên cấu hình thông qua các thuộc tính liên quan. Báo cáo nêu rằng hệ thống chưa tự động chuyển sang một quy cách khác cùng đơn vị đo khi quy cách đã chỉ định không đáp ứng; đây là hướng có thể tiếp tục mở rộng.
 
 ---
 
@@ -826,49 +798,53 @@ Khác với các bản ghi AI-001 đến AI-015, đây là bản tổng hợp ph
 
 **Phạm vi hỗ trợ:**
 
-- Tham khảo tài liệu kỹ thuật của các phương thức thanh toán.
-- Tìm hiểu cơ chế VietQR và VNPay Sandbox.
-- Tham khảo quy trình tiếp nhận phản hồi giao dịch.
-- Gợi ý cách xử lý trường hợp giao dịch không thành công.
+- Tham khảo tài liệu kỹ thuật của VietQR và VNPay Sandbox.
+- Tìm hiểu cách khởi tạo thông tin thanh toán và tiếp nhận phản hồi giao dịch.
+- Tham khảo phương thức đối soát giao dịch qua Casso và SePay.
+- Gợi ý cách xử lý trạng thái giao dịch, lỗi xác thực và trường hợp dịch vụ không khả dụng.
 
 **Nội dung sinh viên phụ trách kiểm tra:**
 
-- Đối chiếu tài liệu nhà cung cấp.
-- Rà soát giá trị đơn hàng và trạng thái thanh toán.
-- Kiểm tra điều kiện xử lý giao dịch.
-- Phân biệt kiểm thử mô phỏng và giao dịch thực tế.
+- Đối chiếu tài liệu nhà cung cấp với mã nguồn.
+- Kiểm tra giá trị đơn hàng và điều kiện xử lý giao dịch.
+- Rà soát phản hồi, trạng thái đơn hàng và dữ liệu thanh toán.
+- Phân biệt giao diện hiển thị/demo, adapter kiểm thử mô phỏng và giao dịch thực tế.
+- Không kết luận thanh toán trực tuyến thành công nếu chưa có minh chứng giao dịch tương ứng.
 
 **Thành viên liên quan:** Hồ Gia Bảo.
 
-**Tài liệu đối chiếu:** Mã nguồn thanh toán, tài liệu tích hợp API và mục 4.7.
+**Tài liệu đối chiếu:** Mục 4.7, mã nguồn thanh toán, tài liệu VietQR, VNPay Sandbox, Casso và SePay.
 
-**Giới hạn:** Việc có mã nguồn tích hợp hoặc giao diện thanh toán không đồng nghĩa giao dịch qua nhà cung cấp đã được xác nhận thành công.
+**Giới hạn:** Báo cáo ghi nhận luồng COD đã được kiểm tra trên Hosting. VietQR ở trạng thái hiển thị/demo; VNPay, Casso và SePay chủ yếu được kiểm tra qua adapter mô phỏng, chưa có bằng chứng giao dịch thật trên Hosting.
 
 ---
 
 ## 7.7. Tích hợp xác thực tài khoản và dịch vụ bảo mật
 
-**Công cụ khai báo:** ChatGPT, Gemini.
+**Công cụ khai báo:** ChatGPT, Gemini, Google Antigravity.
 
 **Phạm vi hỗ trợ:**
 
+- Tìm hiểu Provinces Open API.
 - Tham khảo Google OAuth 2.0.
-- Tìm hiểu PHPMailer và SMTP.
-- Tham khảo cơ chế xác thực OTP.
-- Nghiên cứu Cloudflare Turnstile.
-- Gợi ý cách xử lý lỗi xác thực.
+- Hỗ trợ nghiên cứu PHPMailer và SMTP.
+- Tham khảo cơ chế gửi và xác minh OTP.
+- Tìm hiểu Cloudflare Turnstile.
+- Google Antigravity hỗ trợ tra cứu và rà soát một số thành phần mã nguồn liên quan đến Backend.
 
 **Nội dung sinh viên phụ trách kiểm tra:**
 
-- Đối chiếu thông tin kỹ thuật với tài liệu chính thức.
-- Rà soát điều kiện xác thực.
-- Kiểm tra quy trình gửi OTP.
-- Kiểm tra phản hồi xác thực.
-- Phân biệt các dịch vụ đã xác minh hoạt động và chưa hoàn tất.
+- Đối chiếu tài liệu kỹ thuật của từng nhà cung cấp.
+- Kiểm tra điều kiện xác thực và dữ liệu phản hồi.
+- Rà soát quy trình đăng ký, đăng nhập và quên mật khẩu.
+- Kiểm tra cơ chế gửi OTP và xác minh chống bot.
+- Phân biệt kết quả kiểm thử adapter với hoạt động đầu cuối trên Hosting.
 
 **Thành viên liên quan:** Nguyễn Thị Hoài Thương.
 
-**Tài liệu đối chiếu:** Mã nguồn xác thực, tài liệu API và minh chứng kiểm tra trên Hosting.
+**Tài liệu đối chiếu:** Mục 4.2.5 và 4.7; mã nguồn xác thực, tài liệu nhà cung cấp và bảng kết quả kiểm thử.
+
+**Giới hạn:** Báo cáo ghi nhận adapter OTP 4/4 PASS, adapter Google OAuth 11/11 PASS và adapter Turnstile 8/8 PASS trong môi trường kiểm thử tương ứng. Các kết quả này không tự động chứng minh email thật đã được gửi ổn định, đăng nhập Google đã hoạt động trên Hosting hoặc Turnstile đã được cấu hình đầy đủ trên môi trường triển khai.
 
 ---
 
@@ -878,22 +854,25 @@ Khác với các bản ghi AI-001 đến AI-015, đây là bản tổng hợp ph
 
 **Phạm vi hỗ trợ:**
 
-- Tham khảo GHN Express API.
-- Tìm hiểu cơ chế tiếp nhận và xử lý yêu cầu.
-- Tham khảo phương thức điều phối chatbot.
-- Gợi ý cách xử lý khi dịch vụ bên ngoài không khả dụng.
-- Tham khảo phương án tra cứu dữ liệu nội bộ.
+- Tham khảo tài liệu GHN Express API.
+- Tìm hiểu phương thức tính phí, tạo vận đơn và theo dõi giao hàng.
+- Hỗ trợ diễn giải lớp xử lý vận chuyển nội bộ.
+- Tham khảo cách điều phối chatbot giữa dữ liệu nội bộ, Hugging Face và Google Gemini.
+- Gợi ý xử lý lỗi, giới hạn sử dụng và trường hợp dịch vụ bên ngoài không khả dụng.
 
 **Nội dung sinh viên phụ trách kiểm tra:**
 
-- Đối chiếu thông tin theo tài liệu kỹ thuật.
-- Rà soát dữ liệu gửi và nhận.
-- Kiểm tra trạng thái tích hợp.
-- Phân biệt phản hồi tra cứu nội bộ và phản hồi từ API AI bên ngoài.
+- Đối chiếu nội dung với tài liệu API và mã nguồn.
+- Kiểm tra dữ liệu gửi, dữ liệu nhận và trạng thái tích hợp.
+- Phân biệt lớp ShippingService nội bộ với kết nối trực tiếp GHN Express API.
+- Kiểm tra phản hồi `local_catalog` và phân biệt với phản hồi từ mô hình AI bên ngoài.
+- Không kết luận Gemini hoặc Hugging Face đã phản hồi thành công trên Hosting nếu chưa có minh chứng.
 
 **Thành viên liên quan:** Dương Thuý Hiền.
 
-**Tài liệu đối chiếu:** Mục 4.7, mã nguồn dịch vụ và tài liệu kiểm thử.
+**Tài liệu đối chiếu:** Mục 4.7, mã nguồn dịch vụ vận chuyển, ChatbotService và bảng tổng hợp trạng thái API.
+
+**Giới hạn:** Báo cáo ghi nhận hệ thống đang sử dụng lớp ShippingService nội bộ và chưa xác nhận kết nối trực tiếp GHN Express API để tạo vận đơn. Chatbot đã có phản hồi từ dữ liệu nội bộ trên Hosting; cuộc gọi thực tế đến Gemini API và Hugging Face chưa được xác minh.
 
 ---
 
@@ -903,18 +882,18 @@ Khác với các bản ghi AI-001 đến AI-015, đây là bản tổng hợp ph
 
 **Phạm vi hỗ trợ:**
 
-- Tham khảo quy trình cấu hình Hosting.
-- Tìm hiểu cách kết nối cơ sở dữ liệu MariaDB.
-- Tham khảo cách quản lý biến môi trường.
-- Google Antigravity hỗ trợ rà soát mã nguồn và nhận diện một số vấn đề kỹ thuật.
+- Tham khảo cấu hình Hosting và kết nối MariaDB.
+- Tìm hiểu cách quản lý biến môi trường.
+- Hỗ trợ rà soát đường dẫn, quyền truy cập và cấu hình triển khai.
+- Google Antigravity hỗ trợ nhận diện nguyên nhân của một số lỗi kỹ thuật trong quá trình triển khai.
 
 **Nội dung sinh viên phụ trách kiểm tra:**
 
-- Kiểm tra cấu hình môi trường.
-- Rà soát đường dẫn và quyền truy cập.
-- Kiểm tra kết nối cơ sở dữ liệu.
-- Đối chiếu kết quả vận hành trên website.
-- Rà soát các lỗi phát sinh trong quá trình triển khai.
+- Kiểm tra thông tin cấu hình và đường dẫn.
+- Rà soát kết nối cơ sở dữ liệu.
+- Kiểm tra khả năng truy cập website trên Hosting.
+- Đối chiếu chức năng thực tế với trạng thái ghi nhận trong báo cáo.
+- Bảo vệ API Key, Secret Key, mật khẩu và thông tin xác thực.
 
 **Thành viên liên quan:**
 
@@ -926,7 +905,7 @@ Khác với các bản ghi AI-001 đến AI-015, đây là bản tổng hợp ph
 - Mục 4.6.
 - Pull Request #156.
 - Hồ sơ minh chứng triển khai alwaysdata.
-- Kết quả kiểm tra Hosting ngày 09/12/2026.
+- Kết quả kiểm tra Hosting ngày 08–09/12/2026.
 
 ---
 
@@ -937,21 +916,24 @@ Khác với các bản ghi AI-001 đến AI-015, đây là bản tổng hợp ph
 **Phạm vi hỗ trợ:**
 
 - Tham khảo cách xây dựng Test Case.
-- Gợi ý dữ liệu đầu vào và kết quả mong đợi.
-- Nhận diện các trường hợp ngoại lệ.
-- Tham khảo cách tổ chức báo cáo kiểm thử.
+- Gợi ý dữ liệu đầu vào, kết quả mong đợi và trường hợp ngoại lệ.
+- Hỗ trợ phân nhóm kiểm thử theo Customer, Staff, Admin và các chức năng đặc trưng.
+- Tham khảo cách trình bày kết quả kiểm thử theo môi trường.
 
 **Nội dung sinh viên phụ trách kiểm tra:**
 
-- Xác định điều kiện kiểm thử.
-- Rà soát kịch bản kiểm thử.
+- Xác định điều kiện và môi trường kiểm thử.
 - Thực hiện thao tác trên website.
 - Đối chiếu kết quả thực tế với kết quả mong đợi.
-- Ghi nhận lỗi và các vấn đề cần hoàn thiện.
+- Ghi nhận đúng trạng thái PASS, FAIL, CHƯA ĐẠT hoặc CHƯA RÕ.
+- Không cộng kết quả QA cô lập vào kết quả kiểm thử Hosting.
+- Không đánh dấu PASS chỉ dựa trên ảnh chụp giao diện.
 
 **Thành viên liên quan:** Phạm Hoài Thương và các thành viên phụ trách chức năng tương ứng.
 
-**Tài liệu đối chiếu:** Mục 4.8, bảng Test Case, Issues và hình ảnh minh chứng.
+**Tài liệu đối chiếu:** Mục 4.8, bảng Test Case, Issues và ảnh minh chứng.
+
+**Kết quả cần lưu ý:** Báo cáo ghi nhận 9 trường hợp kiểm thử phía khách hàng trên Hosting; C01–C06 và C08 đạt, C07 chưa đạt do thiếu cấu hình Secret Key Turnstile, C09 chưa rõ về hiển thị giao diện bản đồ. Ở nhóm Staff/Admin, các trường hợp S01–S04 và A01–A03 có kết quả đạt; A04 ghi nhận lỗi giao diện bộ lọc ngày trên Dashboard Admin. Những kết quả này phải được giữ đúng theo môi trường và phạm vi thao tác đã kiểm tra.
 
 ---
 
@@ -962,17 +944,17 @@ Khác với các bản ghi AI-001 đến AI-015, đây là bản tổng hợp ph
 **Phạm vi hỗ trợ:**
 
 - Tham khảo cách xây dựng câu hỏi khảo sát.
-- Gợi ý phân nhóm nội dung phản hồi.
-- Tham khảo tiêu chí đánh giá trải nghiệm.
-- Hỗ trợ tổ chức nội dung đề xuất cải tiến.
+- Gợi ý cách phân nhóm phản hồi.
+- Hỗ trợ tổ chức tiêu chí đánh giá giao diện, khả năng điều hướng và trải nghiệm mua sắm.
+- Tham khảo cách xác định các vấn đề cần cải tiến.
 
 **Nội dung sinh viên phụ trách kiểm tra:**
 
-- Rà soát câu hỏi theo mục tiêu khảo sát.
-- Kiểm tra tính phù hợp của biểu mẫu.
-- Tổng hợp dữ liệu phản hồi thực tế.
-- Đối chiếu nhận định với dữ liệu thu thập được.
-- Xác định các vấn đề cần cải tiến.
+- Điều chỉnh biểu mẫu theo mục tiêu nghiên cứu.
+- Kiểm tra dữ liệu phản hồi thu thập được.
+- Đối chiếu nhận định và đề xuất cải tiến với dữ liệu thực tế.
+- Phân biệt người đã trực tiếp truy cập website với người chỉ đánh giá dựa trên hình ảnh giao diện.
+- Không sử dụng AI để tạo người tham gia hoặc dữ liệu khảo sát giả.
 
 **Thành viên liên quan:**
 
@@ -981,7 +963,7 @@ Khác với các bản ghi AI-001 đến AI-015, đây là bản tổng hợp ph
 
 **Tài liệu đối chiếu:** Mục 4.9, biểu mẫu khảo sát và dữ liệu phản hồi.
 
-**Giới hạn:** AI không được sử dụng để tạo người tham gia khảo sát, phản hồi hoặc dữ liệu khảo sát giả.
+**Giới hạn:** Báo cáo ghi nhận 54 người tham gia; trong đó 22 người từng truy cập website, còn 32 người đánh giá dựa trên hình ảnh giao diện. Vì vậy, kết quả phản ánh cảm nhận trong phạm vi mẫu khảo sát, không thay thế kiểm thử chức năng và không đại diện cho toàn bộ khách hàng mục tiêu.
 
 ---
 
@@ -991,32 +973,39 @@ Khác với các bản ghi AI-001 đến AI-015, đây là bản tổng hợp ph
 
 **Phạm vi hỗ trợ:**
 
-- Tham khảo phương án tổ chức nội dung.
-- Rà soát thuật ngữ chuyên ngành.
-- Hỗ trợ biên tập văn phong.
-- Tham khảo cách trình bày kết quả.
-- Gợi ý cấu trúc hướng dẫn sử dụng và nhật ký AI.
+- Tham khảo cách tổ chức nội dung báo cáo.
+- Rà soát thuật ngữ chuyên ngành và sự thống nhất giữa các chương.
+- Hỗ trợ biên tập lời cảm ơn, lời mở đầu và nội dung tổng kết.
+- Hỗ trợ biên tập kịch bản demo và tài liệu tham khảo.
+- Gợi ý cấu trúc hướng dẫn cài đặt, vận hành và trình bày minh chứng.
 
 **Nội dung sinh viên phụ trách kiểm tra:**
 
-- Đối chiếu báo cáo với kết quả thực hiện.
-- Kiểm tra sự nhất quán giữa các chương.
-- Rà soát hình ảnh và bảng biểu.
-- Kiểm tra nguồn tài liệu tham khảo.
-- Điều chỉnh các nhận định chưa có căn cứ.
-- Rà soát phạm vi đóng góp của từng thành viên.
+- Đối chiếu báo cáo với chức năng và trạng thái triển khai thực tế.
+- Kiểm tra số liệu, hình ảnh, bảng biểu và nguồn tài liệu.
+- Rà soát các nhận định về API, Hosting, kiểm thử và khảo sát.
+- Kiểm tra kịch bản demo theo chức năng thực tế.
+- Đối chiếu hướng dẫn cài đặt với môi trường dự án.
+- Xác nhận phạm vi sử dụng AI của từng thành viên.
 
-**Thành viên liên quan:** Toàn bộ thành viên Nhóm 03.
+**Thành viên liên quan:**
 
-**Tài liệu đối chiếu:** Báo cáo cuối kỳ, README và Phụ lục H.
+- Siu Đen Ny: tổng hợp Phụ lục H và nhật ký AI.
+- Phạm Hoài Thương: kịch bản demo, tài liệu tham khảo và kết quả đạt được.
+- Hồ Gia Bảo: hướng dẫn cài đặt, vận hành và minh chứng mã nguồn.
+- Dương Thuý Hiền: kịch bản demo và tài liệu tham khảo.
+- Nguyễn Thị Hoài Thương: lời cảm ơn và lời mở đầu.
+- Các thành viên còn lại: rà soát nội dung thuộc phần việc được phân công.
+
+**Tài liệu đối chiếu:** Báo cáo cuối kỳ, README, tài liệu cài đặt, repository và Phụ lục H.
 
 ---
 
 # 8. TỔNG HỢP PHẠM VI SỬ DỤNG AI THEO THÀNH VIÊN
 
-Phần này tổng hợp 62 mục nhiệm vụ tương ứng với nội dung khai báo trong Phụ lục H của báo cáo.
+Phần này tổng hợp 62 mục nhiệm vụ tương ứng với nội dung khai báo trong Bảng H.1 của báo cáo mới nhất. Các nhiệm vụ được nhóm theo từng thành viên để thuận tiện đối chiếu với phạm vi công việc được phân công.
 
-Mỗi dòng thể hiện một nhiệm vụ chuyên môn, không mặc nhiên đại diện cho một lần sử dụng AI riêng biệt.
+Mỗi dòng thể hiện một nhiệm vụ có sử dụng AI hỗ trợ, không mặc nhiên đại diện cho một phiên hội thoại AI độc lập. Công cụ được ghi nhận theo Bảng H.1; việc sử dụng Google Antigravity chỉ được gán cho những thành viên và nhiệm vụ có khai báo tương ứng.
 
 ## 8.1. Siu Đen Ny
 
@@ -1024,12 +1013,12 @@ Mỗi dòng thể hiện một nhiệm vụ chuyên môn, không mặc nhiên đ
 
 | Mã | Mục báo cáo hoặc nhiệm vụ | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
 |---|---|---|---|
-| H01 | 2.1. Tổng quan hệ thống | Tham khảo mô hình B2C và quy trình nghiệp vụ. | Điều chỉnh mô hình, đối tượng sử dụng và quyền hạn. |
-| H02 | 3.2.2. Thiết kế Mobile | Gợi ý bố cục và luồng thao tác. | Thiết kế, chỉnh sửa Figma và rà soát điều hướng. |
-| H03 | 4.1.2. Các công nghệ sử dụng | Giải thích vai trò của các công nghệ. | Đối chiếu với công nghệ và mã nguồn thực tế. |
-| H04 | 4.5. Tích hợp website | Tham khảo tiêu chí rà soát giao diện. | Kiểm tra liên kết và hiển thị đa thiết bị. |
-| H05 | 4.7. Tích hợp API | Tham khảo vai trò, giới hạn và rủi ro API. | Đối chiếu tài liệu kỹ thuật và trạng thái tích hợp. |
-| H06 | Phụ lục H | Gợi ý cấu trúc khai báo AI. | Tổng hợp nội dung theo nhiệm vụ từng thành viên. |
+| H01 | 2.1. Tổng quan về hệ thống BakeMate | Hệ thống hóa mô hình kinh doanh B2C, đối tượng sử dụng và quy trình hoạt động. | Đối chiếu mô hình với định hướng BakeMate; chỉnh sửa quy trình nghiệp vụ và quyền hạn Customer, Super Admin, Admin, Staff. |
+| H02 | 3.2.2. Thiết kế giao diện Mobile | Tham khảo bố cục, phân cấp thông tin và luồng thao tác trên thiết bị di động. | Trực tiếp thiết kế, chỉnh sửa Figma; kiểm tra tính nhất quán giữa màn hình và luồng mua sắm. |
+| H03 | 4.1.2. Các công nghệ sử dụng | Giải thích đặc điểm, vai trò và sự phối hợp giữa HTML5, CSS3, JavaScript, PHP và MariaDB. | Đối chiếu với công nghệ thực tế; điều chỉnh thuật ngữ và loại bỏ thông tin không phù hợp. |
+| H04 | 4.5. Tích hợp và hoàn thiện website | Tham khảo phương pháp kiểm tra liên kết, đồng bộ giao diện và khả năng tương thích đa thiết bị. | Kiểm tra liên kết, điều hướng, bố cục và khả năng hiển thị; ghi nhận vấn đề cần điều chỉnh. |
+| H05 | 4.7. Tích hợp API và các dịch vụ bên thứ ba | Hệ thống hóa vai trò, ưu điểm, hạn chế, rủi ro và khả năng mở rộng của dịch vụ tích hợp. | Đối chiếu tài liệu kỹ thuật và minh chứng; điều chỉnh nội dung theo trạng thái hoạt động thực tế. |
+| H06 | Phụ lục H. Khai báo sử dụng AI | Tham khảo cấu trúc bảng khai báo, phạm vi hỗ trợ và phương pháp kiểm chứng kết quả AI. | Đối chiếu bảng phân công, rà soát nội dung khai báo và tổng hợp thông tin sử dụng AI của từng thành viên. |
 
 ---
 
@@ -1039,15 +1028,15 @@ Mỗi dòng thể hiện một nhiệm vụ chuyên môn, không mặc nhiên đ
 
 | Mã | Mục báo cáo hoặc nhiệm vụ | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
 |---|---|---|---|
-| H07 | 1.4. Phương pháp thực hiện | Tham khảo cách tổ chức phương pháp nghiên cứu. | Điều chỉnh theo quy trình thực hiện của nhóm. |
-| H08 | 1.5. Phạm vi nghiên cứu | Gợi ý cách xác định giới hạn đề tài. | Đối chiếu phạm vi với chức năng thực tế. |
-| H09 | 3.1. Lựa chọn layout | Tham khảo tiêu chí lựa chọn bố cục. | Đánh giá và lựa chọn phương án phù hợp. |
-| H10 | 3.2.1. Thiết kế Desktop | Gợi ý bố cục giao diện. | Rà soát thiết kế trên Figma. |
-| H11 | Đặc tả giao diện quản trị | Hệ thống hóa nhóm chức năng quản trị. | Kiểm tra chức năng và phạm vi quyền hạn. |
-| H12 | 4.7. Tích hợp API | Giải thích quy trình kết nối và bảo mật. | Đối chiếu tài liệu và minh chứng tích hợp. |
-| H13 | 4.8. Kiểm thử website | Gợi ý Test Case và trường hợp ngoại lệ. | Rà soát thao tác và kết quả kiểm thử. |
-| H14 | 5.1. Kết quả đạt được | Tham khảo cách tổ chức nội dung tổng kết. | Đối chiếu với kết quả thực hiện. |
-| H15 | Demo và tài liệu tham khảo | Hỗ trợ biên tập kịch bản và trích dẫn. | Kiểm tra chức năng demo và tài liệu gốc. |
+| H07 | 1.4. Phương pháp thực hiện | Hỗ trợ tổ chức nội dung về phương pháp thu thập thông tin, phân tích nghiệp vụ, thiết kế và kiểm thử. | Rà soát trình tự thực hiện và điều chỉnh theo các giai đoạn phát triển thực tế. |
+| H08 | 1.5. Phạm vi nghiên cứu | Tham khảo cách xác định giới hạn nội dung, đối tượng, thời gian và phạm vi kỹ thuật. | Đối chiếu phạm vi nghiên cứu với chức năng và công nghệ triển khai; điều chỉnh nội dung chưa thống nhất. |
+| H09 | 3.1. Phân tích và lựa chọn layout | Gợi ý tiêu chí lựa chọn bố cục, tổ chức thông tin và phân chia khu vực chức năng. | Đánh giá, lựa chọn phương án dựa trên yêu cầu nghiệp vụ, khách hàng mục tiêu và nhận diện BakeMate. |
+| H10 | 3.2.1. Thiết kế giao diện Desktop | Tham khảo cách tổ chức bố cục Desktop và tiêu chí đánh giá giao diện người dùng. | Rà soát Figma, điều chỉnh bố cục và kiểm tra tính nhất quán của các thành phần. |
+| H11 | Đặc tả giao diện quản trị | Hệ thống hóa chức năng và luồng thao tác của Super Admin, Admin và Staff. | Chỉnh sửa đặc tả theo giao diện, chức năng và phạm vi quyền hạn thực tế. |
+| H12 | 4.7. Tích hợp API và các dịch vụ bên thứ ba | Giải thích kiến trúc tích hợp, phương thức kết nối, xác thực, phản hồi và bảo mật API. | Kiểm tra tài liệu nhà cung cấp, đối chiếu mã nguồn và minh chứng; điều chỉnh trạng thái tích hợp. |
+| H13 | 4.8. Kiểm thử website | Gợi ý xây dựng Test Case, dữ liệu đầu vào, kết quả mong đợi và trường hợp ngoại lệ. | Rà soát kịch bản, đối chiếu kết quả thực tế và điều chỉnh đánh giá dựa trên minh chứng. |
+| H14 | 5.1. Kết quả đạt được | Hỗ trợ tổ chức nội dung tổng kết kết quả nghiên cứu, thiết kế và phát triển hệ thống. | Đối chiếu với mục tiêu, chức năng đã triển khai và kết quả kiểm thử; loại bỏ nhận định chưa có căn cứ. |
+| H15 | Kịch bản demo và tài liệu tham khảo | Hỗ trợ biên tập nội dung trình diễn website và chuẩn hóa hình thức trích dẫn. | Điều chỉnh kịch bản theo chức năng thực tế; kiểm tra tài liệu gốc và định dạng APA 7. |
 
 ---
 
@@ -1057,13 +1046,13 @@ Mỗi dòng thể hiện một nhiệm vụ chuyên môn, không mặc nhiên đ
 
 | Mã | Mục báo cáo hoặc nhiệm vụ | Công cụ AI | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
 |---|---|---|---|---|
-| H16 | 4.1.1. Cấu trúc thư mục | ChatGPT, Gemini | Tham khảo cách tổ chức mã nguồn. | Đối chiếu cấu trúc repository. |
-| H17 | 4.3. Xây dựng giao diện | ChatGPT, Gemini, Antigravity | Tham khảo mã nguồn và rà soát lỗi hiển thị. | Kiểm tra, điều chỉnh mã và giao diện. |
-| H18 | 4.4. Chức năng JavaScript | ChatGPT, Gemini, Antigravity | Tham khảo thuật toán, giải thích mã, hỗ trợ phát triển chức năng và xác định lỗi. | Rà soát logic, điều chỉnh mã nguồn và chạy thử. |
-| H19 | 4.5. Tích hợp website | ChatGPT, Gemini, Antigravity | Tham khảo xử lý lỗi tích hợp và tra cứu mã liên quan. | Kiểm tra kết nối Frontend–Backend. |
-| H20 | 4.6. Hosting | ChatGPT, Gemini | Tham khảo cấu hình và xử lý lỗi môi trường. | Kiểm tra cấu hình và vận hành website. |
-| H21 | Tích hợp thanh toán | ChatGPT, Gemini | Tham khảo VietQR và VNPay Sandbox. | Rà soát logic giao dịch và trạng thái thanh toán. |
-| H22 | Hướng dẫn cài đặt | ChatGPT, Gemini | Gợi ý cấu trúc tài liệu hướng dẫn. | Kiểm tra thông tin cấu hình và cách vận hành. |
+| H16 | 4.1.1. Cấu trúc thư mục và mã nguồn | ChatGPT, Gemini | Tham khảo phương pháp tổ chức thư mục, phân chia tệp và giải thích vai trò các thành phần mã nguồn. | Đối chiếu cây thư mục với repository; điều chỉnh mô tả theo cấu trúc thực tế. |
+| H17 | 4.3. Xây dựng giao diện website | ChatGPT, Gemini, Google Antigravity | Tham khảo mã HTML, CSS, JavaScript; rà soát cấu trúc mã nguồn và nhận diện một số lỗi hiển thị. | Chỉnh sửa mã theo Figma và cấu trúc dự án; kiểm tra kết quả hiển thị, tương tác trước khi tích hợp. |
+| H18 | 4.4. Xây dựng chức năng bằng JavaScript | ChatGPT, Gemini, Google Antigravity | Tham khảo thuật toán, giải thích mã, phương án debug và refactor; gợi ý vị trí lỗi. | Kiểm tra logic tìm kiếm, lọc, giỏ hàng và Recipe-to-Cart; rà soát dữ liệu, công thức tính toán và chạy thử. |
+| H19 | 4.5. Tích hợp và hoàn thiện website | ChatGPT, Gemini, Google Antigravity | Tham khảo xử lý lỗi liên kết, đồng bộ giao diện và kết nối chức năng; rà soát các tệp mã nguồn liên quan. | Kiểm tra phối hợp Frontend–Backend, liên kết trang và thay đổi mã trước khi cập nhật GitHub. |
+| H20 | 4.6. Triển khai website và thiết lập Hosting | ChatGPT, Gemini, Google Antigravity | Hỗ trợ tìm hiểu cấu hình Hosting, kết nối MariaDB, biến môi trường và nhận diện nguyên nhân lỗi. | Kiểm tra cấu hình, đường dẫn, kết nối cơ sở dữ liệu và kết quả vận hành trên Hosting. |
+| H21 | Tích hợp chức năng thanh toán | ChatGPT, Gemini | Nghiên cứu phương thức kết nối VietQR, VNPay Sandbox và xử lý dữ liệu phản hồi giao dịch. | Đối chiếu tài liệu kỹ thuật, logic xử lý đơn hàng và phân biệt mô phỏng với giao dịch thực tế. |
+| H22 | Phụ lục. Hướng dẫn cài đặt và demo | ChatGPT, Gemini | Hỗ trợ tổ chức tài liệu hướng dẫn cài đặt, vận hành và trình bày minh chứng mã nguồn. | Rà soát hướng dẫn theo môi trường dự án; kiểm tra đường dẫn, cấu hình và tài liệu đính kèm. |
 
 ---
 
@@ -1073,15 +1062,15 @@ Mỗi dòng thể hiện một nhiệm vụ chuyên môn, không mặc nhiên đ
 
 | Mã | Mục báo cáo hoặc nhiệm vụ | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
 |---|---|---|---|
-| H23 | 2.3. Phân tích yêu cầu | Tham khảo Use Case và luồng nghiệp vụ. | Điều chỉnh tác nhân, điều kiện và luồng xử lý. |
-| H24 | 2.4. Mô tả chức năng | Hệ thống hóa các chức năng website. | Rà soát chức năng và quy tắc nghiệp vụ. |
-| H25 | 3.2.2. Thiết kế Mobile | Gợi ý bố cục màn hình nhỏ. | Chỉnh sửa thiết kế và luồng điều hướng. |
-| H26 | 4.2.2. Sơ đồ ERD | Giải thích thực thể và mối quan hệ. | Kiểm tra sơ đồ và cấu trúc dữ liệu. |
-| H27 | 4.2.3. Cấu trúc bảng dữ liệu | Tham khảo thuộc tính và khóa dữ liệu. | Đối chiếu với tệp SQL. |
-| H28 | 4.4. Chức năng JavaScript | Tham khảo logic Recipe-to-Cart. | Kiểm tra định lượng và quy cách đóng gói. |
-| H29 | 4.9. Khảo sát | Gợi ý câu hỏi và tiêu chí đánh giá. | Rà soát biểu mẫu và phản hồi thực tế. |
-| H30 | 5.2. Hạn chế | Tham khảo tiêu chí xác định hạn chế. | Đối chiếu với trạng thái hệ thống. |
-| H31 | 5.3. Hướng phát triển | Tham khảo phương án cải tiến. | Lựa chọn định hướng phù hợp. |
+| H23 | 2.3. Phân tích yêu cầu chức năng | Hỗ trợ xác định tác nhân, xây dựng Use Case, phân tích luồng chính, luồng thay thế và ngoại lệ. | Rà soát Use Case theo yêu cầu nghiệp vụ, đối tượng sử dụng và hành vi thực tế của hệ thống. |
+| H24 | 2.4. Mô tả chức năng website | Hệ thống hóa chức năng khách hàng, quản trị viên và nghiệp vụ Recipe-to-Cart. | Kiểm tra mô tả chức năng, điều kiện thực hiện và quy tắc nghiệp vụ. |
+| H25 | 3.2.2. Thiết kế giao diện Mobile | Tham khảo cách tổ chức bố cục màn hình nhỏ, thành phần giao diện và thao tác mua sắm. | Trực tiếp thiết kế, chỉnh sửa Figma; kiểm tra tính nhất quán giữa các màn hình. |
+| H26 | 4.2.2. Sơ đồ ERD tổng thể | Hỗ trợ giải thích thực thể, mối quan hệ và phương pháp tổ chức dữ liệu. | Đối chiếu ERD với dữ liệu sản phẩm, công thức, nguyên liệu, giỏ hàng và đơn hàng. |
+| H27 | 4.2.3. Cấu trúc các bảng dữ liệu | Gợi ý cách mô tả thuộc tính, kiểu dữ liệu, khóa chính, khóa ngoại và quan hệ giữa bảng. | Kiểm tra tên trường, kiểu dữ liệu, khóa và quan hệ dựa trên tệp SQL. |
+| H28 | 4.4. Xây dựng chức năng bằng JavaScript | Tham khảo logic quy đổi khẩu phần, định lượng nguyên liệu và quy cách đóng gói. | Rà soát công thức tính, đơn vị đo, số lượng cần mua và trường hợp ngoại lệ của Recipe-to-Cart. |
+| H29 | 4.9. Khảo sát và đánh giá trải nghiệm người dùng | Gợi ý câu hỏi khảo sát, phân nhóm phản hồi và phương pháp xác định yêu cầu cải tiến. | Điều chỉnh biểu mẫu theo mục tiêu nghiên cứu; đối chiếu nhận định với dữ liệu phản hồi thực tế. |
+| H30 | 5.2. Hạn chế của hệ thống | Hỗ trợ xác định tiêu chí đánh giá hạn chế về chức năng, kỹ thuật và trải nghiệm. | Đối chiếu với trạng thái triển khai, kết quả kiểm thử và các vấn đề ghi nhận. |
+| H31 | 5.3. Hướng phát triển | Tham khảo phương án mở rộng chức năng, nâng cao hiệu suất và cải thiện trải nghiệm người dùng. | Lựa chọn hướng phát triển phù hợp với hạn chế, kiến trúc và khả năng mở rộng của BakeMate. |
 
 ---
 
@@ -1091,16 +1080,16 @@ Mỗi dòng thể hiện một nhiệm vụ chuyên môn, không mặc nhiên đ
 
 | Mã | Mục báo cáo hoặc nhiệm vụ | Công cụ AI | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
 |---|---|---|---|---|
-| H32 | 1.2. Mục tiêu nghiên cứu | ChatGPT, Gemini | Hỗ trợ diễn đạt mục tiêu. | Điều chỉnh theo phạm vi dự án. |
-| H33 | 1.3. Đối tượng nghiên cứu | ChatGPT, Gemini | Gợi ý cách phân loại đối tượng. | Rà soát các nhóm người dùng và nghiệp vụ. |
-| H34 | 3.1. Lựa chọn layout | ChatGPT, Gemini | Tham khảo cách tổ chức bố cục. | Đánh giá phương án thiết kế. |
-| H35 | 3.2.1. Thiết kế Desktop | ChatGPT, Gemini | Gợi ý thành phần giao diện. | Rà soát, chỉnh sửa Figma. |
-| H36 | 4.2.1. Tổng quan cơ sở dữ liệu | ChatGPT, Gemini | Giải thích phương thức lưu trữ dữ liệu. | Đối chiếu với MariaDB. |
-| H37 | 4.2.4. Cấu trúc Backend | ChatGPT, Gemini, Antigravity | Giải thích MVC và hỗ trợ tra cứu mã nguồn. | Kiểm tra cấu trúc Model, View, Controller và Routes. |
-| H38 | 4.2.5. Nghiệp vụ phía máy chủ | ChatGPT, Gemini, Antigravity | Tham khảo logic xử lý và rà soát mã PHP. | Kiểm tra dữ liệu đầu vào và điều kiện nghiệp vụ. |
-| H39 | 4.4. Chức năng JavaScript | ChatGPT, Gemini | Tham khảo xử lý tương tác. | Rà soát điều kiện xử lý và phản hồi. |
-| H40 | API và xác thực tài khoản | ChatGPT, Gemini | Tham khảo OTP, OAuth, SMTP và Turnstile. | Kiểm tra tài liệu và trạng thái xác thực. |
-| H41 | Lời cảm ơn và lời mở đầu | ChatGPT, Gemini | Hỗ trợ biên tập câu chữ. | Chỉnh sửa theo nội dung thực tế của đồ án. |
+| H32 | 1.2. Mục tiêu nghiên cứu | ChatGPT, Gemini | Hỗ trợ diễn đạt mục tiêu tổng quát, mục tiêu cụ thể và định hướng phát triển đề tài. | Điều chỉnh mục tiêu theo phạm vi nghiên cứu và chức năng thực tế của BakeMate. |
+| H33 | 1.3. Đối tượng nghiên cứu | ChatGPT, Gemini | Gợi ý phân loại nhóm người dùng, nghiệp vụ và thành phần hệ thống. | Đối chiếu đối tượng với vai trò, chức năng và quy trình nghiệp vụ của website. |
+| H34 | 3.1. Phân tích và lựa chọn layout | ChatGPT, Gemini | Tham khảo phương án bố cục, phân cấp thông tin và lựa chọn thành phần giao diện. | Đánh giá bố cục theo yêu cầu chức năng, nhận diện và khách hàng mục tiêu. |
+| H35 | 3.2.1. Thiết kế giao diện Desktop | ChatGPT, Gemini | Tham khảo bố cục, thành phần giao diện và luồng tương tác trên máy tính. | Trực tiếp thiết kế, rà soát và chỉnh sửa Figma; kiểm tra tính nhất quán giữa các màn hình. |
+| H36 | 4.2.1. Tổng quan cơ sở dữ liệu | ChatGPT, Gemini | Giải thích vai trò cơ sở dữ liệu, phương thức lưu trữ, truy xuất và kết nối dữ liệu. | Đối chiếu với MariaDB, cấu trúc dữ liệu và phương thức kết nối của dự án. |
+| H37 | 4.2.4. Xây dựng cấu trúc Backend | ChatGPT, Gemini, Google Antigravity | Giải thích kiến trúc MVC; hỗ trợ tra cứu và xác định các thành phần mã nguồn liên quan. | Đối chiếu Model, View, Controller, Routes với mã PHP; điều chỉnh mô tả kiến trúc. |
+| H38 | 4.2.5. Xử lý nghiệp vụ phía máy chủ | ChatGPT, Gemini, Google Antigravity | Tham khảo phương án xử lý dữ liệu, xác thực, kiểm tra điều kiện nghiệp vụ và rà soát mã PHP. | Kiểm tra dữ liệu đầu vào, phản hồi Backend và logic nghiệp vụ. |
+| H39 | 4.4. Xây dựng chức năng bằng JavaScript | ChatGPT, Gemini | Tham khảo cách kiểm tra dữ liệu đầu vào, xử lý tương tác và cập nhật giao diện. | Rà soát điều kiện xử lý, thông báo lỗi và phản hồi khi người dùng thao tác. |
+| H40 | Nghiên cứu API và xác thực tài khoản | ChatGPT, Gemini | Tìm hiểu Provinces Open API, Google OAuth 2.0, PHPMailer, SMTP và Cloudflare Turnstile. | Đối chiếu tài liệu kỹ thuật, minh chứng xác thực và trạng thái triển khai của từng dịch vụ. |
+| H41 | Lời cảm ơn và lời mở đầu | ChatGPT, Gemini | Hỗ trợ biên tập câu chữ, tổ chức nội dung giới thiệu và bố cục trình bày. | Chỉnh sửa văn phong, kiểm tra tên đề tài, mục tiêu và phạm vi triển khai thực tế. |
 
 ---
 
@@ -1110,14 +1099,14 @@ Mỗi dòng thể hiện một nhiệm vụ chuyên môn, không mặc nhiên đ
 
 | Mã | Mục báo cáo hoặc nhiệm vụ | Công cụ AI | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
 |---|---|---|---|---|
-| H42 | 2.2. Phân tích website tương tự | ChatGPT, Gemini | Gợi ý tiêu chí phân tích và so sánh. | Đối chiếu với website tham khảo. |
-| H43 | 4.1.1. Cấu trúc thư mục | ChatGPT, Gemini, Antigravity | Giải thích và hỗ trợ tra cứu mã nguồn. | Kiểm tra cấu trúc repository. |
-| H44 | 4.2.1. Tổng quan cơ sở dữ liệu | ChatGPT, Gemini | Tham khảo kiến thức lưu trữ dữ liệu. | Đối chiếu với cấu trúc MariaDB. |
-| H45 | 4.2.4. Cấu trúc Backend | ChatGPT, Gemini | Tham khảo kiến trúc MVC. | Kiểm tra thành phần Backend. |
-| H46 | 4.2.5. Nghiệp vụ phía máy chủ | ChatGPT, Gemini | Giải thích quy trình xử lý yêu cầu. | Rà soát logic và dữ liệu nghiệp vụ. |
-| H47 | 4.6. Triển khai Hosting | ChatGPT, Gemini, Antigravity | Tham khảo cấu hình và nhận diện lỗi kỹ thuật. | Kiểm tra cấu hình và kết nối cơ sở dữ liệu. |
-| H48 | API vận chuyển và chatbot | ChatGPT, Gemini | Tham khảo tài liệu API và phương thức xử lý. | Đối chiếu trạng thái hoạt động của dịch vụ. |
-| H49 | Demo và tài liệu tham khảo | ChatGPT, Gemini | Hỗ trợ biên tập tài liệu. | Kiểm tra nội dung demo và nguồn tham khảo. |
+| H42 | 2.2. Phân tích các website thương mại điện tử tương tự | ChatGPT, Gemini | Xây dựng tiêu chí so sánh giao diện, chức năng, ưu điểm, hạn chế và đặc điểm có thể áp dụng. | Đối chiếu website tham khảo; điều chỉnh đề xuất theo mô hình BakeMate. |
+| H43 | 4.1.1. Cấu trúc thư mục và mã nguồn | ChatGPT, Gemini, Google Antigravity | Giải thích vai trò thành phần hệ thống; hỗ trợ tra cứu cấu trúc thư mục và mối liên hệ giữa các tệp. | Kiểm tra cây thư mục, tệp mã nguồn trên GitHub và chỉnh mô tả theo cấu trúc thực tế. |
+| H44 | 4.2.1. Tổng quan cơ sở dữ liệu | ChatGPT, Gemini | Hệ thống hóa kiến thức về tổ chức, lưu trữ và truy xuất dữ liệu trong website thương mại điện tử. | Đối chiếu với MariaDB và cấu trúc dữ liệu sử dụng trong BakeMate. |
+| H45 | 4.2.4. Xây dựng cấu trúc Backend | ChatGPT, Gemini | Tham khảo tổ chức kiến trúc MVC, phân chia thành phần xử lý và kết nối cơ sở dữ liệu. | Rà soát mô tả với mã PHP, Controller, Model và thành phần xử lý liên quan. |
+| H46 | 4.2.5. Xử lý nghiệp vụ phía máy chủ | ChatGPT, Gemini | Giải thích quy trình tiếp nhận yêu cầu, xử lý dữ liệu, trả phản hồi và ngoại lệ. | Đối chiếu mô tả với quy trình xử lý và điều kiện nghiệp vụ thực tế. |
+| H47 | 4.6. Triển khai website và thiết lập Hosting | ChatGPT, Gemini, Google Antigravity | Tham khảo cấu hình Hosting, kết nối MariaDB, biến môi trường và nhận diện nguyên nhân lỗi. | Kiểm tra cấu hình, đường dẫn, kết nối cơ sở dữ liệu và kết quả vận hành trên Hosting. |
+| H48 | Nghiên cứu API vận chuyển và chatbot | ChatGPT, Gemini | Tìm hiểu GHN Express API, phương thức điều phối chatbot, xử lý phản hồi và trường hợp dịch vụ không khả dụng. | Đối chiếu tài liệu API; phân biệt tra cứu nội bộ với phản hồi từ dịch vụ AI bên ngoài. |
+| H49 | Kịch bản demo và tài liệu tham khảo | ChatGPT, Gemini | Hỗ trợ biên tập nội dung trình diễn website, rà soát lập luận và hình thức trích dẫn. | Đối chiếu kịch bản demo với chức năng đã triển khai; kiểm tra tài liệu gốc và chỉnh sửa nội dung tham khảo. |
 
 ---
 
@@ -1127,15 +1116,15 @@ Mỗi dòng thể hiện một nhiệm vụ chuyên môn, không mặc nhiên đ
 
 | Mã | Mục báo cáo hoặc nhiệm vụ | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
 |---|---|---|---|
-| H50 | 1.1. Lý do chọn đề tài | Hệ thống hóa bối cảnh và vấn đề thực tiễn. | Kiểm tra nguồn và điều chỉnh lập luận. |
-| H51 | 2.3. Phân tích yêu cầu | Tham khảo Use Case. | Rà soát các luồng nghiệp vụ. |
-| H52 | 3.1. Lựa chọn layout | Gợi ý tiêu chí lựa chọn bố cục. | Đánh giá phương án thiết kế. |
-| H53 | 3.2.1. Thiết kế Desktop | Tham khảo bố cục và phân cấp thông tin. | Chỉnh sửa giao diện trên Figma. |
-| H54 | 4.2.2. Sơ đồ ERD | Giải thích thực thể và mối quan hệ. | Đối chiếu với cấu trúc dữ liệu. |
-| H55 | 4.2.3. Cấu trúc bảng dữ liệu | Tham khảo cách trình bày thuộc tính. | Kiểm tra trường dữ liệu và khóa. |
-| H56 | 4.3. Xây dựng giao diện | Hỗ trợ tổ chức nội dung mô tả. | Đối chiếu với giao diện thực tế. |
-| H57 | 4.9. Khảo sát | Tham khảo câu hỏi và cách phân nhóm phản hồi. | Kiểm tra biểu mẫu và dữ liệu thực tế. |
-| H58 | Quản lý Issues | Hỗ trợ diễn đạt nội dung mô tả lỗi. | Đối chiếu Issues với vấn đề được ghi nhận. |
+| H50 | 1.1. Lý do chọn đề tài | Hệ thống hóa bối cảnh thương mại điện tử và khó khăn trong việc mua nguyên liệu, dụng cụ làm bánh. | Kiểm tra số liệu theo tài liệu gốc; chỉnh lập luận theo vấn đề thực tiễn và giá trị BakeMate hướng đến. |
+| H51 | 2.3. Phân tích yêu cầu chức năng | Gợi ý xác định tác nhân, xây dựng Use Case và phân tích luồng nghiệp vụ. | Rà soát, điều chỉnh Use Case theo chức năng, yêu cầu và phạm vi hoạt động thực tế. |
+| H52 | 3.1. Phân tích và lựa chọn layout | Tham khảo tiêu chí lựa chọn bố cục, phân chia khu vực hiển thị và tổ chức nội dung. | Đánh giá bố cục theo nhu cầu người dùng, yêu cầu nghiệp vụ và nhận diện BakeMate. |
+| H53 | 3.2.1. Thiết kế giao diện Desktop | Gợi ý tổ chức thành phần giao diện và phân cấp thông tin trên màn hình máy tính. | Trực tiếp thiết kế, rà soát Figma và đối chiếu với giao diện website tương ứng. |
+| H54 | 4.2.2. Sơ đồ ERD tổng thể | Giải thích thực thể, thuộc tính và mối quan hệ giữa các nhóm dữ liệu. | Đối chiếu ERD với cấu trúc dữ liệu, quy trình nghiệp vụ và tính nhất quán giữa thực thể. |
+| H55 | 4.2.3. Cấu trúc các bảng dữ liệu | Tham khảo cách trình bày thuộc tính, kiểu dữ liệu, khóa chính và khóa ngoại. | Kiểm tra tên trường, kiểu dữ liệu, khóa và quan hệ dựa trên tệp SQL. |
+| H56 | 4.3. Xây dựng giao diện website | Hỗ trợ tổ chức nội dung mô tả trang, thành phần giao diện và quá trình hiện thực hóa website. | Đối chiếu với Figma, website và ảnh minh chứng; chỉnh sửa mô tả chưa khớp. |
+| H57 | 4.9. Khảo sát và đánh giá trải nghiệm người dùng | Gợi ý câu hỏi về thói quen mua sắm, khó khăn và phương pháp phân nhóm phản hồi. | Điều chỉnh biểu mẫu; đối chiếu nhận định, đề xuất cải tiến với dữ liệu thực tế. |
+| H58 | Quản lý Issues | Hỗ trợ diễn đạt nội dung mô tả lỗi, phân loại vấn đề và yêu cầu cải tiến hệ thống. | Đối chiếu Issues với lỗi hoặc yêu cầu thay đổi đã ghi nhận; điều chỉnh mô tả để thuận tiện theo dõi. |
 
 ---
 
@@ -1145,34 +1134,38 @@ Mỗi dòng thể hiện một nhiệm vụ chuyên môn, không mặc nhiên đ
 
 | Mã | Mục báo cáo hoặc nhiệm vụ | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
 |---|---|---|---|
-| H59 | 2.2. Phân tích website tương tự | Gợi ý tiêu chí so sánh UI/UX. | Đối chiếu Beemart, Abby và Foodland. |
-| H60 | 4.3. Xây dựng giao diện | Hỗ trợ diễn đạt chức năng và bố cục. | Kiểm tra nội dung với giao diện thực tế. |
-| H61 | Đặc tả giao diện quản trị | Gợi ý cấu trúc chức năng quản trị. | Rà soát đặc tả và quyền hạn người dùng. |
-| H62 | Rà soát giao diện | Tham khảo tiêu chí đánh giá UI/UX. | Kiểm tra hiển thị và tổng hợp góp ý. |
+| H59 | 2.2. Phân tích các website thương mại điện tử tương tự | Gợi ý tiêu chí so sánh UI/UX, hệ thống danh mục, chức năng mua sắm và cách tổ chức thông tin sản phẩm. | Đối chiếu với Beemart, Abby và Foodland; lựa chọn đặc điểm phù hợp với mô hình BakeMate. |
+| H60 | 4.3. Xây dựng giao diện website | Hỗ trợ diễn đạt chức năng các trang và tham khảo tiêu chí kiểm tra khả năng hiển thị. | Đối chiếu với giao diện website, Figma và hình ảnh minh chứng; điều chỉnh nội dung chưa chính xác. |
+| H61 | Đặc tả giao diện quản trị | Gợi ý cấu trúc Dashboard và mô tả chức năng quản lý sản phẩm, công thức, đơn hàng và hỗ trợ khách hàng. | Rà soát, chỉnh sửa đặc tả theo chức năng và quyền hạn của Super Admin, Admin và Staff. |
+| H62 | Rà soát và phản hồi giao diện website | Tham khảo tiêu chí đánh giá bố cục, màu sắc, hình ảnh, kiểu chữ, tính nhất quán và thao tác người dùng. | Kiểm tra giao diện thực tế, ghi nhận vấn đề về hiển thị và trải nghiệm; tổng hợp phản hồi để nhóm xem xét. |
+
+---
 
 ---
 
 # 9. TỔNG HỢP PHẢN BIỆN VÀ QUYẾT ĐỊNH CỦA NHÓM
 
-Nhóm không áp dụng nguyên trạng tất cả đề xuất từ AI. Các giải pháp được xem xét dựa trên yêu cầu nghiệp vụ, phạm vi học phần và kết quả kiểm tra thực tế.
+Nhóm không áp dụng nguyên trạng mọi đề xuất từ AI. Các nội dung được xem xét theo yêu cầu nghiệp vụ, cấu trúc kỹ thuật, phạm vi học phần và kết quả kiểm tra thực tế của BakeMate.
 
-| STT | Nội dung | Vấn đề hoặc đề xuất của AI | Quyết định của nhóm |
+| STT | Nội dung | Vấn đề hoặc đề xuất cần kiểm chứng | Quyết định của nhóm |
 |---|---|---|---|
-| 1 | Phạm vi dự án | Đề xuất nhiều chức năng nâng cao ngay từ đầu. | Ưu tiên chức năng cốt lõi và triển khai nâng cao theo tiến độ. |
-| 2 | Recipe-to-Cart | Quy tắc định lượng và đóng gói chưa rõ ràng. | Làm rõ điều kiện quy đổi, lựa chọn sản phẩm và kiểm tra tồn kho. |
-| 3 | Cấu trúc Frontend | Nguy cơ mở rộng quá phạm vi Buổi 2. | Tập trung bốn trang HTML và một file CSS dùng chung. |
-| 4 | Danh sách sản phẩm | Đề xuất đặt toàn bộ danh sách tại trang chủ. | Chuyển sang products.html. |
-| 5 | Chi tiết sản phẩm | Dữ liệu mẫu có nguy cơ không thống nhất. | Rà soát tên, ảnh, giá và quy cách đóng gói. |
-| 6 | Responsive | Đề xuất chuyển lưới Mobile thành một cột. | Giữ hai cột vì bố cục hiện tại phù hợp. |
-| 7 | Thanh tìm kiếm | Chiều rộng chưa phù hợp trên màn hình nhỏ. | Điều chỉnh bằng Flexbox. |
-| 8 | Media Query | Phát hiện quy tắc CSS có thể trùng lặp. | Ghi nhận để tiếp tục rà soát; không kết luận đã sửa khi chưa có minh chứng. |
-| 9 | Hover và Focus | Một số hiệu ứng có thể làm thay đổi bố cục. | Ưu tiên màu sắc, đổ bóng và transform. |
-| 10 | Liên kết sản phẩm | Một số fragment URL có nguy cơ thiếu ID đích. | Ghi nhận và điều chỉnh theo phạm vi phát triển. |
-| 11 | Công nghệ Frontend | Xem xét phương án chuyển sang Bootstrap 5. | Giữ Vanilla JavaScript và CSS hiện có. |
-| 12 | Hình ảnh sản phẩm | Có sử dụng ảnh AI và hình minh họa kết xuất. | Khai báo rõ nguồn gốc, không sử dụng làm minh chứng giả. |
-| 13 | README | Có nội dung chưa thống nhất với trạng thái triển khai. | Chỉ ghi nhận những thay đổi đã được xác minh. |
-| 14 | API và thanh toán | Có nguy cơ đồng nhất mã nguồn tích hợp với kết quả hoạt động. | Phân biệt đã xây dựng, kiểm thử mô phỏng và xác minh thực tế. |
-| 15 | Chatbot | Có thể nhầm phản hồi nội bộ với phản hồi từ API AI. | Phân biệt các chế độ xử lý và trạng thái kết nối. |
+| 1 | Mô hình và phân quyền | Cần phân biệt quyền của Guest, Customer, Super Admin, Admin và Staff. | Mô tả quyền theo chức năng và phạm vi truy cập thực tế; không gộp các vai trò có trách nhiệm khác nhau. |
+| 2 | Smart Recipe-to-Cart | Cần kiểm tra quy đổi khẩu phần, đơn vị đo, quy cách đóng gói, tồn kho và lượng dư. | Đối chiếu với RecipeEntity và các lớp tính toán; ghi nhận giới hạn tự động chuyển sang quy cách khác. |
+| 3 | Pantry Memory | Nguyên liệu người dùng đã có cần được loại trừ khỏi danh sách mua. | Đối chiếu trạng thái tủ nguyên liệu với kết quả tính toán và chi phí combo. |
+| 4 | Giỏ hàng theo công thức | Các sản phẩm từ cùng công thức cần được phân biệt với sản phẩm mua lẻ. | Sử dụng `recipe_group_id` để nhóm combo; kiểm tra thao tác chọn, xóa và cập nhật nhóm. |
+| 5 | Cơ sở dữ liệu | Mô tả ERD, tên trường và quan hệ có thể không khớp với tệp SQL. | Đối chiếu sơ đồ ERD với cấu trúc 34 bảng và dữ liệu thực tế. |
+| 6 | Giao diện | Thiết kế Figma và website có thể khác nhau giữa Desktop, Mobile và từng vai trò. | Kiểm tra từng nhóm màn hình, không kết luận toàn bộ giao diện đạt chỉ dựa trên ảnh minh họa. |
+| 7 | Thanh toán | Có mã nguồn hoặc giao diện thanh toán không đồng nghĩa giao dịch thật đã thành công. | Phân biệt COD, VietQR demo, VNPay Sandbox và adapter đối soát mô phỏng. |
+| 8 | Vận chuyển | Lớp xử lý phí giao hàng nội bộ không đồng nghĩa đã kết nối GHN Express API. | Ghi rõ trạng thái ShippingService nội bộ; chưa xác nhận tạo vận đơn trực tiếp qua GHN. |
+| 9 | Xác thực và bảo mật | Kết quả kiểm thử adapter không tự chứng minh dịch vụ đã hoạt động đầu cuối trên Hosting. | Ghi riêng kết quả OTP 4/4, OAuth 11/11 và Turnstile 8/8 trong môi trường kiểm thử; nêu giới hạn xác minh Hosting. |
+| 10 | AI Chatbot | Phản hồi từ dữ liệu nội bộ có thể bị nhầm với phản hồi từ Gemini hoặc Hugging Face. | Chỉ ghi nhận `local_catalog` đã phản hồi trên Hosting; chưa xác nhận cuộc gọi mô hình AI bên ngoài. |
+| 11 | Hosting | Kết quả triển khai trực tuyến không chứng minh mọi dịch vụ tích hợp đều hoạt động. | Đối chiếu từng chức năng với hồ sơ alwaysdata, Pull Request #156 và kết quả kiểm tra. |
+| 12 | Kiểm thử | Không được cộng kết quả QA cô lập vào kết quả Hosting hoặc ghi PASS khi chưa có thao tác kiểm chứng. | Giữ riêng trạng thái từng Test Case và môi trường; ghi rõ trường hợp chưa đạt hoặc chưa rõ. |
+| 13 | Khảo sát | Không phải toàn bộ người tham gia đều trực tiếp truy cập website. | Nêu rõ 22/54 người từng truy cập và 32 người đánh giá dựa trên hình ảnh giao diện. |
+| 14 | Giao diện quản trị | Bộ lọc ngày trên Dashboard Admin có lỗi bố cục trong kết quả kiểm thử. | Giữ trạng thái FAIL UI cho đến khi có kết quả kiểm tra lại. |
+| 15 | Tài liệu và minh chứng | Nội dung demo, hướng dẫn và kết luận có thể vượt quá chức năng đã triển khai. | Chỉ mô tả chức năng, kết quả và trạng thái có tài liệu hoặc minh chứng đối chiếu. |
+
+---
 
 ---
 
@@ -1180,29 +1173,36 @@ Nhóm không áp dụng nguyên trạng tất cả đề xuất từ AI. Các gi
 
 ## 10.1. Kiểm chứng thông tin nghiên cứu
 
-Các khái niệm, số liệu thị trường, thông tin kỹ thuật và tài liệu tham khảo được AI đề xuất phải được đối chiếu với nguồn gốc phù hợp.
+Các khái niệm, số liệu, thông tin kỹ thuật và tài liệu tham khảo do AI đề xuất phải được đối chiếu với nguồn phù hợp. Những thông tin liên quan đến công nghệ và dịch vụ bên thứ ba cần ưu tiên tài liệu chính thức của nhà cung cấp.
 
-Không sử dụng các nguồn tài liệu chưa được xác minh hoặc tài liệu tham khảo không tồn tại.
+Không sử dụng tài liệu tham khảo không tồn tại, số liệu chưa xác minh hoặc nhận định không có căn cứ. Các nội dung về mô hình B2C, yêu cầu chức năng, cơ sở dữ liệu và quy trình nghiệp vụ phải thống nhất với báo cáo BakeMate.
 
 ## 10.2. Kiểm chứng mã nguồn
 
 Mã nguồn có sử dụng AI hỗ trợ phải được thành viên phụ trách:
 
 - Đọc và hiểu nguyên lý hoạt động.
-- Rà soát cấu trúc và điều kiện xử lý.
-- Điều chỉnh phù hợp với dự án.
-- Kiểm tra sự tương thích với các chức năng liên quan.
-- Kiểm thử trước khi tích hợp hoặc cập nhật.
+- Rà soát cấu trúc, điều kiện xử lý và dữ liệu đầu vào.
+- Kiểm tra sự tương thích với kiến trúc MVC và cơ sở dữ liệu.
+- Đối chiếu logic nghiệp vụ với yêu cầu hệ thống.
+- Điều chỉnh theo quy ước và cấu trúc dự án.
+- Chạy thử trước khi tích hợp hoặc cập nhật lên repository.
+- Kiểm tra ảnh hưởng của thay đổi đối với các chức năng liên quan.
+
+Google Antigravity có thể hỗ trợ tra cứu mã nguồn và gợi ý vị trí lỗi, nhưng không thay thế trách nhiệm đọc, hiểu, chỉnh sửa và kiểm thử của sinh viên.
 
 ## 10.3. Kiểm chứng giao diện
 
 Các đề xuất thiết kế được đối chiếu với:
 
 - Bản thiết kế Figma.
-- Hệ thống nhận diện BakeMate.
-- Yêu cầu nghiệp vụ.
+- Nhận diện thương hiệu BakeMate.
+- Yêu cầu nghiệp vụ và quyền hạn của từng vai trò.
 - Giao diện thực tế trên trình duyệt.
-- Kết quả kiểm tra responsive.
+- Kết quả kiểm tra Desktop và Mobile.
+- Ảnh minh chứng tương ứng với phiên bản được kiểm tra.
+
+Không kết luận toàn bộ chức năng đạt chỉ dựa trên ảnh giao diện. Những trường hợp có lỗi hiển thị hoặc chưa có kết quả kiểm tra lại phải được giữ đúng trạng thái trong báo cáo.
 
 ## 10.4. Kiểm chứng API và dịch vụ bên thứ ba
 
@@ -1210,43 +1210,59 @@ Nhóm phân biệt ba trạng thái:
 
 | Trạng thái | Ý nghĩa |
 |---|---|
-| Đã xây dựng thành phần tích hợp | Mã nguồn hoặc giao diện hỗ trợ kết nối đã được phát triển. |
-| Đã kiểm thử mô phỏng | Thành phần xử lý được kiểm tra bằng dữ liệu hoặc dịch vụ mô phỏng. |
-| Đã xác minh hoạt động thực tế | Có minh chứng chức năng hoạt động với dịch vụ tương ứng trên môi trường triển khai. |
+| Đã xây dựng thành phần tích hợp | Mã nguồn, adapter hoặc giao diện hỗ trợ kết nối đã được phát triển. |
+| Đã kiểm thử mô phỏng | Thành phần được kiểm tra bằng dữ liệu, adapter hoặc môi trường mô phỏng; chưa chứng minh giao dịch hay kết nối thực tế. |
+| Đã xác minh hoạt động thực tế | Có minh chứng cho thấy chức năng hoạt động với dịch vụ tương ứng trên môi trường triển khai. |
 
-Theo báo cáo kiểm tra Hosting ngày 09/12/2026, chức năng gửi email OTP thông qua SMTP của alwaysdata và Cloudflare Turnstile đã được ghi nhận hoạt động trong các kịch bản kiểm tra.
+Theo bảng tổng hợp trạng thái dịch vụ trong báo cáo mới nhất:
 
-Một số dịch vụ đăng nhập qua mạng xã hội, thanh toán trực tuyến và API AI bên ngoài vẫn cần tiếp tục xác minh. Chatbot đã được kiểm tra ở chế độ tra cứu dữ liệu nội bộ.
+| Dịch vụ | Trạng thái được ghi nhận | Giới hạn xác minh |
+|---|---|---|
+| Google Maps Embed (iframe) | Đã xác minh hiển thị trên Hosting. | Không đồng nghĩa đã sử dụng Maps API nâng cao. |
+| Provinces Open API | Đã nghiên cứu phương án. | Chưa xác nhận kết nối trực tiếp. |
+| GHN Express API | Hệ thống đang sử dụng ShippingService nội bộ. | Chưa xác nhận kết nối trực tiếp để tạo vận đơn. |
+| VietQR | Có giao diện hiển thị/demo. | Chưa có bằng chứng tự động đối soát thanh toán. |
+| VNPay Sandbox | Có adapter và đã kiểm thử mô phỏng. | Chưa có giao dịch thật trên Hosting. |
+| Casso API và SePay API | Có adapter, kiểm thử mô phỏng. | Chưa xác nhận giao dịch thực tế trên Hosting. |
+| PHPMailer và SMTP | Adapter OTP 4/4 PASS. | Việc gửi thư thật qua SMTP trên Hosting chưa có bằng chứng thống nhất. |
+| Google OAuth 2.0 | Adapter OAuth 11/11 PASS. | Chưa xác minh đăng nhập thật với nhà cung cấp trên Hosting. |
+| Cloudflare Turnstile | Adapter 8/8 PASS trong QA. | Secret Key trên Hosting cần đối chiếu; luồng tạo liên hệ ghi nhận chưa đạt. |
+| Google Gemini API và Hugging Face | Có chế độ tích hợp trong thiết kế hệ thống. | Chưa xác minh cuộc gọi mô hình thật trên Hosting. |
+| Chatbot `local_catalog` | Có phản hồi từ dữ liệu nội bộ trên Hosting. | Không được xem là bằng chứng Gemini hoặc Hugging Face đã phản hồi. |
 
-Các kết quả này không được mở rộng thành khẳng định toàn bộ dịch vụ đã hoạt động thành công.
+Các trạng thái trên phải được giữ đúng khi biên tập báo cáo, kịch bản demo và nhật ký AI. Không sử dụng kết quả adapter mô phỏng để khẳng định giao dịch tài chính hoặc kết nối dịch vụ thật đã thành công.
 
 ## 10.5. Minh chứng đối chiếu
 
 | Nhóm công việc | Minh chứng phù hợp |
 |---|---|
-| Phân tích nghiệp vụ | REQUIREMENTS.md, Use Case, báo cáo. |
-| Thiết kế giao diện | Figma, wireframe và ảnh giao diện. |
-| Phát triển mã nguồn | Tệp mã nguồn, Commit, Pull Request. |
-| Quản lý lỗi | GitHub Issues và tài liệu rà soát lỗi. |
-| Cơ sở dữ liệu | ERD, tệp SQL và cấu trúc bảng. |
-| Kiểm thử | Test Case, kết quả chạy thử và ảnh minh chứng. |
-| Triển khai | Hosting, nhật ký triển khai và tài liệu cấu hình đã loại bỏ thông tin nhạy cảm. |
-| Hoàn thiện báo cáo | Báo cáo cuối kỳ, Phụ lục H và tài liệu tham khảo. |
+| Phân tích nghiệp vụ | Yêu cầu chức năng, Use Case, đặc tả và báo cáo. |
+| Thiết kế giao diện | File Figma, ảnh giao diện Desktop/Mobile và đặc tả quản trị. |
+| Cấu trúc hệ thống | Repository, cây thư mục và mã nguồn PHP. |
+| Cơ sở dữ liệu | ERD, tệp SQL và cấu trúc bảng MariaDB. |
+| Phát triển mã nguồn | Tệp mã nguồn, Commit và Pull Request. |
+| Quản lý lỗi | GitHub Issues và nội dung xử lý vấn đề. |
+| Tích hợp API | Tài liệu nhà cung cấp, cấu hình đã ẩn thông tin nhạy cảm và kết quả kiểm thử. |
+| Kiểm thử | Test Case, kết quả chạy thử, môi trường kiểm thử và ảnh minh chứng. |
+| Triển khai | Hồ sơ Hosting alwaysdata, kết quả truy cập và tài liệu cấu hình. |
+| Khảo sát | Biểu mẫu, dữ liệu phản hồi và cách phân loại người đã truy cập website. |
+| Hoàn thiện báo cáo | Báo cáo cuối kỳ, README, hướng dẫn cài đặt, demo và Phụ lục H. |
 
-Lịch sử Commit, Pull Request và Issues hỗ trợ đối chiếu quá trình phát triển nhưng không tự động chứng minh phạm vi sử dụng AI của từng thành viên.
+Lịch sử Commit, Pull Request và Issues hỗ trợ đối chiếu quá trình phát triển nhưng không tự động chứng minh một đoạn mã được tạo bởi AI hoặc một thành viên đã sử dụng AI ở một thời điểm cụ thể. Chỉ ghi mã Commit, Pull Request hoặc ngày sử dụng khi đã xác định được dữ liệu tương ứng.
 
 ## 10.6. Bảo mật thông tin
 
-Nhóm không công khai trong nhật ký:
+Nhóm không công khai trong nhật ký hoặc tài liệu báo cáo:
 
-- Mật khẩu tài khoản.
-- API Key hoặc Secret Key.
-- Access Token.
+- Mật khẩu tài khoản và thông tin đăng nhập.
+- API Key, Secret Key và Access Token.
 - Thông tin xác thực Hosting.
-- Thông tin đăng nhập cơ sở dữ liệu.
-- Nội dung tệp .env chứa thông tin nhạy cảm.
-- Dữ liệu cá nhân của khách hàng.
-- Thông tin nhạy cảm trong lịch sử hội thoại AI.
+- Thông tin kết nối cơ sở dữ liệu có chứa dữ liệu nhạy cảm.
+- Nội dung tệp `.env`.
+- Thông tin thanh toán hoặc dữ liệu cá nhân của khách hàng.
+- Nội dung nhạy cảm trong lịch sử hội thoại AI.
+
+Các thông tin cấu hình cần được che hoặc loại bỏ trước khi chia sẻ ảnh chụp, mã nguồn và tài liệu minh chứng.
 
 ## 10.7. Bổ sung bản ghi sử dụng AI
 
@@ -1260,12 +1276,12 @@ Khi có thêm phiên sử dụng AI cần ghi nhận, thành viên cập nhật 
 | Công cụ | ChatGPT, Gemini hoặc Google Antigravity. |
 | Nhiệm vụ | Chức năng hoặc mục báo cáo liên quan. |
 | Mục đích | Vấn đề cần AI hỗ trợ. |
-| Prompt | Yêu cầu nguyên văn hoặc bản tóm tắt. |
+| Prompt | Yêu cầu nguyên văn hoặc bản tóm tắt trung thực. |
 | Kết quả AI | Nội dung, phương án hoặc thay đổi được AI hỗ trợ. |
 | Phản biện | Những vấn đề cần kiểm tra hoặc điều chỉnh. |
 | Quyết định của nhóm | Nội dung áp dụng, chỉnh sửa hoặc loại bỏ. |
 | Kiểm chứng | Công việc sinh viên trực tiếp kiểm tra. |
-| Minh chứng | Commit, Pull Request, Issue hoặc tài liệu tương ứng. |
+| Minh chứng | Commit, Pull Request, Issue, Test Case hoặc tài liệu tương ứng. |
 
 Không bổ sung ngày sử dụng, đường dẫn hội thoại, kết quả kiểm thử hoặc mã Commit giả khi không có thông tin xác minh.
 
@@ -1273,36 +1289,34 @@ Không bổ sung ngày sử dụng, đường dẫn hội thoại, kết quả k
 
 # 11. CAM KẾT VỀ TÍNH TRUNG THỰC HỌC THUẬT
 
-Nhóm 03 cam kết sử dụng ChatGPT, Gemini và Google Antigravity với mục đích hỗ trợ quá trình học tập, nghiên cứu và phát triển website BakeMate.
+Nhóm 03 cam kết sử dụng ChatGPT, Gemini và Google Antigravity với mục đích hỗ trợ quá trình học tập, nghiên cứu, thiết kế và phát triển website BakeMate. Việc sử dụng AI không thay thế trách nhiệm chuyên môn của các thành viên.
 
-Việc sử dụng AI không thay thế trách nhiệm chuyên môn của các thành viên. Mỗi sinh viên có trách nhiệm hiểu, kiểm tra, giải thích và chỉnh sửa những nội dung hoặc mã nguồn thuộc phạm vi công việc được phân công.
+Mỗi sinh viên có trách nhiệm hiểu, kiểm tra, giải thích và chỉnh sửa những nội dung hoặc mã nguồn thuộc phạm vi công việc được phân công. Các đề xuất của AI chỉ được sử dụng sau khi đã được xem xét về tính phù hợp với yêu cầu nghiệp vụ, kiến trúc hệ thống và kết quả triển khai thực tế.
 
 Nhóm cam kết:
 
 - Khai báo trung thực các công cụ AI đã sử dụng.
-- Phân biệt nội dung AI hỗ trợ với đóng góp trực tiếp của sinh viên.
+- Phân biệt nội dung AI hỗ trợ với công việc sinh viên trực tiếp thực hiện.
 - Không sử dụng AI để che giấu mức độ đóng góp thực tế.
-- Không tạo số liệu khảo sát hoặc phản hồi người dùng giả.
-- Không tạo kết quả kiểm thử và hình ảnh minh chứng giả.
-- Không tạo lịch sử Commit, Pull Request hoặc nhật ký sử dụng giả.
-- Kiểm tra các nội dung và mã nguồn được AI hỗ trợ.
+- Không tạo số liệu khảo sát, phản hồi người dùng hoặc kết quả kiểm thử giả.
+- Không tạo hình ảnh minh chứng, lịch sử Commit hoặc Pull Request giả.
+- Không khẳng định dịch vụ API hoạt động thực tế nếu chưa có bằng chứng.
+- Kiểm tra các nội dung, mã nguồn và giải pháp kỹ thuật được AI hỗ trợ.
 - Tôn trọng quyền sở hữu trí tuệ và quy định trích dẫn.
 - Bảo mật thông tin cá nhân và thông tin kỹ thuật nhạy cảm.
-- Chịu trách nhiệm đối với kết quả cuối cùng của đồ án.
+- Chịu trách nhiệm đối với nội dung báo cáo và kết quả cuối cùng của đồ án.
 
-Các thành viên có trách nhiệm rà soát phạm vi khai báo của mình và cập nhật khi phát hiện nội dung chưa phù hợp với quá trình thực hiện thực tế.
+Các thành viên có trách nhiệm rà soát phạm vi khai báo của mình, xác nhận công cụ được sử dụng và bổ sung minh chứng khi có dữ liệu thực tế. Những nội dung chưa được xác minh phải được ghi nhận đúng giới hạn, không trình bày như kết quả đã hoàn tất.
 
 ---
 
 # 12. KẾT LUẬN
 
-Trong quá trình phát triển dự án BakeMate, ChatGPT, Gemini và Google Antigravity được sử dụng nhằm hỗ trợ phân tích nghiệp vụ, tham khảo giải pháp kỹ thuật, thiết kế giao diện, phát triển mã nguồn, kiểm thử và hoàn thiện tài liệu.
+Trong quá trình thực hiện đồ án BakeMate, ChatGPT, Gemini và Google Antigravity được sử dụng để hỗ trợ phân tích yêu cầu nghiệp vụ, thiết kế giao diện, giải thích công nghệ, rà soát mã nguồn, nghiên cứu cơ sở dữ liệu, tham khảo phương án tích hợp API, kiểm thử và hoàn thiện tài liệu.
 
-Việc sử dụng AI giúp nhóm tiếp cận các phương án giải quyết vấn đề, nhận diện những nội dung cần điều chỉnh và hỗ trợ quá trình phát triển hệ thống. Tuy nhiên, các đề xuất của AI không được mặc nhiên xem là chính xác hoặc phù hợp với dự án.
+Các công cụ AI giúp nhóm hệ thống hóa vấn đề, tham khảo phương án và nhận diện những nội dung cần xem xét trong quá trình phát triển. Tuy nhiên, các đề xuất của AI không được mặc nhiên xem là chính xác hoặc phù hợp với hệ thống. Nhóm thực hiện lựa chọn, kiểm tra và điều chỉnh dựa trên yêu cầu nghiệp vụ, tài liệu kỹ thuật, cấu trúc mã nguồn và kết quả triển khai thực tế.
 
-Nhóm thực hiện lựa chọn, kiểm tra và điều chỉnh các nội dung dựa trên yêu cầu nghiệp vụ, tài liệu kỹ thuật, phạm vi học phần và trạng thái triển khai thực tế.
-
-Nhật ký sử dụng AI được xây dựng nhằm đảm bảo tính minh bạch, hỗ trợ đối chiếu với Phụ lục H của báo cáo và làm rõ phạm vi trách nhiệm của từng thành viên trong quá trình thực hiện đồ án.
+Nhật ký được giữ theo cấu trúc bản gốc gồm 12 mục, 4 giai đoạn phát triển, các bản ghi AI-001 đến AI-015, 12 nhóm nhiệm vụ full-stack và phần tổng hợp theo tám thành viên. Nội dung đã được cập nhật để thống nhất với báo cáo BakeMate phiên bản mới nhất và Bảng H.1 trong Phụ lục H.
 
 **AI là công cụ hỗ trợ. Nhóm chịu trách nhiệm đối với các quyết định chuyên môn, chất lượng mã nguồn, nội dung báo cáo và kết quả cuối cùng của dự án BakeMate.**
 
