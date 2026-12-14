@@ -50,7 +50,15 @@ try {
         echo "[ACTIONS] " . implode(', ', $actions) . "\n";
     }
 
-    $rows = $pdo->query("SELECT id, email, role, failed_attempts, lock_until, LENGTH(password_hash) AS hash_len FROM users WHERE email IN ('superadmin@bakemate.vn','admin@bakemate.vn','staff@bakemate.vn','khachhang@bakemate.vn') ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+    $seedEmails = array_column(DatabaseBootstrap::extractSeedUsers(), 'email');
+    if (!empty($seedEmails)) {
+        $ph = implode(',', array_fill(0, count($seedEmails), '?'));
+        $st = $pdo->prepare("SELECT id, email, role, failed_attempts, lock_until, LENGTH(password_hash) AS hash_len FROM users WHERE email IN ({$ph}) ORDER BY id");
+        $st->execute($seedEmails);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    } else {
+        $rows = $pdo->query("SELECT id, email, role, failed_attempts, lock_until, LENGTH(password_hash) AS hash_len FROM users WHERE id BETWEEN 1 AND 4 ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+    }
     foreach ($rows as $r) {
         echo sprintf(
             " - #%d %-24s | role=%-8s | hash_len=%d | fails=%d | unlocked\n",

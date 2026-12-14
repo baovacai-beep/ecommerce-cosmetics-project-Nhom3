@@ -106,7 +106,7 @@ class UserModel extends Model
 
         $hash = password_hash($password, PASSWORD_BCRYPT);
         $stmt = $this->db->prepare(
-            'INSERT INTO users (full_name, email, phone, password_hash, role, is_super_admin, token_version) VALUES (?, ?, ?, ?, ?, 0, 1)'
+            'INSERT INTO users (full_name, email, phone, password_hash, role, token_version) VALUES (?, ?, ?, ?, ?, 1)'
         );
         $stmt->execute([trim($fullName), $cleanEmail, $dbPhone, $hash, 'customer']);
         $newId = (int) $this->db->lastInsertId();
@@ -347,7 +347,7 @@ class UserModel extends Model
                 $randomPassword = bin2hex(random_bytes(16));
                 $hash = password_hash($randomPassword, PASSWORD_BCRYPT);
                 $ins = $this->db->prepare(
-                    'INSERT INTO users (full_name, email, phone, password_hash, role, is_super_admin, token_version) VALUES (?, ?, NULL, ?, ?, 0, 1)'
+                    'INSERT INTO users (full_name, email, phone, password_hash, role, token_version) VALUES (?, ?, NULL, ?, ?, 1)'
                 );
                 $ins->execute([$cleanName, $cleanEmail, $hash, 'customer']);
                 $newId = (int) $this->db->lastInsertId();
@@ -554,7 +554,7 @@ class UserModel extends Model
 
             $hash = password_hash($password, PASSWORD_BCRYPT);
             $ins = $this->db->prepare(
-                'INSERT INTO users (full_name, email, phone, password_hash, role, is_super_admin, token_version) VALUES (?, ?, ?, ?, ?, 0, 1)'
+                'INSERT INTO users (full_name, email, phone, password_hash, role, token_version) VALUES (?, ?, ?, ?, ?, 1)'
             );
             $ins->execute([$cleanName, $cleanEmail, $dbPhone, $hash, 'customer']);
             $newId = (int) $this->db->lastInsertId();
@@ -1191,7 +1191,7 @@ class UserModel extends Model
         }
         $hash = password_hash($password, PASSWORD_BCRYPT);
         $stmt = $this->db->prepare(
-            'INSERT INTO users (full_name, email, phone, password_hash, role, is_super_admin, token_version) VALUES (?, ?, ?, ?, ?, 0, 1)'
+            'INSERT INTO users (full_name, email, phone, password_hash, role, token_version) VALUES (?, ?, ?, ?, ?, 1)'
         );
         $stmt->execute([trim($fullName), $cleanEmail, $dbPhone, $hash, $role]);
         $id = (int) $this->db->lastInsertId();
