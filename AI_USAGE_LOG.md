@@ -1,408 +1,1317 @@
-## 1. Quy trình sử dụng AI trong dự án nhóm
 
-Nhóm sử dụng các công cụ AI để hỗ trợ phân tích yêu cầu, đề xuất chức năng và phản biện các nội dung chưa phù hợp với phạm vi dự án **BakeMate – Website bán nguyên liệu và dụng cụ làm bánh theo công thức**.
-
-Quy trình sử dụng AI gồm các bước sau:
-
-**Bước 1 – AI phân tích:** Nhóm cung cấp thông tin đề tài, khách hàng mục tiêu, vấn đề kinh doanh và các website tham khảo cho ChatGPT để hỗ trợ phân tích yêu cầu và đề xuất chức năng.
-
-**Bước 2 – AI phản biện:** Nhóm sử dụng Gemini để đánh giá các đề xuất của ChatGPT, phát hiện những yêu cầu chưa rõ ràng, thiếu sót hoặc vượt quá phạm vi dự án.
-
-**Bước 3 – Nhóm thảo luận:** Các thành viên xem xét kết quả của hai công cụ AI, đối chiếu với mục tiêu kinh doanh, thời gian và khả năng triển khai để lựa chọn phương án phù hợp.
-
-**Bước 4 – Cập nhật tài liệu:** Nhóm tổng hợp các yêu cầu đã thống nhất và hoàn thiện tài liệu `REQUIREMENTS.md`.
-
-**Bước 5 – Ghi nhận việc sử dụng AI:** Nhóm cập nhật `AI_USAGE_LOG.md`, ghi lại công cụ, mục đích, prompt chính, kết quả đề xuất, phản biện và quyết định của nhóm.
-
-**Bước 6 – Sử dụng tài liệu làm căn cứ phát triển:** Trong các giai đoạn tiếp theo, nhóm sử dụng những yêu cầu đã thống nhất để thiết kế, lập trình và kiểm thử website. AI chỉ đóng vai trò hỗ trợ, không tự ý bổ sung chức năng ngoài phạm vi dự án.
-
-## 2. Nhật ký sử dụng AI
-
-### Lần sử dụng 1: Phân tích yêu cầu dự án
-
-**Công cụ AI:** ChatGPT
-
-**Mục đích:**
-
-Hỗ trợ phân tích yêu cầu nghiệp vụ, xác định các chức năng cần thiết và đề xuất phạm vi phát triển website thương mại điện tử BakeMate.
-
-**Prompt chính (tóm tắt):**
-
-Nhóm yêu cầu ChatGPT đóng vai trò chuyên gia phân tích nghiệp vụ cho dự án thương mại điện tử.
-
-Nhóm cung cấp thông tin về BakeMate, bao gồm sản phẩm kinh doanh, khách hàng mục tiêu, vấn đề kinh doanh, giải pháp đề xuất và các website tham khảo.
-
-Yêu cầu AI đề xuất:
-
-- Mục tiêu và phạm vi dự án.
-- Các nhóm người dùng và quyền hạn.
-- Danh sách chức năng cần có.
-- Quy trình nghiệp vụ chính.
-- Yêu cầu phi chức năng.
-- Các chức năng ưu tiên trong phiên bản đầu tiên.
-- Các chức năng nâng cao có thể bổ sung.
-- Rủi ro triển khai và cách giảm thiểu.
-
-**Kết quả AI đề xuất:**
-
-ChatGPT đã hỗ trợ nhóm:
-
-- Xác định mục tiêu và phạm vi dự án BakeMate.
-- Đề xuất ba nhóm người dùng: Guest, Customer và Admin.
-- Đề xuất các chức năng cơ bản như quản lý sản phẩm, danh mục, tìm kiếm, giỏ hàng và đặt hàng.
-- Đề xuất các chức năng đặc trưng: điều chỉnh số phần bánh, tự động tính định lượng nguyên liệu, ghép quy cách đóng gói, gợi ý dụng cụ và tạo giỏ hàng từ công thức.
-- Mô tả quy trình nghiệp vụ từ lựa chọn công thức đến đặt hàng.
-- Phân loại chức năng theo mức độ ưu tiên và đề xuất biện pháp giảm thiểu rủi ro.
-
-**Phản biện:**
-
-Một số đề xuất của ChatGPT chưa làm rõ quy tắc xử lý nghiệp vụ như cách tính định lượng, lựa chọn quy cách đóng gói, kiểm tra tồn kho và xử lý lỗi khi đặt hàng. Ngoài ra, một số chức năng nâng cao có thể vượt quá khả năng triển khai của nhóm.
-
-**Quyết định của nhóm:**
-
-Nhóm lựa chọn các chức năng phù hợp với mục tiêu kinh doanh của BakeMate, đặc biệt ưu tiên quy trình mua hàng theo công thức.
-
-Các chức năng như xem công thức, điều chỉnh số phần bánh, tính định lượng, ghép quy cách đóng gói, lựa chọn nguyên liệu và tạo giỏ hàng từ công thức được giữ lại làm chức năng cốt lõi.
-
-Những chức năng phức tạp như chatbot AI, cá nhân hóa và tích hợp dịch vụ bên ngoài được đưa vào phạm vi mở rộng.
-
-Nhóm tiếp tục sử dụng Gemini để phản biện và làm rõ các đề xuất trước khi hoàn thiện yêu cầu.
-
-**Người kiểm tra:** Siu Đen Ny
-
-### Lần sử dụng 2: Phản biện yêu cầu dự án
-
-**Công cụ AI:** Gemini
-
-**Mục đích:**
-
-Đánh giá độc lập các yêu cầu do ChatGPT đề xuất, phát hiện những điểm chưa hợp lý, thiếu sót và các chức năng có nguy cơ vượt quá phạm vi đồ án.
-
-**Prompt chính (tóm tắt):**
-
-Nhóm yêu cầu Gemini đóng vai trò người phản biện độc lập cho dự án website thương mại điện tử của sinh viên.
-
-Nhóm cung cấp mô tả dự án BakeMate, vấn đề kinh doanh, khách hàng mục tiêu, kết quả khảo sát website và danh sách chức năng do ChatGPT đề xuất.
-
-Yêu cầu AI đánh giá:
-
-- Các chức năng có thực sự giải quyết vấn đề kinh doanh không?
-- Có yêu cầu nào trùng lặp hoặc không cần thiết không?
-- Có chức năng nào vượt quá phạm vi thực hiện không?
-- Có thiếu chức năng hoặc quy trình nghiệp vụ quan trọng không?
-- Có rủi ro về dữ liệu, bảo mật và quyền riêng tư không?
-- Có yêu cầu nào chưa đủ rõ để lập trình và kiểm thử không?
-
-AI cần nêu lý do và đề xuất hướng điều chỉnh cho từng vấn đề.
-
-**Kết quả phản biện:**
-
-Gemini đưa ra các nhận xét và đề xuất:
-
-- Cần làm rõ quy tắc tính toán định lượng nguyên liệu khi thay đổi số phần bánh.
-- Cần xác định cách lựa chọn quy cách đóng gói, số lượng gói, lượng dư và chi phí dự kiến.
-- Cần cho phép khách hàng bỏ chọn nguyên liệu và dụng cụ đã có sẵn.
-- Cần kiểm tra tồn kho, giá bán và thông tin nhận hàng trước khi tạo đơn.
-- Cần bổ sung cách xử lý sản phẩm hết hàng, dữ liệu không hợp lệ và đặt hàng thất bại.
-- Cần làm rõ quyền hạn của khách hàng và quản trị viên.
-- Nên giới hạn các chức năng nâng cao để phù hợp với thời gian và khả năng triển khai.
-
-**Quyết định của nhóm:**
-
-Sau khi xem xét kết quả phản biện, nhóm thống nhất:
-
-**Giữ lại:**
-- Các chức năng thương mại điện tử cơ bản như xem sản phẩm, tìm kiếm, quản lý giỏ hàng và đặt hàng.
-- Các chức năng đặc trưng của BakeMate gồm điều chỉnh số phần bánh, tính định lượng, ghép quy cách đóng gói và tạo giỏ hàng từ công thức.
-- Các chức năng quản trị sản phẩm, công thức, tồn kho và đơn hàng.
-
-**Điều chỉnh và bổ sung:**
-- Làm rõ quy tắc quy đổi định lượng và tính số lượng sản phẩm cần mua.
-- Bổ sung kiểm tra tồn kho và xử lý trường hợp sản phẩm không đủ hàng.
-- Cho phép khách hàng chọn hoặc bỏ chọn nguyên liệu, dụng cụ trước khi thêm vào giỏ hàng.
-- Bổ sung kiểm tra thông tin đặt hàng và xử lý lỗi.
-- Làm rõ quyền hạn người dùng và chức năng theo dõi trạng thái đơn hàng.
-
-**Giới hạn phạm vi:**
-- Sử dụng COD làm phương thức thanh toán cơ bản trong phiên bản đầu tiên.
-- Các phương thức thanh toán khác được xem xét theo tiến độ thực hiện.
-- Chưa ưu tiên tích hợp cổng thanh toán trực tuyến, vận chuyển tự động hoặc thuật toán tối ưu giỏ hàng phức tạp.
-- Chatbot AI và các chức năng cá nhân hóa được đưa vào phạm vi mở rộng.
-
-Những nội dung đã thống nhất được sử dụng làm cơ sở hoàn thiện tài liệu `REQUIREMENTS.md`.
-
-**Người kiểm tra:** Trần Thị Bảo Ngọc
-
-## 3. Kết luận
-
-Trong quá trình phân tích yêu cầu dự án BakeMate, nhóm đã sử dụng ChatGPT để hỗ trợ phân tích và đề xuất chức năng, sau đó sử dụng Gemini để phản biện và đánh giá các yêu cầu.
-
-Kết quả từ hai công cụ AI giúp nhóm xác định rõ hơn phạm vi dự án, các chức năng cốt lõi, những nội dung cần điều chỉnh và các chức năng có thể phát triển sau.
-
-Nhóm không sử dụng nguyên trạng mọi đề xuất của AI mà xem xét, lựa chọn và điều chỉnh dựa trên mục tiêu kinh doanh, nguồn lực và thời gian thực hiện đồ án.
-
-**AI chỉ đóng vai trò hỗ trợ. Quyết định cuối cùng về yêu cầu và phạm vi dự án thuộc về các thành viên trong nhóm.**
-
-Các yêu cầu đã thống nhất được tổng hợp trong tài liệu `REQUIREMENTS.md` để làm căn cứ cho các giai đoạn phát triển tiếp theo.
-
-AI_USAGE_LOG.md – Nhật ký sử dụng AI của dự án BakeMate (Chương 2)
-2. Nhật ký sử dụng AI
-Lần sử dụng 1: Lập kế hoạch triển khai giao diện – Prompt 1
-Công cụ AI: Gemini
-
-Mục đích: Hỗ trợ lập kế hoạch Buổi 2 từ yêu cầu nghiệp vụ đã được nhóm xác định ở Buổi 1; chia nhiệm vụ và ưu tiên hoàn thiện các trang giao diện bắt buộc.
-
-Prompt chính (tóm tắt): Nhóm cung cấp chủ đề BakeMate, điểm khác biệt Smart Recipe-to-Cart, khách hàng mục tiêu, ba website tham khảo Beemart, Abby, Foodland, các chức năng dự kiến và thông tin nhóm gồm tám thành viên. AI được yêu cầu xác định nội dung bốn trang index.html, products.html, product-detail.html, about.html; liệt kê thành phần dùng chung; đề xuất tổ chức CSS và ảnh; chia lộ trình thành các nhiệm vụ; lập tiêu chí hoàn thành; dự báo xung đột CSS, lỗi bố cục và responsive. Nhóm yêu cầu chưa viết mã, chưa đề xuất backend, cơ sở dữ liệu hoặc thanh toán trực tuyến.
-
-Kết quả AI đề xuất:
-- Xác định bốn trang HTML bắt buộc và nội dung cơ bản cho từng trang; danh sách sản phẩm tối thiểu tám sản phẩm.
-- Đề xuất các thành phần thống nhất: header, menu, footer, màu sắc, font chữ, thẻ sản phẩm, nút CTA và hover/focus.
-- Đề xuất lộ trình tổ chức thư mục, thiết kế, lập trình, tích hợp, kiểm tra responsive và hoàn thiện báo cáo/GitHub.
-- Nêu tiêu chí như liên kết menu đúng, ảnh không bị mất, giao diện cơ bản không tràn ngang.
-Phản biện / nội dung nhóm xem xét: Kế hoạch AI là gợi ý, không bảo đảm tiến độ thực tế. Để tránh quá phạm vi, cần phân biệt bốn trang bắt buộc với trang công thức, giỏ hàng hoặc các tính năng nghiệp vụ chưa yêu cầu hoàn thiện trong Buổi 2.
-
-Quyết định của nhóm: Tập trung xây dựng bốn trang HTML theo yêu cầu; sử dụng một file CSS chung css/style.css và thư mục images/; chia nhiệm vụ theo các mốc và đầu ra đã ghi trong bảng kế hoạch của báo cáo. Các chức năng động Recipe-to-Cart được giữ ở mức định hướng giao diện trong Buổi 2, không mô tả là đã hoạt động đầy đủ.
-
-Tài liệu đối chiếu: Mục 2.2 của báo cáo Chương 2, bảng kế hoạch và phân công nhiệm vụ.
-
-Người kiểm tra: Bảo Ngọc
-Lần sử dụng 2: Kiểm tra cấu trúc thư mục dự án – Prompt 2
-Công cụ AI: Chat GPT
-
-Mục đích: Rà soát cách sắp xếp mã nguồn và tài nguyên trước khi nhiều thành viên cùng triển khai.
-
-Prompt chính (tóm tắt): Nhóm cung cấp cấu trúc dự án với bốn file HTML ở thư mục gốc, css/style.css, thư mục images/, docs/ui-design.md và README.md; yêu cầu AI đánh giá kiến trúc thư mục, đề xuất cách tổ chức file, thành phần dùng chung, quy ước đặt tên file/class, đường dẫn tương đối và các rủi ro khi tích hợp. Không tạo lại dự án hoặc dùng framework CSS.
-
-Kết quả AI đề xuất:
-- Giữ bốn file HTML tại thư mục gốc; quản lý định dạng bằng css/style.css, hình ảnh trong images/ và đặc tả tại docs/ui-design.md.
-- Dùng các thành phần header/footer, product card và CTA nhất quán trên cả bốn trang.
-- Sử dụng quy ước file kebab-case, class CSS theo cấu trúc dễ phân biệt/BEM và đường dẫn tương đối.
-- Cảnh báo xung đột selector, header/footer không đồng bộ và lỗi đường dẫn ảnh khi đưa code lên GitHub.
-Phản biện / nội dung nhóm xem xét: Không cần chia CSS thành nhiều file trong giai đoạn còn ít trang; đồng thời việc đặt tên class cần theo một quy ước thực sự được các thành viên sử dụng thống nhất.
-
-Quyết định của nhóm: Giữ mô hình bốn file HTML ở gốc, một style.css dùng chung, thư mục images/; chuẩn hóa màu, kiểu chữ, tên class, đường dẫn tương đối và cập nhật tài liệu docs/ui-design.md.
-
-Tài liệu đối chiếu: Mục 3.2 và ảnh chụp cấu trúc repository trong báo cáo.
-
-Người kiểm tra: Gia Bảo
-Lần sử dụng 3: Thiết kế giao diện tổng thể bốn trang – Prompt 3 (Mục 4.1)
-Công cụ AI: Chat GPT
-
-Mục đích: Xây dựng đặc tả bố cục và hệ thống thiết kế thống nhất trước khi lập trình HTML/CSS.
-
-Prompt chính (tóm tắt): Nhóm mô tả bốn trang HTML, điểm khác biệt của BakeMate, đối tượng khách hàng, yêu cầu giao diện ấm cúng như tiệm bánh và cấu trúc dự án. Yêu cầu AI đề xuất bố cục từng trang, thành phần dùng chung, bảng màu, kiểu chữ, vị trí hình ảnh/nội dung, cách điều hướng và nguyên tắc dễ sử dụng; chỉ đặc tả, chưa viết mã.
-
-Kết quả AI đề xuất:
-- Định hướng trang chủ với banner công thức và sản phẩm nổi bật; trang danh sách sử dụng lưới sản phẩm; trang chi tiết tập trung thông tin, quy cách; trang giới thiệu làm rõ câu chuyện và giá trị BakeMate.
-- Đề xuất bộ màu nâu bánh nướng #70452B, kem sáng #FFF8ED, vàng kem #F2D9A6, caramel #C88B52, vàng mật ong #F59E0B.
-- Thống nhất font Be Vietnam Pro, vùng nội dung tối đa 1200px, header/footer dùng chung, product card, recipe card và CTA.
-- Nêu quy tắc ảnh sản phẩm 1:1, responsive theo desktop/tablet/mobile và khả năng điều hướng giữa bốn trang.
-Phản biện / nội dung nhóm xem xét: Các khối về danh sách công thức, giỏ hàng và liên kết công thức có thể được đặc tả hoặc trình bày minh họa nhưng không đồng nghĩa nhóm đã xây dựng đủ chức năng động ở Buổi 2. Cần bảo đảm nút điều hướng không hứa hẹn chức năng chưa triển khai.
-
-Quyết định của nhóm: Sử dụng một design system chung với tông màu nâu–kem–vàng, font Be Vietnam Pro, vùng nội dung tối đa 1200px; tập trung đặc tả và triển khai bốn trang bắt buộc theo bảng Mục 4.2–4.5.
-
-Tài liệu đối chiếu: Mục 4.1–4.5 và tài liệu docs/ui-design.md.
-
-Người kiểm tra: Minh Thư
-Lần sử dụng 4: Hỗ trợ xây dựng Header và Hero Banner – Prompt 4
-Công cụ AI: Chat GPT
-
-Mục đích: Tham khảo cách triển khai phần đầu trang và banner trang chủ bằng HTML5/CSS3, tuân thủ bộ quy chuẩn giao diện.
-
-Prompt chính (tóm tắt): Nhóm gửi cấu trúc header và các quy tắc CSS hiện có; yêu cầu AI giải thích bố cục rồi chỉ đề xuất phần HTML/CSS cần bổ sung hoặc chỉnh sửa. Header cần logo, menu ba trang, ô tìm kiếm, biểu tượng giỏ hàng; banner có ảnh nền, tiêu đề và CTA; dùng semantic HTML, Flexbox, hover, focus, responsive. Không viết lại toàn bộ dự án, không JavaScript/framework CSS.
-
-Kết quả AI đề xuất:
-- Dùng <header>, <nav>, <section> và Flexbox để chia khu vực logo – menu – công cụ tìm kiếm/giỏ hàng.
-- Bố trí Hero Banner với ảnh nền, lớp phủ gradient, tiêu đề “Làm bánh chuẩn vị – Nguyên liệu chuẩn tay” và liên kết tới trang Sản phẩm/Giới thiệu.
-- Đề xuất header sticky, kiểu dáng CTA, :hover, :focus-visible và Media Query khi màn hình nhỏ.
-- Cung cấp mã HTML/CSS kèm giải thích về cấu trúc và các thuộc tính chính.
-Phản biện / nội dung nhóm xem xét: Vì chỉ yêu cầu bản dựng giao diện, biểu tượng giỏ hàng và ô tìm kiếm không được hiểu là đã có logic mua hàng/tìm kiếm động. Phải kiểm tra đường dẫn nút và không giữ một liên kết tới file chưa tồn tại.
-
-Quyết định của nhóm: Triển khai header và banner theo bộ màu, bố cục chung; dùng các liên kết nằm trong phạm vi bốn trang HTML, bổ sung CSS tương tác/responsive vào style.css và giữ nguyên nguyên tắc không sử dụng JavaScript ở bước này.
-
-Tài liệu đối chiếu: Mục 5.2, ảnh và đoạn mã header/hero trong báo cáo.
-
-Người kiểm tra: Phạm Thương, 
-Lần sử dụng 5: Xây dựng trang danh sách sản phẩm – Prompt 5
-Công cụ AI: Chat GPT
-
-Mục đích: Hỗ trợ tạo bố cục thẻ sản phẩm cho products.html từ dữ liệu nguyên liệu BakeMate.
-
-Prompt chính (tóm tắt): Nhóm cung cấp mã index.html, style.css, danh sách chín sản phẩm kèm giá/ảnh; yêu cầu AI hoàn thiện lưới sản phẩm ít nhất tám mặt hàng, có ảnh/tên/giá/nút xem chi tiết, khoảng cách đồng đều, CSS Grid hoặc Flexbox, hover/focus và responsive; không dùng JavaScript, framework hay backend.
-
-Kết quả AI đề xuất:
-- Đề xuất các thẻ product card cho chín sản phẩm, bố cục dạng lưới nhiều cột trên desktop và điều chỉnh theo màn hình.
-- Gợi ý quy tắc CSS để giữ ảnh, nội dung, nút xem chi tiết đồng đều.
-- Kèm giải thích lựa chọn CSS Grid cho lưới sản phẩm.
-Phản biện: Đề xuất AI ban đầu đặt toàn bộ danh sách sản phẩm vào index.html nên không đúng yêu cầu tổ chức trang: trang danh sách phải là products.html.
-
-Quyết định của nhóm: Chuyển lưới sản phẩm sang products.html, giữ trang chủ tập trung nội dung giới thiệu và CTA “Xem tất cả sản phẩm” điều hướng về trang danh sách. Rà soát các thẻ sản phẩm và liên kết xem chi tiết. Nội dung này có hình trước–sau trong báo cáo.
-
-Tài liệu đối chiếu: Mục 6.2–6.4, các hình minh họa kết quả ban đầu và sau chỉnh sửa.
-
-Người kiểm tra: Như Hậu, Nguyễn Thương.
-Lần sử dụng 6: Xây dựng trang chi tiết sản phẩm – Prompt 6A
-Công cụ AI: Gemini
-
-Mục đích: Hỗ trợ triển khai product-detail.html, đặc biệt bố cục sản phẩm và khối liên kết công thức – điểm khác biệt của BakeMate.
-
-Prompt chính (tóm tắt): Nhóm cung cấp quy chuẩn màu/font, header/footer, thông tin ví dụ sản phẩm Bột Mì Số 13 Chuyên Dụng Làm Bánh Mì, hai quy cách 500g/1kg, thuộc tính sản phẩm, công thức liên quan và sản phẩm mua kèm. Yêu cầu AI tạo phần HTML/CSS cần thiết cho trang chi tiết với Breadcrumb, ảnh chính/thumbnail, thông tin giá, lựa chọn quy cách, số lượng, nút mua, khối “Sản phẩm này dùng cho công thức nào?”, responsive 768px/390px và hover/focus. Không JavaScript/backend/thư viện ngoài.
-
-Kết quả AI đề xuất:
-- Đề xuất giao diện chi tiết sản phẩm hai cột bằng CSS Grid: ảnh ở trái, nội dung và thao tác ở phải.
-- Bổ sung Breadcrumb, ảnh vuông 1:1 với object-fit, thumbnail, giá và các lựa chọn quy cách đóng gói.
-- Đề xuất khối liên kết các công thức có sử dụng nguyên liệu, khối sản phẩm mua kèm và phần thông số/bảo quản.
-- Đề xuất responsive chuyển hai cột thành một cột và trạng thái :focus-visible.
-Phản biện / nội dung nhóm xem xét: Ảnh kết quả trong báo cáo thể hiện mẫu sản phẩm bột mì Meizan, trong khi prompt dùng Bột Mì Số 13; cần soát để tránh lẫn tên, ảnh, giá và quy cách của hai mẫu. Các nút chọn thumbnail, đổi số lượng hoặc mua hàng chỉ là giao diện nếu chưa có JavaScript.
-
-Quyết định của nhóm: Sử dụng bố cục hai cột, thống nhất thành phần dùng chung và khối liên kết sản phẩm–công thức ở mức giao diện. Phạm vi Buổi 2 chỉ yêu cầu một trang chi tiết sản phẩm mẫu, chưa kết luận các thao tác động đã hoạt động đầy đủ. Cần thống nhất lại dữ liệu hiển thị của sản phẩm trước khi chốt.
-
-Tài liệu đối chiếu: Mục 7.1–7.2 và ảnh minh họa trang chi tiết sản phẩm.
-
-Người kiểm tra: Đen Ny, Gia Bảo
-Lần sử dụng 7: Xây dựng trang Giới thiệu cửa hàng – Prompt 6B
-Công cụ AI: Chat GPT
-
-Mục đích: Hỗ trợ tổ chức nội dung và mã giao diện trang about.html phù hợp định hướng thương hiệu BakeMate.
-
-Prompt chính (tóm tắt): Nhóm mô tả cửa hàng, khách hàng mục tiêu, điểm nổi bật chuyển từ công thức sang danh sách nguyên liệu cần mua và mã header/CSS hiện tại. AI được yêu cầu chia nội dung giới thiệu thành các phần, thiết kế tiêu đề/hình ảnh, bố cục dễ đọc, semantic HTML, phong cách thống nhất và responsive; chỉ bổ sung phần mã cần thiết, không sử dụng JavaScript/framework CSS hoặc tự tạo thông tin kinh doanh không có trong dữ liệu.
-
-Kết quả AI đề xuất:
-- Gợi ý trang Giới thiệu với phần mở đầu về BakeMate, câu chuyện và giá trị thương hiệu.
-- Thể hiện khách hàng mục tiêu, điểm khác biệt mua nguyên liệu theo công thức và quy trình trải nghiệm đơn giản.
-- Đề xuất bố cục xen kẽ văn bản/hình ảnh, thẻ giới thiệu, CTA và phần thông tin liên hệ.
-- Cung cấp mẫu HTML/CSS đồng bộ với header/footer và bảng màu.
-Phản biện / nội dung nhóm xem xét: Thông tin địa chỉ, điện thoại, email và câu chuyện thương hiệu không nên được AI tự bịa rồi trình bày như thông tin cửa hàng đã xác minh. Nút dẫn đến tính năng chưa triển khai phải có đích phù hợp với bản demo.
-
-Quyết định của nhóm: Giữ cấu trúc giới thiệu dễ đọc, nhấn mạnh BakeMate lấy công thức làm trung tâm, dùng tông màu/kiểu chữ thống nhất; chỉ đưa vào thông tin liên hệ được nhóm xác nhận hoặc ghi dưới dạng dữ liệu minh họa rõ ràng.
-
-Tài liệu đối chiếu: Mục 7.4 và ảnh kết quả giao diện about.html.
-
-Người kiểm tra: Như Hậu, Hiền
-Lần sử dụng 8: Kiểm tra và đề xuất chỉnh sửa Responsive – Prompt 7
-Công cụ AI: Chat GPT
-
-Mục đích: Phân tích các vấn đề giao diện sau khi nhóm kiểm tra bằng Chrome DevTools ở 1366px, 768px và 390px.
-
-Prompt chính (tóm tắt): Nhóm cung cấp ảnh chụp trước khi sửa và mã CSS của header, thanh tìm kiếm, lưới sản phẩm và banner; yêu cầu AI chỉ ra vấn đề responsive, đề xuất CSS/Media Query và giải thích lợi ích từng thay đổi. Báo cáo không ghi nguyên văn toàn bộ Prompt 7 trong một khối riêng; đây là phần tóm tắt từ Mục 8.2.
-
-Kết quả AI đề xuất:
-- Thay chiều rộng cố định của thanh tìm kiếm bằng Flexbox.
-- Xem xét menu tự xuống dòng, bố cục một hoặc hai cột ở 390px, điều chỉnh banner/ảnh sản phẩm, chiều cao nút và header trên màn hình trung gian.
-- Phát hiện khai báo Media Query trùng lặp và khả năng banner nền đã có chữ, làm chữ hiển thị lặp.
-Phản biện: Không áp dụng mọi đề xuất chỉ vì AI nêu ra; phải căn cứ vào lỗi có thể quan sát và thử lại trên trình duyệt. Bố cục hai cột sản phẩm đang phù hợp và không cần chuyển thành một cột chỉ theo gợi ý.
-
-Quyết định của nhóm:
-- Đã áp dụng: Mở rộng thanh tìm kiếm trên màn hình tối đa 480px bằng Flexbox; ảnh trước–sau ở 390px cho thấy nội dung gợi ý hiển thị nhiều hơn.
-- Giữ nguyên: Lưới sản phẩm hai cột và menu đang hoạt động phù hợp.
-- Đã chọn nhưng chưa thực hiện: Dọn quy tắc CSS Grid/Media Query trùng lặp.
-- Chờ kiểm tra: Kiểm tra ảnh nền banner có sẵn chữ hay không.
-Tài liệu đối chiếu: Mục 8.2, bảng đề xuất và quyết định, ảnh kiểm tra 1366px/768px/390px trước–sau.
-
-Người kiểm tra: Đen Ny
-Lần sử dụng 9: Cải thiện hiệu ứng Hover/Focus bằng CSS3 – Prompt 8
-Công cụ AI: Gemini
-
-Mục đích: Tham khảo cách làm rõ phản hồi khi tương tác với menu, product card, nút CTA và các ô nhập liệu mà không gây xô lệch giao diện.
-
-Prompt chính (tóm tắt): Nhóm cung cấp các thành phần HTML/CSS và bảng màu BakeMate, yêu cầu AI đề xuất trạng thái :hover, :focus-visible, :active, hiệu ứng chuyển động phù hợp và cách cải thiện trải nghiệm bàn phím; giữ HTML5/CSS3, không bổ sung JavaScript/framework hoặc thay đổi phạm vi chức năng.
-
-Kết quả AI đề xuất:
-- Sử dụng transition, thay đổi màu/đổ bóng và transform vừa phải cho menu, nút, thẻ sản phẩm.
-- Tạo viền outline dễ nhìn với :focus-visible cho người dùng thao tác bàn phím.
-- Hạn chế thay đổi width, height, margin, padding hoặc độ dày viền khi hover để tránh xô lệch bố cục.
-- Đề xuất áp dụng trạng thái tương tác thống nhất giữa các trang.
-Phản biện: Một số hiệu ứng làm đẹp có thể gây giật, dịch chuyển khối hoặc cản trở bàn phím nếu sử dụng sai. Trong phần câu hỏi đánh giá AI của báo cáo, nhóm nêu ví dụ một đề xuất CSS hover chưa phù hợp đã được rà soát và điều chỉnh theo nguyên tắc không gây thay đổi layout.
-
-Quyết định của nhóm: Chuẩn hóa hover/focus của menu, product card và CTA; ưu tiên màu, bóng và transform thay vì thay đổi kích thước khung; dùng :focus-visible để giữ khả năng quan sát khi điều hướng bàn phím. Các hiệu ứng được kiểm tra qua ảnh minh họa trong báo cáo.
-
-Tài liệu đối chiếu: Mục 9.1–9.3, bảng trạng thái tương tác và phần trả lời câu hỏi đánh giá nội dung AI.
-
-Người kiểm tra: Gia Bảo
-Lần sử dụng 10: Lập danh sách rà soát toàn website – Prompt 9A
-Công cụ AI: Chat GPT
-
-Mục đích: Hỗ trợ nhóm lập danh sách kiểm tra cuối Buổi 2 đối với bốn trang HTML và tài nguyên chung.
-
-Prompt chính (tóm tắt): Nhóm mô tả mã các file index.html, products.html, product-detail.html, about.html, css/style.css, images/; yêu cầu AI kiểm tra liên kết, tính nhất quán CSS, đường dẫn ảnh, số lượng sản phẩm tối thiểu, bố cục, responsive, hover/focus. Với mỗi vấn đề, nêu cách kiểm tra và hướng sửa; không khẳng định tồn tại lỗi nếu thiếu bằng chứng và không viết lại dự án.
-
-Kết quả AI/nhận xét trình bày trong báo cáo:
-- Đề xuất cách tự kiểm tra href, src, việc tải CSS chung, số lượng thẻ sản phẩm và trạng thái tương tác.
-- Báo cáo ghi nhận nhìn chung liên kết, CSS, bố cục và responsive đáp ứng mục tiêu bản demo.
-- Phần kiểm tra ảnh có ghi vấn đề một số ảnh trong trang chi tiết sản phẩm chưa khớp tên/nội dung.
-Phản biện: Nhận xét AI không thay thế kiểm thử trên trình duyệt. Đặc biệt, kết quả phần này về ảnh khác với kết luận “hình ảnh phù hợp” trong bảng kiểm thử mã nguồn ở Mục 10.4; phải đối chiếu lại phiên bản giao diện và ảnh thực tế, không khẳng định đồng thời cả hai.
-
-Quyết định của nhóm: Sử dụng danh sách kiểm tra để rà soát bốn trang, kiểm tra liên kết/ảnh và giao diện trên trình duyệt. Giữ những đánh giá đã có minh chứng, tiếp tục xác minh các ảnh sản phẩm và các chức năng mới ở mức giao diện.
-
-Tài liệu đối chiếu: Mục 10.1–10.2 và ảnh kiểm tra tương ứng.
-
-Người kiểm tra: Bảo Ngọc 
-Lần sử dụng 11: Đánh giá mã nguồn Frontend – Prompt 9B (Mục 10.3)
-Công cụ AI: Chat GPT
-
-Mục đích: Đánh giá chất lượng HTML/CSS trong đúng phạm vi bài tập, phân biệt lỗi của mã hiện có với các tính năng chưa yêu cầu triển khai.
-
-Prompt chính (tóm tắt): Nhóm yêu cầu AI đóng vai trò chuyên gia rà soát Frontend, phân tích HTML semantic, sự thống nhất giữa bốn trang, CSS class/biến, Grid/Flexbox, responsive, hover/focus, đường dẫn liên kết/ảnh và mức độ bám wireframe. Với mỗi nhận xét, nêu vị trí file, lý do, mức ưu tiên và cách sửa. Không xem việc thiếu JavaScript, backend, giỏ hàng động là lỗi bắt buộc của bản demo giao diện, và không tự suy đoán kết quả thử nghiệm trình duyệt.
-
-Kết quả AI đề xuất:
-- Chỉ ra nhiều fragment URL trên products.html có nguy cơ không tìm được id tương ứng tại product-detail.html (bản demo chỉ có một trang chi tiết mẫu).
-- Ghi nhận form tìm kiếm và nút đổi ảnh/thay số lượng/giỏ hàng chưa có JavaScript để thực hiện chức năng động.
-- Đề nghị kiểm tra tên class CSS, selector dư, Media Query và kiểm tra thực tế trên nhiều màn hình.
-- Nhận xét cấu trúc HTML semantic, CSS Grid/Flexbox, biến CSS và header/footer tương đối thống nhất.
-Phản biện: Cần phân biệt “liên kết mở được trang” với “liên kết cuộn đến đúng id”. Các nút chưa có xử lý JavaScript là giới hạn của bản demo nếu chưa thuộc phạm vi Buổi 2, không nên tự mở rộng dự án. Khả năng responsive phải kiểm bằng DevTools, không xác nhận chỉ dựa vào việc có Media Query.
-
-Quyết định của nhóm: Báo cáo ghi nhóm chọn hai vấn đề để kiểm tra thực tế: fragment sản phẩm và hình ảnh sản phẩm. Kết quả kiểm tra ghi nhận có liên kết fragment thiếu id tương ứng, cần bổ sung hoặc điều chỉnh ở giai đoạn hoàn thiện. Với hình ảnh, bảng kiểm thử Mục 10.4 ghi nhận đang phù hợp, nhưng cần đối chiếu lại nhận xét khác trong Prompt 9A trước khi chốt nhật ký. Nhóm giữ phạm vi một trang chi tiết sản phẩm mẫu và không tự mở rộng sang ứng dụng động.
-
-Tài liệu đối chiếu: Mục 10.3–10.4, bảng các vấn đề AI đề xuất và bảng nhóm kiểm thử.
-
-Người kiểm tra: Minh Thư
-Lần sử dụng 12: Hỗ trợ soạn README.md – Prompt 9C
-Công cụ AI: Chat GPT
-
-Mục đích: Hỗ trợ chuẩn bị nội dung hướng dẫn và giới thiệu repository BakeMate sau khi hoàn thiện bản giao diện Buổi 2.
-
-Prompt chính (tóm tắt): Nhóm cung cấp tên BakeMate, danh sách bốn file HTML, css/style.css, đặc điểm từng trang, công nghệ HTML5/CSS3/Grid/Flexbox/Media Query, các điểm nổi bật, hạn chế chưa có JavaScript/backend và yêu cầu AI soạn README.md gồm giới thiệu, cây thư mục, các trang, công nghệ, cách mở/chạy, cách kiểm tra responsive và hạn chế.
-
-Kết quả AI đề xuất: Chưa có phản hồi AI được trình bày riêng trong tài liệu Chương 2. Vì vậy không ghi khẳng định AI đã tạo ra README hoàn chỉnh. Nhóm cần đối chiếu với lịch sử hội thoại hoặc bản README thực tế nếu muốn xác nhận kết quả.
-
-Phản biện / nội dung nhóm cần kiểm tra: Trong prompt có mô tả “đã loại bỏ Media Query trùng lặp”, nhưng mục Responsive trước đó ghi nhận công việc này được chọn nhưng chưa thực hiện. Cần kiểm tra mã style.css/lịch sử commit và sửa mô tả README theo trạng thái thực tế. Các lời khẳng định “đạt chuẩn” accessibility cũng cần có tiêu chí kiểm chứng rõ ràng.
-
-Quyết định của nhóm: Sử dụng README để giới thiệu đúng bản demo giao diện bốn trang, không nhận đã hoàn thiện tìm kiếm, giỏ hàng động, thanh toán hoặc backend. Chỉ công bố các điều chỉnh thực sự đã làm và kiểm tra. Nội dung README hoặc kết quả AI cụ thể cần nhóm xác nhận trước khi chuyển mục này thành nhật ký hoàn tất.
-
-Tài liệu đối chiếu: Mục 10.5–10.6, hình minh chứng GitHub và file README.md trong repository.
-
-Trạng thái xác minh: Bảo Ngọc 
-
-Người kiểm tra: Phạm Thương 
-3. Tổng hợp các phản biện và quyết định tiêu biểu của nhóm
-Nội dung AI hỗ trợ	Vấn đề hoặc đề xuất cần kiểm chứng	Hướng xử lý được ghi trong báo cáo
-Lập kế hoạch và tổ chức dự án	Nguy cơ làm quá phạm vi Buổi 2	Tập trung 4 trang HTML, một file CSS chung; giữ tính năng nâng cao ở phạm vi định hướng
-Danh sách sản phẩm	AI đặt sản phẩm vào index.html	Chuyển sang products.html, bổ sung liên kết xem tất cả sản phẩm
-Trang chi tiết sản phẩm	Dữ liệu sản phẩm mẫu và ảnh hiển thị cần đồng bộ	Giữ một trang chi tiết mẫu; rà tên/ảnh/giá/quy cách trước khi chốt
-Responsive	Ô tìm kiếm bị chật ở 390px	Đã điều chỉnh Flexbox và ghi nhận ảnh trước/sau
-Responsive	AI gợi ý đổi lưới sản phẩm thành một cột	Không áp dụng; giữ 2 cột vì giao diện hiện tại phù hợp
-CSS responsive	Media Query trùng lặp	Chọn hướng dọn mã nhưng báo cáo ghi chưa thực hiện ở thời điểm kiểm tra
-Banner trang chủ	Có thể bị lặp chữ từ ảnh nền	Chờ kiểm tra ảnh gốc trước khi thay
-Hover/Focus	Hiệu ứng có thể gây xô lệch bố cục	Ưu tiên màu, bóng, transform vừa phải và :focus-visible
-Rà soát mã nguồn	Liên kết fragment không có ID đích tương ứng	Ghi nhận để chỉnh khi hoàn thiện; vẫn giữ một trang chi tiết mẫu
-Rà soát ảnh	Hai phần báo cáo có nhận xét khác nhau	Kiểm tra lại cùng phiên bản trang và ảnh trước khi kết luận
-README	Prompt nêu việc đã dọn CSS trùng nhưng phần khác ghi chưa làm	Chỉ ghi thay đổi đã hoàn tất và có thể đối chiếu
+# AI USAGE LOG – NHẬT KÝ SỬ DỤNG TRÍ TUỆ NHÂN TẠO
+
+## Dự án BakeMate – Nền tảng cung cấp nguyên liệu và dụng cụ làm bánh theo công thức
+
+| Thông tin | Nội dung |
+|---|---|
+| Trường | Đại học Kinh tế Thành phố Hồ Chí Minh (UEH) |
+| Học phần | Phát triển ứng dụng Thương mại điện tử |
+| Giảng viên hướng dẫn | TS. Nguyễn Mạnh Tuấn |
+| Nhóm thực hiện | Nhóm 03 |
+| Tên dự án | BakeMate |
+| Thời gian thực hiện | Học kỳ cuối năm 2026 |
+| Công cụ AI | ChatGPT, Gemini, Google Antigravity |
+| Tài liệu đối chiếu | Phụ lục H – Khai báo sử dụng công cụ trí tuệ nhân tạo |
 
 ---
 
-## 4. Nhật ký sử dụng AI – Buổi 3 (Hoàn thiện JavaScript, Giỏ hàng & 21 Sản phẩm)
+## MỤC LỤC
 
-### Lần sử dụng 13: Mở rộng 21 sản phẩm, chuẩn hóa giỏ hàng `bakemate_cart` & `blog.html`
-- **Công cụ AI:** Antigravity Agent (Gemini)
-- **Mục đích:** Rà soát lỗi tồn đọng sau Buổi 2 (trạng thái `.active` trên Header `cart.html`, chuẩn 3 danh mục, chuẩn hóa khóa `bakemate_cart` với `recipeGroupId`), mở rộng thêm 10 sản phẩm kèm bộ 3 ảnh chi tiết, bổ sung trang `blog.html` và mã giảm giá `CHAOBANMOI` (-10%).
-- **Prompt chính (tóm tắt):** Thực hiện theo Phương án A (giữ nguyên kiến trúc Vanilla JS `js/` + Pure CSS `css/style.css`, không viết lại sang Bootstrap 5), bổ sung 10 sản phẩm đa dạng nguyên liệu/dụng cụ/phụ kiện cùng hình ảnh tương ứng vào `images/products/`, đặt banner ưu đãi `CHAOBANMOI` trong Footer, xây dựng hoàn chỉnh `blog.html`, phân tách nhóm combo `recipeGroupId` viền nét đứt caramel trên `cart.html` và cập nhật tài liệu nghiệm thu Buổi 3.
-- **Kết quả đề xuất & Thực thi:**
-  - Chuẩn hóa `js/products.js` lên 21 sản phẩm thuộc đúng 3 danh mục (`Nguyên liệu`, `Dụng cụ`, `Phụ kiện & Đóng gói`) với đường dẫn ảnh `images/products/<slug>-1.jpg`.
-  - Tạo bộ 63 ảnh vuông `800×800px` trong `images/products/` (gồm ảnh chụp thực tế của shop + 6 ảnh AI cho `#1`, `#12` + ảnh studio vector render bằng `.NET System.Drawing` cho các góc sản phẩm còn lại khi hạn mức API tạo ảnh chạm ngưỡng).
-  - Nâng cấp `js/storage.js`, `js/search-filter.js`, `js/product-detail.js`, `js/cart.js` với IIFE an toàn, đầy đủ quy cách đóng gói `100g/300g/500g/1kg` cho bột mì, thuộc tính `recipeGroupId`, hộp thoại xác nhận khi giảm số lượng `1 -> 0`, áp dụng/hủy mã `CHAOBANMOI` và luồng đặt hàng COD F13.
-  - Xây dựng mới `blog.html` + `js/blog.js` với bộ lọc chủ đề, tìm kiếm bài viết, modal công thức từng bước và nút gom combo trực tiếp vào giỏ hàng.
-- **Phản biện / Kiểm chứng của nhóm:**
-  - Không tự ý chuyển sang Bootstrap 5 để tránh xung đột CSS với `css/style.css` nhóm đã xây ở Buổi 2 (chốt giữ Phương án A).
-  - Bắt buộc ghi nhận minh bạch các ảnh studio vector tự động vẽ bằng script đồ họa cục bộ nhằm thay thế tạm khi API tạo ảnh AI chạm giới hạn quota, cho phép thay thế dần bằng ảnh chụp sản phẩm thực tế mà không cần đổi tên tệp.
-  - Kiểm tra thực tế toàn bộ liên kết HTML, ảnh `images/products/*`, logic JavaScript và hiển thị đa màn hình trước khi cập nhật `docs/test-report.md`.
-- **Người kiểm tra:** Gia Bảo, Bảo Ngọc, Phạm Thương
+1. [Mục đích và phạm vi sử dụng AI](#1-mục-đích-và-phạm-vi-sử-dụng-ai)
+2. [Công cụ AI và thành viên sử dụng](#2-công-cụ-ai-và-thành-viên-sử-dụng)
+3. [Quy trình sử dụng và kiểm chứng AI](#3-quy-trình-sử-dụng-và-kiểm-chứng-ai)
+4. [Giai đoạn 1 – Phân tích yêu cầu nghiệp vụ](#4-giai-đoạn-1--phân-tích-yêu-cầu-nghiệp-vụ)
+5. [Giai đoạn 2 – Thiết kế và phát triển giao diện](#5-giai-đoạn-2--thiết-kế-và-phát-triển-giao-diện)
+6. [Giai đoạn 3 – Phát triển chức năng JavaScript](#6-giai-đoạn-3--phát-triển-chức-năng-javascript)
+7. [Giai đoạn 4 – Phát triển Full-stack và hoàn thiện hệ thống](#7-giai-đoạn-4--phát-triển-full-stack-và-hoàn-thiện-hệ-thống)
+8. [Tổng hợp phạm vi sử dụng AI theo thành viên](#8-tổng-hợp-phạm-vi-sử-dụng-ai-theo-thành-viên)
+9. [Tổng hợp phản biện và quyết định của nhóm](#9-tổng-hợp-phản-biện-và-quyết-định-của-nhóm)
+10. [Nguyên tắc kiểm chứng và bảo mật](#10-nguyên-tắc-kiểm-chứng-và-bảo-mật)
+11. [Cam kết về tính trung thực học thuật](#11-cam-kết-về-tính-trung-thực-học-thuật)
+12. [Kết luận](#12-kết-luận)
+
+---
+
+# 1. Mục đích và phạm vi sử dụng AI
+
+Trong quá trình thực hiện đồ án BakeMate, nhóm sử dụng các công cụ trí tuệ nhân tạo nhằm hỗ trợ tiếp cận kiến thức chuyên môn, tham khảo giải pháp kỹ thuật, phân tích yêu cầu nghiệp vụ, thiết kế giao diện, phát triển mã nguồn, kiểm thử chức năng và hoàn thiện tài liệu dự án.
+
+Phạm vi sử dụng AI bao gồm:
+
+- Tham khảo kiến thức về thương mại điện tử và mô hình kinh doanh B2C.
+- Phân tích yêu cầu và phản biện các chức năng được đề xuất.
+- Tham khảo cách xây dựng Use Case và quy trình nghiệp vụ.
+- Gợi ý bố cục và nguyên tắc thiết kế UI/UX.
+- Tham khảo, giải thích và rà soát mã nguồn.
+- Hỗ trợ phân tích nguyên nhân lỗi trong quá trình lập trình.
+- Tham khảo kiến trúc MVC và thiết kế cơ sở dữ liệu.
+- Tìm hiểu tài liệu tích hợp API và dịch vụ bên thứ ba.
+- Gợi ý kịch bản kiểm thử và trường hợp ngoại lệ.
+- Hỗ trợ tổ chức, biên tập và rà soát tài liệu dự án.
+
+AI được sử dụng như công cụ hỗ trợ. Nhóm chịu trách nhiệm lựa chọn giải pháp, kiểm tra kết quả, điều chỉnh mã nguồn và xác định phạm vi triển khai phù hợp với yêu cầu học phần.
+
+Nhật ký này được xây dựng nhằm minh bạch hóa phạm vi sử dụng AI và hỗ trợ đối chiếu với quá trình thực hiện đồ án.
+
+Các prompt trong nhật ký được trình bày dưới dạng tóm tắt. Những nội dung thuộc bảng tổng hợp nhiệm vụ cuối kỳ không được xem là các phiên hội thoại AI độc lập nếu chưa có lịch sử sử dụng tương ứng.
+
+---
+
+# 2. Công cụ AI và thành viên sử dụng
+
+## 2.1. Công cụ AI được sử dụng
+
+| STT | Công cụ | Nhà phát triển | Phạm vi sử dụng |
+|---|---|---|---|
+| 1 | ChatGPT | OpenAI | Tham khảo kiến thức, phân tích nghiệp vụ, giải thích mã nguồn, đề xuất hướng xử lý lỗi và biên tập tài liệu. |
+| 2 | Gemini | Google | Phản biện yêu cầu, tham khảo phương án thiết kế, đối chiếu giải pháp kỹ thuật và rà soát nội dung. |
+| 3 | Google Antigravity | Google | Hỗ trợ một số nhiệm vụ phát triển hệ thống, tra cứu mã nguồn, nhận diện lỗi và đề xuất hoặc thực hiện thay đổi kỹ thuật theo yêu cầu của nhóm. |
+
+Việc sử dụng từng công cụ phụ thuộc vào nhiệm vụ và nhu cầu thực tế của thành viên.
+
+## 2.2. Phân công sử dụng AI theo thành viên
+
+| STT | Thành viên | Công cụ khai báo | Phạm vi công việc chính |
+|---|---|---|---|
+| 1 | Siu Đen Ny | ChatGPT, Gemini | Phân tích nghiệp vụ, thiết kế Mobile, tích hợp website, nghiên cứu API và tổng hợp nhật ký AI. |
+| 2 | Phạm Hoài Thương | ChatGPT, Gemini | Phương pháp nghiên cứu, thiết kế Desktop, đặc tả quản trị, nghiên cứu API và kiểm thử. |
+| 3 | Hồ Gia Bảo | ChatGPT, Gemini, Google Antigravity | Phát triển mã nguồn, JavaScript, tích hợp chức năng, thanh toán và Hosting. |
+| 4 | Trần Lê Như Hậu | ChatGPT, Gemini | Use Case, thiết kế Mobile, ERD, cơ sở dữ liệu, Recipe-to-Cart và đánh giá hệ thống. |
+| 5 | Nguyễn Thị Hoài Thương | ChatGPT, Gemini, Google Antigravity | Thiết kế Desktop, Backend, cơ sở dữ liệu, xác thực và tích hợp API. |
+| 6 | Dương Thuý Hiền | ChatGPT, Gemini, Google Antigravity | Phân tích website tham khảo, Backend, Hosting, API vận chuyển và chatbot. |
+| 7 | Trần Thị Bảo Ngọc | ChatGPT, Gemini | Phân tích yêu cầu, thiết kế Desktop, ERD, khảo sát và quản lý Issues. |
+| 8 | Vũ Ngọc Minh Thư | ChatGPT, Gemini | Phân tích website tham khảo, đặc tả giao diện quản trị và rà soát UI/UX. |
+
+Phạm vi công cụ theo từng thành viên được tổng hợp từ bảng khai báo cuối kỳ và cần được thành viên tương ứng xác nhận trước khi công bố chính thức.
+
+---
+
+# 3. Quy trình sử dụng và kiểm chứng AI
+
+## 3.1. Bước 1 – Xác định vấn đề
+
+Thành viên xác định nội dung cần nghiên cứu hoặc vấn đề cần xử lý dựa trên nhiệm vụ được phân công, yêu cầu nghiệp vụ và tình trạng phát triển hiện tại của BakeMate.
+
+## 3.2. Bước 2 – Cung cấp ngữ cảnh và yêu cầu
+
+Nhóm cung cấp cho công cụ AI những thông tin cần thiết về dự án, chức năng, cấu trúc hệ thống, công nghệ sử dụng và các giới hạn triển khai.
+
+Đối với vấn đề kỹ thuật, yêu cầu có thể bao gồm đoạn mã liên quan, thông báo lỗi, dữ liệu đầu vào hoặc kết quả mong đợi.
+
+## 3.3. Bước 3 – Tiếp nhận và phân tích đề xuất
+
+Thành viên xem xét phản hồi của AI, xác định những nội dung phù hợp và những vấn đề cần tiếp tục kiểm chứng.
+
+ChatGPT và Gemini có thể được sử dụng để tham khảo các phương án khác nhau hoặc phản biện những đề xuất chưa phù hợp.
+
+## 3.4. Bước 4 – Thảo luận và lựa chọn phương án
+
+Nhóm đánh giá các đề xuất dựa trên:
+
+- Mục tiêu kinh doanh của BakeMate.
+- Yêu cầu của giảng viên.
+- Phạm vi phát triển website.
+- Tính khả thi về mặt kỹ thuật.
+- Nguồn lực và thời gian thực hiện.
+- Khả năng tích hợp với hệ thống hiện tại.
+
+Những đề xuất không phù hợp được loại bỏ hoặc chuyển sang định hướng phát triển trong tương lai.
+
+## 3.5. Bước 5 – Kiểm tra và chỉnh sửa
+
+Thành viên trực tiếp rà soát nội dung, kiểm tra mã nguồn, điều chỉnh logic nghiệp vụ và đối chiếu với kết quả triển khai.
+
+Đối với mã nguồn được AI hỗ trợ, thành viên có trách nhiệm hiểu nguyên lý hoạt động và kiểm tra ảnh hưởng đối với các chức năng liên quan.
+
+## 3.6. Bước 6 – Kiểm thử và ghi nhận
+
+Các thay đổi được kiểm tra trên môi trường phát triển hoặc môi trường triển khai phù hợp.
+
+Nhóm ghi nhận nội dung đã áp dụng, những vấn đề chưa được xử lý và các minh chứng tương ứng trong báo cáo, tài liệu dự án hoặc lịch sử phát triển trên GitHub.
+
+---
+
+# 4. GIAI ĐOẠN 1 – PHÂN TÍCH YÊU CẦU NGHIỆP VỤ
+
+## AI-001. Phân tích yêu cầu dự án BakeMate
+
+### Công cụ AI
+
+ChatGPT.
+
+### Mục đích sử dụng
+
+Hỗ trợ phân tích yêu cầu nghiệp vụ, xác định các chức năng cần thiết và đề xuất phạm vi phát triển website thương mại điện tử BakeMate.
+
+### Prompt chính (tóm tắt)
+
+Nhóm cung cấp thông tin về mô hình kinh doanh BakeMate, nhóm khách hàng mục tiêu, những khó khăn trong việc chuẩn bị nguyên liệu làm bánh và các website tham khảo.
+
+AI được yêu cầu hỗ trợ xác định:
+
+- Mục tiêu và phạm vi dự án.
+- Các nhóm người dùng.
+- Danh sách chức năng cần thiết.
+- Quy trình nghiệp vụ chính.
+- Yêu cầu phi chức năng.
+- Mức độ ưu tiên của từng chức năng.
+- Rủi ro và giới hạn triển khai.
+
+### Kết quả AI đề xuất
+
+- Đề xuất mô hình người dùng gồm Guest, Customer và Admin.
+- Hệ thống hóa các chức năng thương mại điện tử cơ bản.
+- Đề xuất quy trình mua nguyên liệu theo công thức.
+- Gợi ý chức năng điều chỉnh khẩu phần và tính định lượng.
+- Đề xuất lựa chọn quy cách đóng gói và gợi ý dụng cụ làm bánh.
+- Phân loại các chức năng theo mức độ ưu tiên.
+
+### Phản biện và kiểm chứng
+
+Một số đề xuất chưa làm rõ quy tắc quy đổi định lượng, kiểm tra tồn kho và xử lý các trường hợp đặt hàng không hợp lệ.
+
+Một số chức năng nâng cao có thể vượt quá phạm vi triển khai ban đầu.
+
+### Quyết định của nhóm
+
+Nhóm lựa chọn Recipe-to-Cart làm chức năng đặc trưng của BakeMate, kết hợp với các nghiệp vụ thương mại điện tử cơ bản.
+
+Các chức năng phức tạp được xem xét triển khai theo tiến độ phát triển của dự án.
+
+### Nội dung sinh viên kiểm tra và chỉnh sửa
+
+Rà soát danh sách chức năng, điều chỉnh phạm vi dự án và xác định mức độ ưu tiên dựa trên yêu cầu học phần.
+
+### Người kiểm tra
+
+Siu Đen Ny.
+
+### Tài liệu đối chiếu
+
+- `REQUIREMENTS.md`
+- Nội dung phân tích nghiệp vụ trong báo cáo.
+
+---
+
+## AI-002. Phản biện yêu cầu dự án
+
+### Công cụ AI
+
+Gemini.
+
+### Mục đích sử dụng
+
+Đánh giá các yêu cầu do ChatGPT đề xuất, nhận diện những điểm thiếu sót, chưa rõ ràng hoặc vượt quá phạm vi dự án.
+
+### Prompt chính (tóm tắt)
+
+Nhóm cung cấp mô tả dự án, khách hàng mục tiêu, kết quả tham khảo website và danh sách chức năng được đề xuất.
+
+Gemini được yêu cầu đánh giá tính cần thiết, khả năng triển khai, tính đầy đủ của nghiệp vụ và các rủi ro có thể phát sinh.
+
+### Kết quả AI đề xuất
+
+- Làm rõ công thức quy đổi định lượng theo khẩu phần.
+- Xác định quy tắc lựa chọn quy cách đóng gói.
+- Cho phép bỏ chọn nguyên liệu hoặc dụng cụ đã có sẵn.
+- Bổ sung kiểm tra tồn kho và thông tin đặt hàng.
+- Xem xét các trường hợp dữ liệu không hợp lệ.
+- Làm rõ quyền hạn của các nhóm người dùng.
+
+### Phản biện và kiểm chứng
+
+Các đề xuất cần được đánh giá dựa trên mục tiêu của BakeMate, thời gian thực hiện và khả năng triển khai của nhóm.
+
+### Quyết định của nhóm
+
+Nhóm giữ lại những chức năng trực tiếp phục vụ quy trình mua hàng theo công thức.
+
+COD được xác định là phương thức thanh toán cơ bản trong giai đoạn đầu. Các phương thức thanh toán và dịch vụ tích hợp khác được xem xét theo tiến độ thực hiện.
+
+### Nội dung sinh viên kiểm tra và chỉnh sửa
+
+Điều chỉnh yêu cầu chức năng, bổ sung các điều kiện xử lý nghiệp vụ và hoàn thiện phạm vi phát triển.
+
+### Người kiểm tra
+
+Trần Thị Bảo Ngọc.
+
+### Tài liệu đối chiếu
+
+- `REQUIREMENTS.md`
+- Danh sách yêu cầu chức năng.
+- Sơ đồ và quy trình nghiệp vụ.
+
+---
+
+# 5. GIAI ĐOẠN 2 – THIẾT KẾ VÀ PHÁT TRIỂN GIAO DIỆN
+
+## AI-003. Lập kế hoạch triển khai giao diện
+
+**Công cụ AI:** Gemini.
+
+**Mục đích:** Tham khảo cách tổ chức kế hoạch phát triển giao diện HTML/CSS và xác định các nhiệm vụ cần ưu tiên.
+
+**Prompt chính (tóm tắt):** Đề xuất lộ trình xây dựng bốn trang HTML, xác định thành phần giao diện dùng chung, cách tổ chức CSS, hình ảnh, tiêu chí hoàn thành và các rủi ro khi tích hợp.
+
+**Kết quả AI đề xuất:**
+
+- Xây dựng `index.html`, `products.html`, `product-detail.html` và `about.html`.
+- Thống nhất header, footer, menu, bảng màu và font chữ.
+- Xây dựng danh sách tối thiểu tám sản phẩm.
+- Kiểm tra liên kết, hình ảnh và khả năng responsive.
+
+**Phản biện:** Kế hoạch cần giới hạn trong yêu cầu của Buổi 2; các chức năng động không được xem là đã hoàn thành chỉ vì có giao diện minh họa.
+
+**Quyết định của nhóm:** Tập trung vào bốn trang HTML bắt buộc, sử dụng một file CSS chung và phân công nhiệm vụ theo đầu ra cụ thể.
+
+**Sinh viên kiểm tra và chỉnh sửa:** Điều chỉnh kế hoạch theo thời gian thực hiện và khả năng phối hợp của các thành viên.
+
+**Người kiểm tra:** Trần Thị Bảo Ngọc.
+
+**Tài liệu đối chiếu:** Bảng kế hoạch, bảng phân công nhiệm vụ và tài liệu Buổi 2.
+
+---
+
+## AI-004. Rà soát cấu trúc thư mục dự án
+
+**Công cụ AI:** ChatGPT.
+
+**Mục đích:** Tham khảo cách tổ chức mã nguồn và tài nguyên trước khi tích hợp giao diện.
+
+**Prompt chính (tóm tắt):** Đánh giá cấu trúc thư mục gồm bốn file HTML, `css/style.css`, `images/`, `docs/ui-design.md` và `README.md`; đề xuất quy ước đặt tên, đường dẫn tương đối và cách hạn chế xung đột CSS.
+
+**Kết quả AI đề xuất:**
+
+- Sử dụng một file CSS chung.
+- Tổ chức hình ảnh trong thư mục riêng.
+- Thống nhất tên file, CSS class và các thành phần giao diện.
+- Sử dụng đường dẫn tương đối.
+
+**Phản biện:** Không cần chia CSS thành quá nhiều file khi phạm vi giao diện còn nhỏ.
+
+**Quyết định của nhóm:** Giữ cấu trúc thư mục đơn giản trong giai đoạn xây dựng Frontend ban đầu.
+
+**Sinh viên kiểm tra và chỉnh sửa:** Rà soát cây thư mục, đường dẫn CSS, đường dẫn hình ảnh và quy ước đặt tên.
+
+**Người kiểm tra:** Hồ Gia Bảo.
+
+**Tài liệu đối chiếu:** Cấu trúc repository và các tệp HTML/CSS của Buổi 2.
+
+---
+
+## AI-005. Tham khảo thiết kế giao diện tổng thể
+
+**Công cụ AI:** ChatGPT.
+
+**Mục đích:** Hỗ trợ tổ chức bố cục giao diện và xây dựng hệ thống nhận diện thống nhất.
+
+**Prompt chính (tóm tắt):** Đề xuất bố cục cho bốn trang HTML theo phong cách ấm cúng của cửa hàng làm bánh, bao gồm bảng màu, kiểu chữ, thành phần dùng chung và nguyên tắc điều hướng.
+
+**Kết quả AI đề xuất:**
+
+- Trang chủ có banner và sản phẩm nổi bật.
+- Trang danh sách sản phẩm sử dụng bố cục lưới.
+- Trang chi tiết sản phẩm tập trung thông tin, hình ảnh và quy cách đóng gói.
+- Trang giới thiệu làm rõ giá trị khác biệt của BakeMate.
+- Sử dụng tông màu nâu, kem và vàng.
+- Tham khảo font Be Vietnam Pro.
+- Đề xuất vùng nội dung tối đa 1200px.
+
+**Phản biện:** Các thành phần giao diện phải phù hợp với yêu cầu nghiệp vụ và không tạo liên kết đến chức năng chưa được triển khai.
+
+**Quyết định của nhóm:** Thống nhất định hướng thiết kế và hệ thống nhận diện dùng chung.
+
+**Sinh viên kiểm tra và chỉnh sửa:** Lựa chọn màu sắc, kiểu chữ, bố cục và trực tiếp điều chỉnh thiết kế theo định hướng thương hiệu.
+
+**Người kiểm tra:** Vũ Ngọc Minh Thư.
+
+**Tài liệu đối chiếu:** `docs/ui-design.md` và tài liệu thiết kế giao diện.
+
+---
+
+## AI-006. Tham khảo xây dựng Header và Hero Banner
+
+**Công cụ AI:** ChatGPT.
+
+**Mục đích:** Tham khảo cách triển khai phần đầu trang và banner trang chủ bằng HTML5/CSS3.
+
+**Prompt chính (tóm tắt):** Đề xuất những phần HTML/CSS cần bổ sung cho logo, thanh điều hướng, ô tìm kiếm, biểu tượng giỏ hàng, ảnh banner và nút CTA; sử dụng Semantic HTML, Flexbox và Media Query.
+
+**Kết quả AI đề xuất:**
+
+- Sử dụng các thành phần HTML có ngữ nghĩa.
+- Tổ chức header bằng Flexbox.
+- Bổ sung trạng thái hover và focus.
+- Điều chỉnh giao diện trên màn hình nhỏ.
+- Tham khảo cách bố trí ảnh nền và CTA.
+
+**Phản biện:** Ô tìm kiếm và biểu tượng giỏ hàng ở giai đoạn này mới thể hiện giao diện, chưa đồng nghĩa đã có đầy đủ chức năng xử lý.
+
+**Quyết định của nhóm:** Triển khai header và banner theo bộ quy chuẩn giao diện đã thống nhất.
+
+**Sinh viên kiểm tra và chỉnh sửa:** Điều chỉnh bố cục, hình ảnh, liên kết và CSS theo cấu trúc website thực tế.
+
+**Người kiểm tra:** Phạm Hoài Thương.
+
+**Tài liệu đối chiếu:** `index.html`, `css/style.css` và hình ảnh giao diện.
+
+---
+
+## AI-007. Xây dựng giao diện danh sách sản phẩm
+
+**Công cụ AI:** ChatGPT.
+
+**Mục đích:** Tham khảo cách tổ chức các thẻ sản phẩm và bố cục lưới.
+
+**Prompt chính (tóm tắt):** Sử dụng dữ liệu sản phẩm do nhóm cung cấp để tham khảo bố cục danh sách có ảnh, tên, giá, nút xem chi tiết và khả năng responsive.
+
+**Kết quả AI đề xuất:**
+
+- Sử dụng CSS Grid cho danh sách sản phẩm.
+- Thống nhất kích thước hình ảnh và nội dung thẻ.
+- Điều chỉnh số cột theo kích thước màn hình.
+
+**Phản biện:** Đề xuất ban đầu bố trí toàn bộ danh sách sản phẩm trong `index.html`, chưa phù hợp với cấu trúc website.
+
+**Quyết định của nhóm:** Chuyển danh sách sản phẩm sang `products.html`; trang chủ giữ sản phẩm nổi bật và nút điều hướng.
+
+**Sinh viên kiểm tra và chỉnh sửa:** Điều chỉnh vị trí danh sách, dữ liệu sản phẩm, đường dẫn xem chi tiết và bố cục thẻ sản phẩm.
+
+**Người kiểm tra:** Trần Lê Như Hậu, Nguyễn Thị Hoài Thương.
+
+**Tài liệu đối chiếu:** `index.html`, `products.html` và `css/style.css`.
+
+---
+
+## AI-008. Xây dựng giao diện chi tiết sản phẩm
+
+**Công cụ AI:** Gemini.
+
+**Mục đích:** Tham khảo bố cục trang chi tiết sản phẩm và khối liên kết công thức làm bánh.
+
+**Prompt chính (tóm tắt):** Đề xuất bố cục trang chi tiết có breadcrumb, hình ảnh, thông tin sản phẩm, giá bán, quy cách đóng gói, số lượng và công thức liên quan.
+
+**Kết quả AI đề xuất:**
+
+- Bố cục hai cột trên Desktop.
+- Khu vực ảnh chính và ảnh phụ.
+- Thông tin giá và quy cách đóng gói.
+- Khối công thức có sử dụng sản phẩm.
+- Khối sản phẩm mua kèm.
+- Chuyển sang bố cục một cột trên màn hình nhỏ.
+
+**Phản biện:** Cần kiểm tra sự thống nhất giữa sản phẩm trong prompt và sản phẩm được hiển thị, tránh nhầm lẫn tên, hình ảnh, giá và quy cách.
+
+**Quyết định của nhóm:** Giữ bố cục hai cột và khối liên kết công thức; xây dựng một trang chi tiết mẫu trong phạm vi Buổi 2.
+
+**Sinh viên kiểm tra và chỉnh sửa:** Rà soát dữ liệu sản phẩm, điều chỉnh bố cục và kiểm tra khả năng hiển thị.
+
+**Người kiểm tra:** Siu Đen Ny, Hồ Gia Bảo.
+
+**Tài liệu đối chiếu:** `product-detail.html`, `css/style.css` và hình ảnh giao diện.
+
+---
+
+## AI-009. Xây dựng trang giới thiệu BakeMate
+
+**Công cụ AI:** ChatGPT.
+
+**Mục đích:** Tham khảo cách tổ chức nội dung giới thiệu thương hiệu và giá trị khác biệt của BakeMate.
+
+**Prompt chính (tóm tắt):** Đề xuất bố cục trang giới thiệu dựa trên mô hình kinh doanh, nhóm khách hàng mục tiêu và định hướng mua nguyên liệu theo công thức.
+
+**Kết quả AI đề xuất:**
+
+- Giới thiệu tổng quan BakeMate.
+- Trình bày câu chuyện và giá trị thương hiệu.
+- Làm rõ mô hình mua hàng theo công thức.
+- Tham khảo bố cục xen kẽ hình ảnh và văn bản.
+- Bổ sung CTA và khu vực thông tin liên hệ.
+
+**Phản biện:** Không sử dụng thông tin địa chỉ, số điện thoại hoặc thông tin kinh doanh do AI tự tạo mà chưa được xác minh.
+
+**Quyết định của nhóm:** Sử dụng nội dung phù hợp với định hướng dự án và hệ thống nhận diện đã thống nhất.
+
+**Sinh viên kiểm tra và chỉnh sửa:** Điều chỉnh câu chữ, hình ảnh, thông tin giới thiệu và liên kết điều hướng.
+
+**Người kiểm tra:** Trần Lê Như Hậu, Dương Thuý Hiền.
+
+**Tài liệu đối chiếu:** `about.html` và tài liệu giới thiệu dự án.
+
+---
+
+## AI-010. Rà soát khả năng Responsive
+
+**Công cụ AI:** ChatGPT.
+
+**Mục đích:** Tham khảo phương án khắc phục các vấn đề hiển thị trên Desktop, Tablet và Mobile.
+
+**Prompt chính (tóm tắt):** Phân tích ảnh kiểm tra và CSS tại các kích thước màn hình 1366px, 768px và 390px; đề xuất điều chỉnh thanh tìm kiếm, menu, lưới sản phẩm và banner.
+
+**Kết quả AI đề xuất:**
+
+- Thay chiều rộng cố định của thanh tìm kiếm bằng Flexbox.
+- Tham khảo cách điều chỉnh menu và số cột sản phẩm.
+- Rà soát các Media Query trùng lặp.
+- Kiểm tra nguy cơ lặp chữ trên ảnh banner.
+
+**Phản biện:** Không phải mọi đề xuất đều cần áp dụng. Bố cục hai cột sản phẩm trên Mobile vẫn phù hợp với giao diện hiện tại.
+
+**Quyết định của nhóm:**
+
+- Áp dụng điều chỉnh Flexbox cho thanh tìm kiếm trên màn hình tối đa 480px.
+- Giữ bố cục sản phẩm hai cột.
+- Ghi nhận việc rà soát Media Query trùng lặp để tiếp tục xử lý.
+- Kiểm tra thêm ảnh banner trước khi thay đổi.
+
+**Sinh viên kiểm tra và chỉnh sửa:** Đối chiếu kết quả hiển thị bằng Chrome DevTools và hình ảnh trước, sau điều chỉnh.
+
+**Người kiểm tra:** Siu Đen Ny.
+
+**Tài liệu đối chiếu:** CSS responsive và ảnh kiểm tra giao diện tại ba kích thước màn hình.
+
+---
+
+## AI-011. Tham khảo hiệu ứng Hover và Focus
+
+**Công cụ AI:** Gemini.
+
+**Mục đích:** Cải thiện phản hồi trực quan khi người dùng tương tác với các thành phần giao diện.
+
+**Prompt chính (tóm tắt):** Đề xuất trạng thái `:hover`, `:focus-visible` và `:active` cho menu, nút CTA, thẻ sản phẩm và ô nhập liệu.
+
+**Kết quả AI đề xuất:**
+
+- Sử dụng transition và thay đổi màu sắc.
+- Tham khảo hiệu ứng đổ bóng và transform.
+- Bổ sung focus-visible cho thao tác bàn phím.
+- Hạn chế thay đổi kích thước gây xô lệch bố cục.
+
+**Phản biện:** Một số hiệu ứng có thể gây dịch chuyển giao diện nếu áp dụng thay đổi width, height hoặc margin.
+
+**Quyết định của nhóm:** Ưu tiên các hiệu ứng màu sắc, đổ bóng và chuyển động vừa phải.
+
+**Sinh viên kiểm tra và chỉnh sửa:** Điều chỉnh CSS, kiểm tra hiệu ứng và tính nhất quán giữa các trang.
+
+**Người kiểm tra:** Hồ Gia Bảo.
+
+**Tài liệu đối chiếu:** `css/style.css` và hình ảnh trạng thái tương tác.
+
+---
+
+## AI-012. Xây dựng danh sách kiểm tra Frontend
+
+**Công cụ AI:** ChatGPT.
+
+**Mục đích:** Tham khảo checklist kiểm tra giao diện sau khi tích hợp các trang HTML.
+
+**Prompt chính (tóm tắt):** Đề xuất tiêu chí kiểm tra liên kết, hình ảnh, CSS dùng chung, số lượng sản phẩm, responsive và trạng thái tương tác.
+
+**Kết quả AI đề xuất:**
+
+- Kiểm tra thuộc tính `href` và `src`.
+- Kiểm tra đường dẫn CSS.
+- Rà soát dữ liệu và số lượng sản phẩm.
+- Kiểm tra khả năng hiển thị đa thiết bị.
+- Kiểm tra tính nhất quán của giao diện.
+
+**Phản biện:** Nhận xét từ AI không thay thế việc mở website và kiểm tra trực tiếp trên trình duyệt.
+
+**Quyết định của nhóm:** Sử dụng checklist làm cơ sở rà soát và ghi nhận các vấn đề cần hoàn thiện.
+
+**Sinh viên kiểm tra và chỉnh sửa:** Kiểm tra liên kết, hình ảnh và bố cục; đối chiếu các nhận xét khác nhau về hình ảnh sản phẩm trước khi kết luận.
+
+**Người kiểm tra:** Trần Thị Bảo Ngọc.
+
+**Tài liệu đối chiếu:** Các tệp HTML, CSS và kết quả kiểm tra Frontend.
+
+---
+
+## AI-013. Rà soát chất lượng mã nguồn Frontend
+
+**Công cụ AI:** ChatGPT.
+
+**Mục đích:** Tham khảo phương pháp đánh giá chất lượng HTML/CSS và nhận diện lỗi trong bản dựng giao diện.
+
+**Prompt chính (tóm tắt):** Rà soát Semantic HTML, CSS class, CSS Grid, Flexbox, Media Query, đường dẫn liên kết, hình ảnh và mức độ phù hợp với wireframe.
+
+**Kết quả AI đề xuất:**
+
+- Rà soát các fragment URL liên kết đến trang chi tiết sản phẩm.
+- Kiểm tra các ID đích tương ứng.
+- Nhận diện những thành phần giao diện chưa có JavaScript.
+- Kiểm tra selector và Media Query dư thừa.
+
+**Phản biện:** Không xem việc chưa có Backend, giỏ hàng động hoặc thanh toán là lỗi bắt buộc của giai đoạn xây dựng giao diện tĩnh.
+
+**Quyết định của nhóm:** Ghi nhận những fragment thiếu ID đích để điều chỉnh trong giai đoạn hoàn thiện; giữ phạm vi một trang chi tiết sản phẩm mẫu.
+
+**Sinh viên kiểm tra và chỉnh sửa:** Đối chiếu đường dẫn, ID, cấu trúc HTML và kết quả hiển thị thực tế.
+
+**Người kiểm tra:** Vũ Ngọc Minh Thư.
+
+**Tài liệu đối chiếu:** Mã nguồn Frontend và bảng kiểm thử Buổi 2.
+
+---
+
+## AI-014. Hỗ trợ tổ chức nội dung README.md
+
+**Công cụ AI:** ChatGPT.
+
+**Mục đích:** Tham khảo cấu trúc tài liệu giới thiệu repository và hướng dẫn sử dụng website.
+
+**Prompt chính (tóm tắt):** Đề xuất README gồm giới thiệu dự án, cấu trúc thư mục, công nghệ, danh sách trang, cách mở website, cách kiểm tra responsive và các giới hạn của phiên bản hiện tại.
+
+**Nội dung yêu cầu hỗ trợ:**
+
+- Giới thiệu dự án BakeMate.
+- Trình bày cấu trúc mã nguồn.
+- Hướng dẫn mở và kiểm tra website.
+- Mô tả các chức năng.
+- Ghi nhận những nội dung chưa được triển khai.
+
+**Phản biện:** README phải phản ánh đúng trạng thái thực tế của dự án, không ghi nhận các chức năng động hoặc thay đổi CSS chưa hoàn thành.
+
+**Quyết định của nhóm:** Sử dụng README để mô tả phạm vi phiên bản giao diện và cập nhật theo tiến độ phát triển.
+
+**Sinh viên kiểm tra và chỉnh sửa:** Rà soát tên tệp, công nghệ sử dụng, hướng dẫn chạy và các giới hạn của phiên bản.
+
+**Người kiểm tra:** Phạm Hoài Thương.
+
+**Người đối chiếu thông tin:** Trần Thị Bảo Ngọc.
+
+**Tài liệu đối chiếu:** `README.md` và cấu trúc repository.
+
+**Trạng thái:** Tài liệu hiện có ghi nhận yêu cầu gửi AI, nhưng chưa lưu đầy đủ phản hồi AI riêng biệt. Kết quả cần được đối chiếu với README thực tế.
+
+---
+
+# 6. GIAI ĐOẠN 3 – PHÁT TRIỂN CHỨC NĂNG JAVASCRIPT
+
+## AI-015. Mở rộng danh mục sản phẩm, giỏ hàng và Blog
+
+### Công cụ AI
+
+Google Antigravity (Antigravity Agent sử dụng Gemini).
+
+### Mục đích sử dụng
+
+Hỗ trợ rà soát và hoàn thiện một số chức năng JavaScript sau giai đoạn xây dựng giao diện tĩnh, bao gồm danh mục sản phẩm, giỏ hàng và nội dung Blog.
+
+### Prompt chính (tóm tắt)
+
+Nhóm yêu cầu giữ nguyên kiến trúc Vanilla JavaScript và CSS hiện có, không chuyển sang Bootstrap 5.
+
+Nội dung yêu cầu bao gồm:
+
+- Mở rộng danh mục lên 21 sản phẩm.
+- Chuẩn hóa ba nhóm danh mục sản phẩm.
+- Bổ sung hình ảnh sản phẩm.
+- Rà soát khóa lưu trữ `bakemate_cart`.
+- Bổ sung thuộc tính `recipeGroupId`.
+- Hoàn thiện trang Blog.
+- Bổ sung mã giảm giá `CHAOBANMOI`.
+- Rà soát luồng đặt hàng COD.
+- Cập nhật tài liệu kiểm thử.
+
+### Kết quả hỗ trợ được ghi nhận
+
+Theo nhật ký Buổi 3, Antigravity hỗ trợ đề xuất và thực hiện các thay đổi liên quan đến:
+
+- Cập nhật dữ liệu 21 sản phẩm trong `js/products.js`.
+- Chuẩn hóa ba nhóm danh mục: Nguyên liệu, Dụng cụ, Phụ kiện và Đóng gói.
+- Tổ chức bộ 63 hình ảnh sản phẩm.
+- Cập nhật `js/storage.js`.
+- Cập nhật `js/search-filter.js`.
+- Cập nhật `js/product-detail.js`.
+- Cập nhật `js/cart.js`.
+- Bổ sung cơ chế phân nhóm sản phẩm theo `recipeGroupId`.
+- Xử lý áp dụng và hủy mã giảm giá.
+- Bổ sung `blog.html` và `js/blog.js`.
+- Hỗ trợ liên kết công thức với giỏ hàng.
+
+### Ghi nhận về hình ảnh sản phẩm
+
+Bộ hình ảnh sản phẩm trong giai đoạn này bao gồm ảnh sản phẩm thực tế, một số hình ảnh do AI tạo và hình ảnh minh họa được kết xuất bằng công cụ đồ họa cục bộ.
+
+Những hình ảnh này được sử dụng làm tài nguyên hiển thị sản phẩm trong website mô phỏng, không được xem là ảnh chụp minh chứng kiểm thử hoặc bằng chứng về hàng hóa thực tế.
+
+### Phản biện và kiểm chứng
+
+- Không chuyển sang Bootstrap 5 vì có thể gây xung đột với hệ thống CSS hiện có.
+- Kiểm tra sự thống nhất giữa dữ liệu sản phẩm và hình ảnh.
+- Rà soát logic lưu trữ giỏ hàng.
+- Kiểm tra cách nhóm sản phẩm theo công thức.
+- Kiểm tra điều kiện áp dụng mã giảm giá.
+- Đối chiếu các chức năng với phạm vi yêu cầu Buổi 3.
+
+### Quyết định của nhóm
+
+Giữ kiến trúc Vanilla JavaScript và CSS hiện có, lựa chọn các thay đổi phù hợp với cấu trúc dự án.
+
+Những thay đổi do Antigravity hỗ trợ cần được rà soát, điều chỉnh và kiểm thử trước khi ghi nhận là chức năng hoàn thành.
+
+### Nội dung sinh viên kiểm tra và chỉnh sửa
+
+- Rà soát cấu trúc mã nguồn được thay đổi.
+- Kiểm tra dữ liệu và đường dẫn ảnh sản phẩm.
+- Kiểm tra các điều kiện xử lý giỏ hàng.
+- Đối chiếu chức năng Blog và Recipe-to-Cart.
+- Kiểm tra khả năng hiển thị trên các thiết bị.
+- Rà soát tài liệu kiểm thử trước khi cập nhật.
+
+### Người kiểm tra
+
+- Hồ Gia Bảo.
+- Trần Thị Bảo Ngọc.
+- Phạm Hoài Thương.
+
+### Tài liệu đối chiếu
+
+- `js/products.js`
+- `js/storage.js`
+- `js/search-filter.js`
+- `js/product-detail.js`
+- `js/cart.js`
+- `js/blog.js`
+- `blog.html`
+- `docs/test-report.md`
+- Thư mục hình ảnh sản phẩm.
+
+---
+
+# 7. GIAI ĐOẠN 4 – PHÁT TRIỂN FULL-STACK VÀ HOÀN THIỆN HỆ THỐNG
+
+Các nội dung dưới đây được tổng hợp theo nhiệm vụ cuối kỳ và Phụ lục H của báo cáo BakeMate.
+
+Khác với các bản ghi AI-001 đến AI-015, đây là bản tổng hợp phạm vi hỗ trợ theo nhóm công việc, không phải bản ghi nguyên văn từng phiên hội thoại AI. Thành viên phụ trách cần đối chiếu với lịch sử sử dụng và minh chứng tương ứng.
+
+## 7.1. Phân tích nghiệp vụ và hoàn thiện yêu cầu hệ thống
+
+**Công cụ khai báo:** ChatGPT, Gemini.
+
+**Phạm vi hỗ trợ:**
+
+- Tham khảo cách hoàn thiện mô hình kinh doanh B2C.
+- Hệ thống hóa các nhóm người dùng.
+- Tham khảo quy trình mua sản phẩm riêng lẻ và mua theo công thức.
+- Gợi ý các luồng nghiệp vụ và trường hợp ngoại lệ.
+- Làm rõ chức năng quản trị.
+
+**Nội dung sinh viên phụ trách kiểm tra:**
+
+- Đối chiếu yêu cầu với chức năng website.
+- Rà soát Use Case và quy trình nghiệp vụ.
+- Điều chỉnh phạm vi quyền hạn của Customer, Super Admin, Admin và Staff.
+- Kiểm tra tính phù hợp của các yêu cầu với hệ thống thực tế.
+
+**Tài liệu đối chiếu:** Chương 2, sơ đồ Use Case và tài liệu yêu cầu.
+
+---
+
+## 7.2. Thiết kế giao diện Desktop và Mobile trên Figma
+
+**Công cụ khai báo:** ChatGPT, Gemini.
+
+**Phạm vi hỗ trợ:**
+
+- Tham khảo phương án tổ chức bố cục.
+- Gợi ý phân cấp thông tin.
+- Tham khảo cách bố trí thành phần giao diện.
+- Đề xuất tiêu chí đánh giá UI/UX.
+- Tham khảo nguyên tắc thiết kế responsive.
+
+**Nội dung sinh viên phụ trách kiểm tra:**
+
+- Trực tiếp xây dựng và chỉnh sửa thiết kế trên Figma.
+- Lựa chọn màu sắc, kiểu chữ và thành phần giao diện.
+- Rà soát luồng thao tác trên Desktop và Mobile.
+- Đối chiếu thiết kế với website đã hiện thực hóa.
+- Điều chỉnh các thành phần chưa nhất quán.
+
+**Tài liệu đối chiếu:** Figma, Chương 3 và hình ảnh giao diện.
+
+---
+
+## 7.3. Tổ chức kiến trúc MVC và Backend
+
+**Công cụ khai báo:** ChatGPT, Gemini, Google Antigravity.
+
+**Phạm vi hỗ trợ:**
+
+- Tham khảo phương pháp tổ chức kiến trúc MVC.
+- Giải thích vai trò của Model, View và Controller.
+- Tham khảo cơ chế định tuyến và xử lý yêu cầu.
+- Google Antigravity hỗ trợ tra cứu cấu trúc thư mục và rà soát một số đoạn mã liên quan.
+
+**Nội dung sinh viên phụ trách kiểm tra:**
+
+- Đối chiếu kiến trúc với cấu trúc repository.
+- Kiểm tra mối liên hệ giữa các thành phần MVC.
+- Rà soát logic tiếp nhận và xử lý yêu cầu.
+- Điều chỉnh mã nguồn theo quy ước của dự án.
+- Kiểm tra sự phối hợp giữa Frontend và Backend.
+
+**Thành viên liên quan:**
+
+- Hồ Gia Bảo.
+- Nguyễn Thị Hoài Thương.
+- Dương Thuý Hiền.
+
+**Tài liệu đối chiếu:** Mục 4.1, mục 4.2 và mã nguồn PHP.
+
+---
+
+## 7.4. Thiết kế cơ sở dữ liệu và sơ đồ ERD
+
+**Công cụ khai báo:** ChatGPT, Gemini.
+
+**Phạm vi hỗ trợ:**
+
+- Tham khảo phương pháp xác định thực thể và thuộc tính.
+- Giải thích khóa chính và khóa ngoại.
+- Tham khảo quan hệ giữa các bảng dữ liệu.
+- Gợi ý phương pháp trình bày sơ đồ ERD.
+
+**Nội dung sinh viên phụ trách kiểm tra:**
+
+- Rà soát thực thể và thuộc tính.
+- Đối chiếu sơ đồ ERD với cấu trúc SQL.
+- Kiểm tra mối quan hệ giữa sản phẩm, công thức và nguyên liệu.
+- Kiểm tra dữ liệu giỏ hàng, khách hàng và đơn hàng.
+- Điều chỉnh các nội dung mô tả chưa phù hợp.
+
+**Thành viên liên quan:**
+
+- Trần Lê Như Hậu.
+- Trần Thị Bảo Ngọc.
+- Nguyễn Thị Hoài Thương.
+- Dương Thuý Hiền.
+
+**Tài liệu đối chiếu:** Sơ đồ ERD, tệp SQL và mục 4.2.
+
+---
+
+## 7.5. Hoàn thiện chức năng Recipe-to-Cart
+
+**Công cụ khai báo:** ChatGPT, Gemini.
+
+**Phạm vi hỗ trợ:**
+
+- Tham khảo logic quy đổi định lượng.
+- Tham khảo phương pháp lựa chọn quy cách đóng gói.
+- Gợi ý các trường hợp ngoại lệ.
+- Giải thích logic liên kết nguyên liệu với sản phẩm.
+
+**Nội dung sinh viên phụ trách kiểm tra:**
+
+- Kiểm tra định lượng nguyên liệu tiêu chuẩn.
+- Rà soát công thức tính theo khẩu phần.
+- Kiểm tra đơn vị đo và quy cách đóng gói.
+- Kiểm tra số lượng sản phẩm cần mua.
+- Rà soát cơ chế bỏ chọn nguyên liệu hoặc dụng cụ.
+- Đối chiếu tổng chi phí và dữ liệu giỏ hàng.
+
+**Thành viên liên quan:** Hồ Gia Bảo, Trần Lê Như Hậu.
+
+**Tài liệu đối chiếu:** Mã nguồn Recipe-to-Cart, dữ liệu sản phẩm và công thức.
+
+---
+
+## 7.6. Tích hợp chức năng thanh toán
+
+**Công cụ khai báo:** ChatGPT, Gemini.
+
+**Phạm vi hỗ trợ:**
+
+- Tham khảo tài liệu kỹ thuật của các phương thức thanh toán.
+- Tìm hiểu cơ chế VietQR và VNPay Sandbox.
+- Tham khảo quy trình tiếp nhận phản hồi giao dịch.
+- Gợi ý cách xử lý trường hợp giao dịch không thành công.
+
+**Nội dung sinh viên phụ trách kiểm tra:**
+
+- Đối chiếu tài liệu nhà cung cấp.
+- Rà soát giá trị đơn hàng và trạng thái thanh toán.
+- Kiểm tra điều kiện xử lý giao dịch.
+- Phân biệt kiểm thử mô phỏng và giao dịch thực tế.
+
+**Thành viên liên quan:** Hồ Gia Bảo.
+
+**Tài liệu đối chiếu:** Mã nguồn thanh toán, tài liệu tích hợp API và mục 4.7.
+
+**Giới hạn:** Việc có mã nguồn tích hợp hoặc giao diện thanh toán không đồng nghĩa giao dịch qua nhà cung cấp đã được xác nhận thành công.
+
+---
+
+## 7.7. Tích hợp xác thực tài khoản và dịch vụ bảo mật
+
+**Công cụ khai báo:** ChatGPT, Gemini.
+
+**Phạm vi hỗ trợ:**
+
+- Tham khảo Google OAuth 2.0.
+- Tìm hiểu PHPMailer và SMTP.
+- Tham khảo cơ chế xác thực OTP.
+- Nghiên cứu Cloudflare Turnstile.
+- Gợi ý cách xử lý lỗi xác thực.
+
+**Nội dung sinh viên phụ trách kiểm tra:**
+
+- Đối chiếu thông tin kỹ thuật với tài liệu chính thức.
+- Rà soát điều kiện xác thực.
+- Kiểm tra quy trình gửi OTP.
+- Kiểm tra phản hồi xác thực.
+- Phân biệt các dịch vụ đã xác minh hoạt động và chưa hoàn tất.
+
+**Thành viên liên quan:** Nguyễn Thị Hoài Thương.
+
+**Tài liệu đối chiếu:** Mã nguồn xác thực, tài liệu API và minh chứng kiểm tra trên Hosting.
+
+---
+
+## 7.8. Nghiên cứu API vận chuyển và chatbot
+
+**Công cụ khai báo:** ChatGPT, Gemini.
+
+**Phạm vi hỗ trợ:**
+
+- Tham khảo GHN Express API.
+- Tìm hiểu cơ chế tiếp nhận và xử lý yêu cầu.
+- Tham khảo phương thức điều phối chatbot.
+- Gợi ý cách xử lý khi dịch vụ bên ngoài không khả dụng.
+- Tham khảo phương án tra cứu dữ liệu nội bộ.
+
+**Nội dung sinh viên phụ trách kiểm tra:**
+
+- Đối chiếu thông tin theo tài liệu kỹ thuật.
+- Rà soát dữ liệu gửi và nhận.
+- Kiểm tra trạng thái tích hợp.
+- Phân biệt phản hồi tra cứu nội bộ và phản hồi từ API AI bên ngoài.
+
+**Thành viên liên quan:** Dương Thuý Hiền.
+
+**Tài liệu đối chiếu:** Mục 4.7, mã nguồn dịch vụ và tài liệu kiểm thử.
+
+---
+
+## 7.9. Triển khai website trên Hosting
+
+**Công cụ khai báo:** ChatGPT, Gemini, Google Antigravity.
+
+**Phạm vi hỗ trợ:**
+
+- Tham khảo quy trình cấu hình Hosting.
+- Tìm hiểu cách kết nối cơ sở dữ liệu MariaDB.
+- Tham khảo cách quản lý biến môi trường.
+- Google Antigravity hỗ trợ rà soát mã nguồn và nhận diện một số vấn đề kỹ thuật.
+
+**Nội dung sinh viên phụ trách kiểm tra:**
+
+- Kiểm tra cấu hình môi trường.
+- Rà soát đường dẫn và quyền truy cập.
+- Kiểm tra kết nối cơ sở dữ liệu.
+- Đối chiếu kết quả vận hành trên website.
+- Rà soát các lỗi phát sinh trong quá trình triển khai.
+
+**Thành viên liên quan:**
+
+- Hồ Gia Bảo.
+- Dương Thuý Hiền.
+
+**Tài liệu đối chiếu:**
+
+- Mục 4.6.
+- Pull Request #156.
+- Hồ sơ minh chứng triển khai alwaysdata.
+- Kết quả kiểm tra Hosting ngày 09/12/2026.
+
+---
+
+## 7.10. Kiểm thử website
+
+**Công cụ khai báo:** ChatGPT, Gemini.
+
+**Phạm vi hỗ trợ:**
+
+- Tham khảo cách xây dựng Test Case.
+- Gợi ý dữ liệu đầu vào và kết quả mong đợi.
+- Nhận diện các trường hợp ngoại lệ.
+- Tham khảo cách tổ chức báo cáo kiểm thử.
+
+**Nội dung sinh viên phụ trách kiểm tra:**
+
+- Xác định điều kiện kiểm thử.
+- Rà soát kịch bản kiểm thử.
+- Thực hiện thao tác trên website.
+- Đối chiếu kết quả thực tế với kết quả mong đợi.
+- Ghi nhận lỗi và các vấn đề cần hoàn thiện.
+
+**Thành viên liên quan:** Phạm Hoài Thương và các thành viên phụ trách chức năng tương ứng.
+
+**Tài liệu đối chiếu:** Mục 4.8, bảng Test Case, Issues và hình ảnh minh chứng.
+
+---
+
+## 7.11. Khảo sát và đánh giá trải nghiệm người dùng
+
+**Công cụ khai báo:** ChatGPT, Gemini.
+
+**Phạm vi hỗ trợ:**
+
+- Tham khảo cách xây dựng câu hỏi khảo sát.
+- Gợi ý phân nhóm nội dung phản hồi.
+- Tham khảo tiêu chí đánh giá trải nghiệm.
+- Hỗ trợ tổ chức nội dung đề xuất cải tiến.
+
+**Nội dung sinh viên phụ trách kiểm tra:**
+
+- Rà soát câu hỏi theo mục tiêu khảo sát.
+- Kiểm tra tính phù hợp của biểu mẫu.
+- Tổng hợp dữ liệu phản hồi thực tế.
+- Đối chiếu nhận định với dữ liệu thu thập được.
+- Xác định các vấn đề cần cải tiến.
+
+**Thành viên liên quan:**
+
+- Trần Lê Như Hậu.
+- Trần Thị Bảo Ngọc.
+
+**Tài liệu đối chiếu:** Mục 4.9, biểu mẫu khảo sát và dữ liệu phản hồi.
+
+**Giới hạn:** AI không được sử dụng để tạo người tham gia khảo sát, phản hồi hoặc dữ liệu khảo sát giả.
+
+---
+
+## 7.12. Hoàn thiện báo cáo và tài liệu dự án
+
+**Công cụ khai báo:** ChatGPT, Gemini.
+
+**Phạm vi hỗ trợ:**
+
+- Tham khảo phương án tổ chức nội dung.
+- Rà soát thuật ngữ chuyên ngành.
+- Hỗ trợ biên tập văn phong.
+- Tham khảo cách trình bày kết quả.
+- Gợi ý cấu trúc hướng dẫn sử dụng và nhật ký AI.
+
+**Nội dung sinh viên phụ trách kiểm tra:**
+
+- Đối chiếu báo cáo với kết quả thực hiện.
+- Kiểm tra sự nhất quán giữa các chương.
+- Rà soát hình ảnh và bảng biểu.
+- Kiểm tra nguồn tài liệu tham khảo.
+- Điều chỉnh các nhận định chưa có căn cứ.
+- Rà soát phạm vi đóng góp của từng thành viên.
+
+**Thành viên liên quan:** Toàn bộ thành viên Nhóm 03.
+
+**Tài liệu đối chiếu:** Báo cáo cuối kỳ, README và Phụ lục H.
+
+---
+
+# 8. TỔNG HỢP PHẠM VI SỬ DỤNG AI THEO THÀNH VIÊN
+
+Phần này tổng hợp 62 mục nhiệm vụ tương ứng với nội dung khai báo trong Phụ lục H của báo cáo.
+
+Mỗi dòng thể hiện một nhiệm vụ chuyên môn, không mặc nhiên đại diện cho một lần sử dụng AI riêng biệt.
+
+## 8.1. Siu Đen Ny
+
+**Công cụ:** ChatGPT, Gemini.
+
+| Mã | Mục báo cáo hoặc nhiệm vụ | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
+|---|---|---|---|
+| H01 | 2.1. Tổng quan hệ thống | Tham khảo mô hình B2C và quy trình nghiệp vụ. | Điều chỉnh mô hình, đối tượng sử dụng và quyền hạn. |
+| H02 | 3.2.2. Thiết kế Mobile | Gợi ý bố cục và luồng thao tác. | Thiết kế, chỉnh sửa Figma và rà soát điều hướng. |
+| H03 | 4.1.2. Các công nghệ sử dụng | Giải thích vai trò của các công nghệ. | Đối chiếu với công nghệ và mã nguồn thực tế. |
+| H04 | 4.5. Tích hợp website | Tham khảo tiêu chí rà soát giao diện. | Kiểm tra liên kết và hiển thị đa thiết bị. |
+| H05 | 4.7. Tích hợp API | Tham khảo vai trò, giới hạn và rủi ro API. | Đối chiếu tài liệu kỹ thuật và trạng thái tích hợp. |
+| H06 | Phụ lục H | Gợi ý cấu trúc khai báo AI. | Tổng hợp nội dung theo nhiệm vụ từng thành viên. |
+
+---
+
+## 8.2. Phạm Hoài Thương
+
+**Công cụ:** ChatGPT, Gemini.
+
+| Mã | Mục báo cáo hoặc nhiệm vụ | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
+|---|---|---|---|
+| H07 | 1.4. Phương pháp thực hiện | Tham khảo cách tổ chức phương pháp nghiên cứu. | Điều chỉnh theo quy trình thực hiện của nhóm. |
+| H08 | 1.5. Phạm vi nghiên cứu | Gợi ý cách xác định giới hạn đề tài. | Đối chiếu phạm vi với chức năng thực tế. |
+| H09 | 3.1. Lựa chọn layout | Tham khảo tiêu chí lựa chọn bố cục. | Đánh giá và lựa chọn phương án phù hợp. |
+| H10 | 3.2.1. Thiết kế Desktop | Gợi ý bố cục giao diện. | Rà soát thiết kế trên Figma. |
+| H11 | Đặc tả giao diện quản trị | Hệ thống hóa nhóm chức năng quản trị. | Kiểm tra chức năng và phạm vi quyền hạn. |
+| H12 | 4.7. Tích hợp API | Giải thích quy trình kết nối và bảo mật. | Đối chiếu tài liệu và minh chứng tích hợp. |
+| H13 | 4.8. Kiểm thử website | Gợi ý Test Case và trường hợp ngoại lệ. | Rà soát thao tác và kết quả kiểm thử. |
+| H14 | 5.1. Kết quả đạt được | Tham khảo cách tổ chức nội dung tổng kết. | Đối chiếu với kết quả thực hiện. |
+| H15 | Demo và tài liệu tham khảo | Hỗ trợ biên tập kịch bản và trích dẫn. | Kiểm tra chức năng demo và tài liệu gốc. |
+
+---
+
+## 8.3. Hồ Gia Bảo
+
+**Công cụ:** ChatGPT, Gemini, Google Antigravity.
+
+| Mã | Mục báo cáo hoặc nhiệm vụ | Công cụ AI | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
+|---|---|---|---|---|
+| H16 | 4.1.1. Cấu trúc thư mục | ChatGPT, Gemini | Tham khảo cách tổ chức mã nguồn. | Đối chiếu cấu trúc repository. |
+| H17 | 4.3. Xây dựng giao diện | ChatGPT, Gemini, Antigravity | Tham khảo mã nguồn và rà soát lỗi hiển thị. | Kiểm tra, điều chỉnh mã và giao diện. |
+| H18 | 4.4. Chức năng JavaScript | ChatGPT, Gemini, Antigravity | Tham khảo thuật toán, giải thích mã, hỗ trợ phát triển chức năng và xác định lỗi. | Rà soát logic, điều chỉnh mã nguồn và chạy thử. |
+| H19 | 4.5. Tích hợp website | ChatGPT, Gemini, Antigravity | Tham khảo xử lý lỗi tích hợp và tra cứu mã liên quan. | Kiểm tra kết nối Frontend–Backend. |
+| H20 | 4.6. Hosting | ChatGPT, Gemini | Tham khảo cấu hình và xử lý lỗi môi trường. | Kiểm tra cấu hình và vận hành website. |
+| H21 | Tích hợp thanh toán | ChatGPT, Gemini | Tham khảo VietQR và VNPay Sandbox. | Rà soát logic giao dịch và trạng thái thanh toán. |
+| H22 | Hướng dẫn cài đặt | ChatGPT, Gemini | Gợi ý cấu trúc tài liệu hướng dẫn. | Kiểm tra thông tin cấu hình và cách vận hành. |
+
+---
+
+## 8.4. Trần Lê Như Hậu
+
+**Công cụ:** ChatGPT, Gemini.
+
+| Mã | Mục báo cáo hoặc nhiệm vụ | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
+|---|---|---|---|
+| H23 | 2.3. Phân tích yêu cầu | Tham khảo Use Case và luồng nghiệp vụ. | Điều chỉnh tác nhân, điều kiện và luồng xử lý. |
+| H24 | 2.4. Mô tả chức năng | Hệ thống hóa các chức năng website. | Rà soát chức năng và quy tắc nghiệp vụ. |
+| H25 | 3.2.2. Thiết kế Mobile | Gợi ý bố cục màn hình nhỏ. | Chỉnh sửa thiết kế và luồng điều hướng. |
+| H26 | 4.2.2. Sơ đồ ERD | Giải thích thực thể và mối quan hệ. | Kiểm tra sơ đồ và cấu trúc dữ liệu. |
+| H27 | 4.2.3. Cấu trúc bảng dữ liệu | Tham khảo thuộc tính và khóa dữ liệu. | Đối chiếu với tệp SQL. |
+| H28 | 4.4. Chức năng JavaScript | Tham khảo logic Recipe-to-Cart. | Kiểm tra định lượng và quy cách đóng gói. |
+| H29 | 4.9. Khảo sát | Gợi ý câu hỏi và tiêu chí đánh giá. | Rà soát biểu mẫu và phản hồi thực tế. |
+| H30 | 5.2. Hạn chế | Tham khảo tiêu chí xác định hạn chế. | Đối chiếu với trạng thái hệ thống. |
+| H31 | 5.3. Hướng phát triển | Tham khảo phương án cải tiến. | Lựa chọn định hướng phù hợp. |
+
+---
+
+## 8.5. Nguyễn Thị Hoài Thương
+
+**Công cụ:** ChatGPT, Gemini, Google Antigravity.
+
+| Mã | Mục báo cáo hoặc nhiệm vụ | Công cụ AI | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
+|---|---|---|---|---|
+| H32 | 1.2. Mục tiêu nghiên cứu | ChatGPT, Gemini | Hỗ trợ diễn đạt mục tiêu. | Điều chỉnh theo phạm vi dự án. |
+| H33 | 1.3. Đối tượng nghiên cứu | ChatGPT, Gemini | Gợi ý cách phân loại đối tượng. | Rà soát các nhóm người dùng và nghiệp vụ. |
+| H34 | 3.1. Lựa chọn layout | ChatGPT, Gemini | Tham khảo cách tổ chức bố cục. | Đánh giá phương án thiết kế. |
+| H35 | 3.2.1. Thiết kế Desktop | ChatGPT, Gemini | Gợi ý thành phần giao diện. | Rà soát, chỉnh sửa Figma. |
+| H36 | 4.2.1. Tổng quan cơ sở dữ liệu | ChatGPT, Gemini | Giải thích phương thức lưu trữ dữ liệu. | Đối chiếu với MariaDB. |
+| H37 | 4.2.4. Cấu trúc Backend | ChatGPT, Gemini, Antigravity | Giải thích MVC và hỗ trợ tra cứu mã nguồn. | Kiểm tra cấu trúc Model, View, Controller và Routes. |
+| H38 | 4.2.5. Nghiệp vụ phía máy chủ | ChatGPT, Gemini, Antigravity | Tham khảo logic xử lý và rà soát mã PHP. | Kiểm tra dữ liệu đầu vào và điều kiện nghiệp vụ. |
+| H39 | 4.4. Chức năng JavaScript | ChatGPT, Gemini | Tham khảo xử lý tương tác. | Rà soát điều kiện xử lý và phản hồi. |
+| H40 | API và xác thực tài khoản | ChatGPT, Gemini | Tham khảo OTP, OAuth, SMTP và Turnstile. | Kiểm tra tài liệu và trạng thái xác thực. |
+| H41 | Lời cảm ơn và lời mở đầu | ChatGPT, Gemini | Hỗ trợ biên tập câu chữ. | Chỉnh sửa theo nội dung thực tế của đồ án. |
+
+---
+
+## 8.6. Dương Thuý Hiền
+
+**Công cụ:** ChatGPT, Gemini, Google Antigravity.
+
+| Mã | Mục báo cáo hoặc nhiệm vụ | Công cụ AI | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
+|---|---|---|---|---|
+| H42 | 2.2. Phân tích website tương tự | ChatGPT, Gemini | Gợi ý tiêu chí phân tích và so sánh. | Đối chiếu với website tham khảo. |
+| H43 | 4.1.1. Cấu trúc thư mục | ChatGPT, Gemini, Antigravity | Giải thích và hỗ trợ tra cứu mã nguồn. | Kiểm tra cấu trúc repository. |
+| H44 | 4.2.1. Tổng quan cơ sở dữ liệu | ChatGPT, Gemini | Tham khảo kiến thức lưu trữ dữ liệu. | Đối chiếu với cấu trúc MariaDB. |
+| H45 | 4.2.4. Cấu trúc Backend | ChatGPT, Gemini | Tham khảo kiến trúc MVC. | Kiểm tra thành phần Backend. |
+| H46 | 4.2.5. Nghiệp vụ phía máy chủ | ChatGPT, Gemini | Giải thích quy trình xử lý yêu cầu. | Rà soát logic và dữ liệu nghiệp vụ. |
+| H47 | 4.6. Triển khai Hosting | ChatGPT, Gemini, Antigravity | Tham khảo cấu hình và nhận diện lỗi kỹ thuật. | Kiểm tra cấu hình và kết nối cơ sở dữ liệu. |
+| H48 | API vận chuyển và chatbot | ChatGPT, Gemini | Tham khảo tài liệu API và phương thức xử lý. | Đối chiếu trạng thái hoạt động của dịch vụ. |
+| H49 | Demo và tài liệu tham khảo | ChatGPT, Gemini | Hỗ trợ biên tập tài liệu. | Kiểm tra nội dung demo và nguồn tham khảo. |
+
+---
+
+## 8.7. Trần Thị Bảo Ngọc
+
+**Công cụ:** ChatGPT, Gemini.
+
+| Mã | Mục báo cáo hoặc nhiệm vụ | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
+|---|---|---|---|
+| H50 | 1.1. Lý do chọn đề tài | Hệ thống hóa bối cảnh và vấn đề thực tiễn. | Kiểm tra nguồn và điều chỉnh lập luận. |
+| H51 | 2.3. Phân tích yêu cầu | Tham khảo Use Case. | Rà soát các luồng nghiệp vụ. |
+| H52 | 3.1. Lựa chọn layout | Gợi ý tiêu chí lựa chọn bố cục. | Đánh giá phương án thiết kế. |
+| H53 | 3.2.1. Thiết kế Desktop | Tham khảo bố cục và phân cấp thông tin. | Chỉnh sửa giao diện trên Figma. |
+| H54 | 4.2.2. Sơ đồ ERD | Giải thích thực thể và mối quan hệ. | Đối chiếu với cấu trúc dữ liệu. |
+| H55 | 4.2.3. Cấu trúc bảng dữ liệu | Tham khảo cách trình bày thuộc tính. | Kiểm tra trường dữ liệu và khóa. |
+| H56 | 4.3. Xây dựng giao diện | Hỗ trợ tổ chức nội dung mô tả. | Đối chiếu với giao diện thực tế. |
+| H57 | 4.9. Khảo sát | Tham khảo câu hỏi và cách phân nhóm phản hồi. | Kiểm tra biểu mẫu và dữ liệu thực tế. |
+| H58 | Quản lý Issues | Hỗ trợ diễn đạt nội dung mô tả lỗi. | Đối chiếu Issues với vấn đề được ghi nhận. |
+
+---
+
+## 8.8. Vũ Ngọc Minh Thư
+
+**Công cụ:** ChatGPT, Gemini.
+
+| Mã | Mục báo cáo hoặc nhiệm vụ | Nội dung AI hỗ trợ | Nội dung sinh viên kiểm tra, chỉnh sửa |
+|---|---|---|---|
+| H59 | 2.2. Phân tích website tương tự | Gợi ý tiêu chí so sánh UI/UX. | Đối chiếu Beemart, Abby và Foodland. |
+| H60 | 4.3. Xây dựng giao diện | Hỗ trợ diễn đạt chức năng và bố cục. | Kiểm tra nội dung với giao diện thực tế. |
+| H61 | Đặc tả giao diện quản trị | Gợi ý cấu trúc chức năng quản trị. | Rà soát đặc tả và quyền hạn người dùng. |
+| H62 | Rà soát giao diện | Tham khảo tiêu chí đánh giá UI/UX. | Kiểm tra hiển thị và tổng hợp góp ý. |
+
+---
+
+# 9. TỔNG HỢP PHẢN BIỆN VÀ QUYẾT ĐỊNH CỦA NHÓM
+
+Nhóm không áp dụng nguyên trạng tất cả đề xuất từ AI. Các giải pháp được xem xét dựa trên yêu cầu nghiệp vụ, phạm vi học phần và kết quả kiểm tra thực tế.
+
+| STT | Nội dung | Vấn đề hoặc đề xuất của AI | Quyết định của nhóm |
+|---|---|---|---|
+| 1 | Phạm vi dự án | Đề xuất nhiều chức năng nâng cao ngay từ đầu. | Ưu tiên chức năng cốt lõi và triển khai nâng cao theo tiến độ. |
+| 2 | Recipe-to-Cart | Quy tắc định lượng và đóng gói chưa rõ ràng. | Làm rõ điều kiện quy đổi, lựa chọn sản phẩm và kiểm tra tồn kho. |
+| 3 | Cấu trúc Frontend | Nguy cơ mở rộng quá phạm vi Buổi 2. | Tập trung bốn trang HTML và một file CSS dùng chung. |
+| 4 | Danh sách sản phẩm | Đề xuất đặt toàn bộ danh sách tại trang chủ. | Chuyển sang products.html. |
+| 5 | Chi tiết sản phẩm | Dữ liệu mẫu có nguy cơ không thống nhất. | Rà soát tên, ảnh, giá và quy cách đóng gói. |
+| 6 | Responsive | Đề xuất chuyển lưới Mobile thành một cột. | Giữ hai cột vì bố cục hiện tại phù hợp. |
+| 7 | Thanh tìm kiếm | Chiều rộng chưa phù hợp trên màn hình nhỏ. | Điều chỉnh bằng Flexbox. |
+| 8 | Media Query | Phát hiện quy tắc CSS có thể trùng lặp. | Ghi nhận để tiếp tục rà soát; không kết luận đã sửa khi chưa có minh chứng. |
+| 9 | Hover và Focus | Một số hiệu ứng có thể làm thay đổi bố cục. | Ưu tiên màu sắc, đổ bóng và transform. |
+| 10 | Liên kết sản phẩm | Một số fragment URL có nguy cơ thiếu ID đích. | Ghi nhận và điều chỉnh theo phạm vi phát triển. |
+| 11 | Công nghệ Frontend | Xem xét phương án chuyển sang Bootstrap 5. | Giữ Vanilla JavaScript và CSS hiện có. |
+| 12 | Hình ảnh sản phẩm | Có sử dụng ảnh AI và hình minh họa kết xuất. | Khai báo rõ nguồn gốc, không sử dụng làm minh chứng giả. |
+| 13 | README | Có nội dung chưa thống nhất với trạng thái triển khai. | Chỉ ghi nhận những thay đổi đã được xác minh. |
+| 14 | API và thanh toán | Có nguy cơ đồng nhất mã nguồn tích hợp với kết quả hoạt động. | Phân biệt đã xây dựng, kiểm thử mô phỏng và xác minh thực tế. |
+| 15 | Chatbot | Có thể nhầm phản hồi nội bộ với phản hồi từ API AI. | Phân biệt các chế độ xử lý và trạng thái kết nối. |
+
+---
+
+# 10. NGUYÊN TẮC KIỂM CHỨNG VÀ BẢO MẬT
+
+## 10.1. Kiểm chứng thông tin nghiên cứu
+
+Các khái niệm, số liệu thị trường, thông tin kỹ thuật và tài liệu tham khảo được AI đề xuất phải được đối chiếu với nguồn gốc phù hợp.
+
+Không sử dụng các nguồn tài liệu chưa được xác minh hoặc tài liệu tham khảo không tồn tại.
+
+## 10.2. Kiểm chứng mã nguồn
+
+Mã nguồn có sử dụng AI hỗ trợ phải được thành viên phụ trách:
+
+- Đọc và hiểu nguyên lý hoạt động.
+- Rà soát cấu trúc và điều kiện xử lý.
+- Điều chỉnh phù hợp với dự án.
+- Kiểm tra sự tương thích với các chức năng liên quan.
+- Kiểm thử trước khi tích hợp hoặc cập nhật.
+
+## 10.3. Kiểm chứng giao diện
+
+Các đề xuất thiết kế được đối chiếu với:
+
+- Bản thiết kế Figma.
+- Hệ thống nhận diện BakeMate.
+- Yêu cầu nghiệp vụ.
+- Giao diện thực tế trên trình duyệt.
+- Kết quả kiểm tra responsive.
+
+## 10.4. Kiểm chứng API và dịch vụ bên thứ ba
+
+Nhóm phân biệt ba trạng thái:
+
+| Trạng thái | Ý nghĩa |
+|---|---|
+| Đã xây dựng thành phần tích hợp | Mã nguồn hoặc giao diện hỗ trợ kết nối đã được phát triển. |
+| Đã kiểm thử mô phỏng | Thành phần xử lý được kiểm tra bằng dữ liệu hoặc dịch vụ mô phỏng. |
+| Đã xác minh hoạt động thực tế | Có minh chứng chức năng hoạt động với dịch vụ tương ứng trên môi trường triển khai. |
+
+Theo báo cáo kiểm tra Hosting ngày 09/12/2026, chức năng gửi email OTP thông qua SMTP của alwaysdata và Cloudflare Turnstile đã được ghi nhận hoạt động trong các kịch bản kiểm tra.
+
+Một số dịch vụ đăng nhập qua mạng xã hội, thanh toán trực tuyến và API AI bên ngoài vẫn cần tiếp tục xác minh. Chatbot đã được kiểm tra ở chế độ tra cứu dữ liệu nội bộ.
+
+Các kết quả này không được mở rộng thành khẳng định toàn bộ dịch vụ đã hoạt động thành công.
+
+## 10.5. Minh chứng đối chiếu
+
+| Nhóm công việc | Minh chứng phù hợp |
+|---|---|
+| Phân tích nghiệp vụ | REQUIREMENTS.md, Use Case, báo cáo. |
+| Thiết kế giao diện | Figma, wireframe và ảnh giao diện. |
+| Phát triển mã nguồn | Tệp mã nguồn, Commit, Pull Request. |
+| Quản lý lỗi | GitHub Issues và tài liệu rà soát lỗi. |
+| Cơ sở dữ liệu | ERD, tệp SQL và cấu trúc bảng. |
+| Kiểm thử | Test Case, kết quả chạy thử và ảnh minh chứng. |
+| Triển khai | Hosting, nhật ký triển khai và tài liệu cấu hình đã loại bỏ thông tin nhạy cảm. |
+| Hoàn thiện báo cáo | Báo cáo cuối kỳ, Phụ lục H và tài liệu tham khảo. |
+
+Lịch sử Commit, Pull Request và Issues hỗ trợ đối chiếu quá trình phát triển nhưng không tự động chứng minh phạm vi sử dụng AI của từng thành viên.
+
+## 10.6. Bảo mật thông tin
+
+Nhóm không công khai trong nhật ký:
+
+- Mật khẩu tài khoản.
+- API Key hoặc Secret Key.
+- Access Token.
+- Thông tin xác thực Hosting.
+- Thông tin đăng nhập cơ sở dữ liệu.
+- Nội dung tệp .env chứa thông tin nhạy cảm.
+- Dữ liệu cá nhân của khách hàng.
+- Thông tin nhạy cảm trong lịch sử hội thoại AI.
+
+## 10.7. Bổ sung bản ghi sử dụng AI
+
+Khi có thêm phiên sử dụng AI cần ghi nhận, thành viên cập nhật nhật ký theo mẫu sau:
+
+| Trường thông tin | Nội dung ghi nhận |
+|---|---|
+| Mã bản ghi | Mã định danh của lần sử dụng AI. |
+| Ngày sử dụng | Ngày sử dụng thực tế, nếu còn lưu thông tin. |
+| Thành viên | Người trực tiếp sử dụng hoặc người kiểm tra. |
+| Công cụ | ChatGPT, Gemini hoặc Google Antigravity. |
+| Nhiệm vụ | Chức năng hoặc mục báo cáo liên quan. |
+| Mục đích | Vấn đề cần AI hỗ trợ. |
+| Prompt | Yêu cầu nguyên văn hoặc bản tóm tắt. |
+| Kết quả AI | Nội dung, phương án hoặc thay đổi được AI hỗ trợ. |
+| Phản biện | Những vấn đề cần kiểm tra hoặc điều chỉnh. |
+| Quyết định của nhóm | Nội dung áp dụng, chỉnh sửa hoặc loại bỏ. |
+| Kiểm chứng | Công việc sinh viên trực tiếp kiểm tra. |
+| Minh chứng | Commit, Pull Request, Issue hoặc tài liệu tương ứng. |
+
+Không bổ sung ngày sử dụng, đường dẫn hội thoại, kết quả kiểm thử hoặc mã Commit giả khi không có thông tin xác minh.
+
+---
+
+# 11. CAM KẾT VỀ TÍNH TRUNG THỰC HỌC THUẬT
+
+Nhóm 03 cam kết sử dụng ChatGPT, Gemini và Google Antigravity với mục đích hỗ trợ quá trình học tập, nghiên cứu và phát triển website BakeMate.
+
+Việc sử dụng AI không thay thế trách nhiệm chuyên môn của các thành viên. Mỗi sinh viên có trách nhiệm hiểu, kiểm tra, giải thích và chỉnh sửa những nội dung hoặc mã nguồn thuộc phạm vi công việc được phân công.
+
+Nhóm cam kết:
+
+- Khai báo trung thực các công cụ AI đã sử dụng.
+- Phân biệt nội dung AI hỗ trợ với đóng góp trực tiếp của sinh viên.
+- Không sử dụng AI để che giấu mức độ đóng góp thực tế.
+- Không tạo số liệu khảo sát hoặc phản hồi người dùng giả.
+- Không tạo kết quả kiểm thử và hình ảnh minh chứng giả.
+- Không tạo lịch sử Commit, Pull Request hoặc nhật ký sử dụng giả.
+- Kiểm tra các nội dung và mã nguồn được AI hỗ trợ.
+- Tôn trọng quyền sở hữu trí tuệ và quy định trích dẫn.
+- Bảo mật thông tin cá nhân và thông tin kỹ thuật nhạy cảm.
+- Chịu trách nhiệm đối với kết quả cuối cùng của đồ án.
+
+Các thành viên có trách nhiệm rà soát phạm vi khai báo của mình và cập nhật khi phát hiện nội dung chưa phù hợp với quá trình thực hiện thực tế.
+
+---
+
+# 12. KẾT LUẬN
+
+Trong quá trình phát triển dự án BakeMate, ChatGPT, Gemini và Google Antigravity được sử dụng nhằm hỗ trợ phân tích nghiệp vụ, tham khảo giải pháp kỹ thuật, thiết kế giao diện, phát triển mã nguồn, kiểm thử và hoàn thiện tài liệu.
+
+Việc sử dụng AI giúp nhóm tiếp cận các phương án giải quyết vấn đề, nhận diện những nội dung cần điều chỉnh và hỗ trợ quá trình phát triển hệ thống. Tuy nhiên, các đề xuất của AI không được mặc nhiên xem là chính xác hoặc phù hợp với dự án.
+
+Nhóm thực hiện lựa chọn, kiểm tra và điều chỉnh các nội dung dựa trên yêu cầu nghiệp vụ, tài liệu kỹ thuật, phạm vi học phần và trạng thái triển khai thực tế.
+
+Nhật ký sử dụng AI được xây dựng nhằm đảm bảo tính minh bạch, hỗ trợ đối chiếu với Phụ lục H của báo cáo và làm rõ phạm vi trách nhiệm của từng thành viên trong quá trình thực hiện đồ án.
+
+**AI là công cụ hỗ trợ. Nhóm chịu trách nhiệm đối với các quyết định chuyên môn, chất lượng mã nguồn, nội dung báo cáo và kết quả cuối cùng của dự án BakeMate.**
+
+---
+
+**Dự án:** BakeMate
+
+**Thực hiện:** Nhóm 03 – Phát triển ứng dụng Thương mại điện tử
+
+**Đơn vị:** Đại học Kinh tế Thành phố Hồ Chí Minh (UEH)
+
+**Năm thực hiện:** 2026
