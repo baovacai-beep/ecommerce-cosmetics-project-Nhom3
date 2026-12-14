@@ -1,103 +1,188 @@
 # BakeMate – Website Thương Mại Điện Tử Nguyên Liệu & Dụng Cụ Làm Bánh
 
-> **Tên kho lưu trữ chuẩn hóa:** `bakemate-ecommerce-project`
-> **Môn học:** Phát triển ứng dụng Web / Thương mại điện tử (UEH)
-> **Giảng viên hướng dẫn:** TS. Nguyễn Mạnh Tuấn (tuannm@ueh.edu.vn)
-> **Nhóm thực hiện:** Nhóm 3 (Gia Bảo, Bảo Ngọc, Minh Thư, Nguyễn Thương, Hiền, Đen Ny, Phạm Thương, Như Hậu)
-> **Giai đoạn hiện tại:** Buổi 3 – Hoàn thiện tương tác JavaScript, Giỏ hàng `localStorage` (`bakemate_cart`) & Đặt hàng COD (F12, F13)
+> **Môn học:** Phát triển ứng dụng Thương mại điện tử (UEH)  
+> **Giảng viên hướng dẫn:** TS. Nguyễn Mạnh Tuấn (`tuannm@ueh.edu.vn`)  
+> **Nhóm thực hiện:** Nhóm 3 (Hồ Gia Bảo, Trần Thị Bảo Ngọc, Vũ Ngọc Minh Thư, Nguyễn Thị Hoài Thương, Siu Đen Ny, Dương Thúy Hiền, Trần Lê Như Hậu, Phạm Hoài Thương)  
+> **Website Demo trực tuyến (Hosting):** https://bakemate.alwaysdata.net  
+> **Kho lưu trữ GitHub:** https://github.com/baovacai-beep/ecommerce-cosmetics-project-Nhom3  
+> **Kiến trúc phiên bản cuối kỳ:** PHP 8.1–8.3 OOP MVC + MySQL / MariaDB (34 bảng chuẩn 3NF) + Vanilla ES6 JavaScript
 
 ---
 
 ## 1. Giới thiệu dự án
 
-**BakeMate** là nền tảng thương mại điện tử kinh doanh nguyên liệu, dụng cụ và phụ kiện làm bánh theo định hướng **"Lấy công thức làm trung tâm" (Recipe-to-Cart)**. Website giúp người làm bánh tại nhà — đặc biệt là người mới bắt đầu — chọn đúng nguyên liệu theo hàm lượng protein/quy cách đóng gói vừa đủ dùng (`100g`, `300g`, `500g`, `1kg`) hoặc thêm trọn bộ nguyên liệu của một công thức vào giỏ chỉ với 1 lần nhấn.
-
-Trong giai đoạn Buổi 3, nhóm đã hoàn thiện toàn bộ logic JavaScript thuần (Vanilla ES6 theo kiến trúc mô-đun `js/` dùng chung), mở rộng danh mục lên **21 sản phẩm** kèm **63 ảnh gallery chuẩn hóa**, bổ sung trang **Blog công thức (`blog.html`)**, hoàn thiện tính năng nhóm giỏ hàng theo công thức (`recipeGroupId`), mã ưu đãi `CHAOBANMOI` (-10%), và luồng đặt hàng COD lưu cục bộ (`localStorage`).
+**BakeMate** là nền tảng thương mại điện tử chuyên cung cấp nguyên liệu, dụng cụ và phụ kiện làm bánh theo triết lý **"Lấy công thức làm trung tâm" (Smart Recipe-to-Cart)**. Hệ thống hỗ trợ người làm bánh tại nhà chọn đúng quy cách đóng gói vừa đủ dùng (`100g`, `300g`, `500g`, `1kg`), tính toán tự động nguyên liệu theo khẩu phần, quản lý tủ nguyên liệu sẵn có (Pantry), đối soát thanh toán trực tuyến và vận hành kho/đơn hàng đa vai trò.
 
 ---
 
-## 2. Cấu trúc thư mục dự án
+## 2. Kiến trúc hệ thống & Công nghệ
+
+- **Backend:** PHP OOP MVC thuần (không phụ thuộc framework nặng), Front Controller ([index.php](index.php)), bộ định tuyến tập trung ([core/App.php](core/App.php)), lớp kết nối PDO Singleton ([core/Database.php](core/Database.php)), chiến lược thanh toán đa hình (`PaymentMethodInterface`: `CodPayment`, `VietQrPayment`, `EWalletPayment`).
+- **Cơ sở dữ liệu:** MySQL `8.0+` / MariaDB `10.4+` chuẩn hóa 3NF gồm **34 bảng**, 2 Stored Procedures khóa giao dịch tồn kho (`sp_adjust_variant_stock`, `sp_cancel_order_restore_stock`), dữ liệu khởi tạo gồm **45 sản phẩm**, **108 biến thể**, **8 công thức**, **8 bài blog** và **2 mã ưu đãi**. Hỗ trợ SQLite fallback cho kiểm thử cô lập cục bộ.
+- **Frontend:** HTML5 Semantic, CSS3 Design System BakeMate ([public/css/style.css](public/css/style.css), [public/css/bakemate-workspace.css](public/css/bakemate-workspace.css)), Vanilla ES6 JavaScript AJAX + CSRF Token (`X-CSRF-Token`), Responsive Desktop / Tablet / Mobile.
+- **Bảo mật:** RBAC 4 vai trò (`guest`, `customer`, `staff`, `admin`), Bcrypt hash, chống brute-force khóa tạm sau 5 lần sai, `token_version` thu hồi phiên tức thì, CSRF trên mọi thao tác ghi, prepared statements chống SQLi, lọc MIME/kích thước khi tải đa ảnh sản phẩm, bảo vệ tệp nội bộ qua `.htaccess`.
+
+---
+
+## 3. Cấu trúc thư mục thực tế
 
 ```text
-bakemate-ecommerce-project/
-├── index.html              # Trang chủ (Header, Hero Carousel 3 banner, Category Carousel 6 thẻ, Promo Bar)
-├── products.html           # Danh mục 21 sản phẩm (Tìm kiếm tức thì, Lọc 3 danh mục, Sắp xếp giá)
-├── product-detail.html     # Chi tiết sản phẩm động (?id=1..21), Gallery 3 ảnh, Quy cách 100g–1kg, Recipe-to-Cart
-├── blog.html               # Blog hướng dẫn làm bánh theo công thức & thêm combo vào giỏ
-├── cart.html               # Giỏ hàng phân nhóm (mua lẻ vs combo recipeGroupId), mã CHAOBANMOI & đặt hàng COD
-├── about.html              # Câu chuyện thương hiệu, giá trị cốt lõi, quy trình và thông tin liên hệ
-├── css/
-│   └── style.css           # Design tokens BakeMate & Responsive (1366px / 768px / 390px)
-├── js/
-│   ├── products.js         # Dữ liệu 21 sản phẩm (3 danh mục: Nguyên liệu, Dụng cụ, Phụ kiện & Đóng gói)
-│   ├── storage.js          # Khóa bakemate_cart / bakemate_orders / bakemate_coupon, Copy Promo & Recipe Combo Catalog
-│   ├── home.js             # Hero Carousel & Editorial Category Carousel tự động lướt/xoay vòng trên index.html
-│   ├── search-filter.js    # renderProducts(), applyFiltersAndSort(), đọc URL ?q= & ?category=
-│   ├── product-detail.js   # Chi tiết động 21 SP, 3 ảnh/SP, kiểm tra ID không tồn tại, nút Thêm combo
-│   ├── cart.js             # Nhóm viền nét đứt caramel cho combo, xác nhận xóa 1->0, CHAOBANMOI, COD F13
-│   └── blog.js             # Lọc chủ đề, modal công thức chi tiết & Thêm combo nguyên liệu
-├── images/
-│   ├── categories/         # Ảnh Editorial Card danh mục trang chủ (cat-ingredients.jpg, cat-tools.jpg, cat-packaging.jpg)
-│   ├── products/           # 63 ảnh sản phẩm chuẩn (<slug>-1.jpg .. -3.jpg) cho đủ 21 mặt hàng
-│   └── ...                 # Banner, logo, favicon và ảnh minh họa góc bếp
-├── docs/
-│   ├── ui-design.md        # Bản đặc tả giao diện & Design Tokens chuẩn
-│   ├── test-report.md      # Kịch bản kiểm thử toàn diện & Nhật ký sửa lỗi Buổi 3
-│   ├── competitor-analysis.md
-│   └── business-workflow.md
-├── REQUIREMENTS.md         # Đặc tả yêu cầu F01 - F28 & NFR01 - NFR10
-├── PROJECT_PLAN.md         # Phân công công việc chi tiết của 8 thành viên
-├── AGENTS.md               # Nguyên tắc phối hợp AI trong dự án
-└── AI_USAGE_LOG.md         # Nhật ký sử dụng & phản biện AI (Buổi 1 – Buổi 3)
+bakemate/
+├── index.php                       # Front Controller & MVC Bootstrap
+├── chat.php                        # Endpoint AI Chatbot "Hỏi làm bánh"
+├── .htaccess                       # Routing & chặn truy cập .env, config/, core/, models/
+├── .env.example                    # Mẫu biến môi trường (không chứa secrets)
+├── config/
+│   ├── app.php                     # Cấu hình ứng dụng & timezone
+│   ├── database.php                # Cấu hình kết nối MySQL/MariaDB & SQLite
+│   └── integrations.php            # Cấu hình VietQR, SePay, VNPay, Google OAuth, SMTP, Turnstile, Gemini
+├── core/                           # App, Controller, Model, Database, DatabaseBootstrap, Rbac, Csrf,
+│                                   # Env, Mailer (+ PHPMailer/), OtpPolicy, GoogleAuthService,
+│                                   # TurnstileService, UploadService, ShippingService,
+│                                   # VietQrBankService, SePayService, CassoService, VnPayService, ChatbotService
+├── controllers/                    # HomeController, ProductController, RecipeController,
+│                                   # OrderController, AuthController, StaffController, AdminController
+├── models/                         # ProductModel, RecipeModel, OrderModel, UserModel, ContentModel
+│   ├── entities/                   # Customer, CodPayment, VietQrPayment, EWalletPayment, ...
+│   └── interfaces/                 # PaymentMethodInterface
+├── views/
+│   ├── layouts/                    # header.php, footer.php, main.php
+│   └── pages/                      # home, catalog, product-detail, recipes, recipe-detail,
+│                                   # blog, blog-detail, cart, checkout, order-success, orders,
+│                                   # profile, contact, about, login, register, forgot-password,
+│                                   # staff, admin, vnpay-sandbox
+├── public/                         # css/, js/, images/ (sản phẩm, danh mục, công thức, blog, uploads/)
+├── database/
+│   ├── bakemate_schema.sql         # Schema sạch 34 bảng + dữ liệu khởi tạo cho Localhost
+│   ├── bakemate_hosting.sql        # Schema 34 bảng đồng bộ cho Hosting
+│   ├── setup.php                   # Script CLI kiểm tra & đồng bộ CSDL cục bộ
+│   └── migrations/                 # Lịch sử migration SQL kèm rollback
+├── tests/                          # Bộ kiểm thử bảo mật, phân quyền RBAC, OTP, thanh toán & Chatbot
+├── docs/                           # ui-design.md, test-report.md, business-workflow.md, competitor-analysis.md
+├── README.md                       # Tài liệu tổng quan & hướng dẫn cài đặt (tệp này)
+├── CHANGELOG.md                    # Lịch sử phiên bản & các mốc phát triển chính
+├── REQUIREMENTS.md                 # Đặc tả yêu cầu chức năng & phi chức năng
+├── PROJECT_PLAN.md                 # Kế hoạch & phân công 8 thành viên
+├── AGENTS.md                       # Quy ước phối hợp phát triển
+└── AI_USAGE_LOG.md                 # Nhật ký sử dụng & phản biện AI
 ```
 
 ---
 
-## 3. Các tính năng đã triển khai hoạt động (Buổi 3)
+## 4. Chức năng chính theo 4 vai trò
 
-1. **Quản lý danh mục 21 sản phẩm & Tìm kiếm/Lọc/Sắp xếp (`products.html` + `js/products.js` + `js/search-filter.js`):**
-   - Chuẩn hóa 21 sản phẩm theo 6 trường (`id, name, price, category, image, description`) và đúng 3 danh mục lớn: **`Nguyên liệu`** (10 món), **`Dụng cụ`** (6 món), **`Phụ kiện & Đóng gói`** (5 món).
-   - Tìm kiếm tức thì không phân biệt hoa thường hay dấu tiếng Việt, hỗ trợ đọc tham số `?q=` và `?category=` trên URL.
-   - Lọc theo danh mục + sắp xếp giá tăng/giảm bất biến trên bản sao mảng `[...products]`; hiển thị Empty State thân thiện khi không có kết quả.
-2. **Trang chi tiết sản phẩm động & Gallery 3 ảnh (`product-detail.html` + `js/product-detail.js`):**
-   - Đọc `URLSearchParams` (`?id=1..21`); bắt lỗi an toàn với thông báo *"Sản phẩm không tồn tại hoặc đã ngừng kinh doanh"* khi ID sai/thiếu.
-   - Gallery 3 ảnh cho từng sản phẩm (`images/products/<slug>-1..3.jpg`), đổi giá/tiết kiệm live khi chuyển pill quy cách đóng gói (đặc biệt bổ sung đủ 4 mức `1kg / 500g / 300g / 100g dùng thử` cho 3 dòng bột mì `#1–#3`).
-   - Nút **"+ Thêm combo công thức vào giỏ"** trực tiếp từ khối Recipe Cross-link UVP.
-3. **Blog công thức làm bánh (`blog.html` + `js/blog.js`):**
-   - 6 bài viết hướng dẫn thực tế, lọc theo chủ đề & tìm kiếm, modal đọc hướng dẫn từng bước kèm bảng tính chi phí combo và nút thêm trọn bộ nguyên liệu vào giỏ.
-4. **Giỏ hàng `bakemate_cart` phân nhóm Recipe-to-Cart, Mã giảm giá & Đặt hàng COD F12–F13 (`cart.html` + `js/storage.js` + `js/cart.js`):**
-   - Cấu trúc giỏ hàng chuẩn `{ productId, optionIndex, quantity, recipeGroupId }`.
-   - Hiển thị tách biệt hàng mua lẻ (`recipeGroupId: null`) và từng khối **Combo công thức** (viền nét đứt caramel `2px dashed #C88B52`, nền kem `#FFF8ED`) kèm nút **"Xóa cả combo"**.
-   - Bấm `-` khi số lượng là `1` hoặc nhập `0` hiển thị hộp thoại xác nhận trước khi xóa khỏi giỏ; tự động đồng bộ badge giỏ hàng trên Header mọi trang.
-   - Nhập mã ưu đãi **`CHAOBANMOI`** giảm **10%** tổng tạm tính (hiển thị báo lỗi đỏ nếu mã sai), tự động tính lại tổng thanh toán và đính kèm vào đơn hàng COD khi xác nhận đặt hàng.
-   - Form đặt hàng COD (F13) kiểm tra họ tên, số điện thoại Việt Nam, email (nếu có), địa chỉ; sinh mã đơn `#BM-XXXXXX`, lưu vào `bakemate_orders` và hiển thị lịch sử đơn hàng cục bộ.
+### Khách vãng lai (Guest)
+- Duyệt trang chủ, tìm kiếm sản phẩm không dấu, lọc theo danh mục, khoảng giá, **xuất xứ** và sắp xếp.
+- Xem chi tiết sản phẩm (bộ sưu tập nhiều ảnh, quy cách đóng gói, tồn kho thực tế, cảnh báo hàng lạnh/dễ hỏng).
+- Đọc Blog, trang Giới thiệu, Liên hệ kèm **Google Maps tương tác** và hộp thoại **AI Chatbot Hỏi làm bánh**.
+- Sử dụng **Smart Recipe-to-Cart** (điều chỉnh khẩu phần Serving Scaler, tính gói cần mua, lưu tủ nguyên liệu Pantry, bấm giờ làm bánh) và thêm vào giỏ tạm.
 
----
+### Khách hàng (Customer)
+- Đăng ký xác thực **Email OTP** (bảo vệ Cloudflare Turnstile), đăng nhập Email/SĐT hoặc **Google OAuth (GIS)**, quên mật khẩu qua OTP.
+- Quản lý **Sổ địa chỉ nhận hàng** (thêm, sửa, xóa có xác nhận, đặt mặc định, đồng bộ giữa Hồ sơ & Checkout và tự tính lại khu vực/phí vận chuyển).
+- Yêu thích sản phẩm & công thức, đánh giá sản phẩm/công thức.
+- Giỏ hàng phân nhóm mua lẻ & combo công thức, áp dụng cộng dồn **Voucher sản phẩm + Voucher vận chuyển** (ví dụ `CHAOBANMOI`), thanh toán **COD / VietQR / VNPay Sandbox (tài khoản QA allowlist)**, theo dõi trạng thái đơn hàng 4 bước & gửi yêu cầu hủy đơn.
+- **Nhắn tin hỗ trợ khách hàng 2 chiều** ngay trong Hồ sơ/Liên hệ (tách biệt hoàn toàn ghi chú nội bộ của nhân viên).
 
-## 4. Công nghệ và hệ thống Design System
+### Nhân viên (Staff)
+- Không gian vận hành riêng (`?c=staff&a=index`): xử lý đơn hàng theo vòng đời trạng thái chuẩn.
+- Điều chỉnh tồn kho (nhập hàng, tăng/giảm) có ghi chú lý do và lưu lịch sử biến động tồn kho, ngăn tồn kho âm.
+- Xử lý hội thoại hỗ trợ khách hàng dạng hộp thoại chat trực quan (tin khách bên trái, tin nhân viên bên phải, phân biệt ghi chú nội bộ).
+- Tuân thủ chặt phân quyền RBAC: Staff không được đặt hàng/Checkout và không vào trang Quản trị Admin.
 
-- **HTML5 Semantic, CSS3 Grid/Flexbox & Vanilla JavaScript (ES6 IIFE modules).**
-- **Hệ thống màu thương hiệu:** Nâu bánh nướng `#70452B` | Kem sáng `#FFF8ED` | Vàng kem `#F2D9A6` | Caramel `#C88B52` | Vàng mật ong `#F59E0B`.
-- **Phông chữ:** `'Be Vietnam Pro'` (400, 500, 600, 700, 800).
-- **Responsive 3 kích thước chuẩn:** Desktop `1366px`, Tablet `768px`, Mobile `390px`.
+### Quản trị viên (Admin)
+- **Dashboard thống kê** doanh thu thực tế, đơn hàng, sản phẩm bán chạy, danh mục (tự động loại trừ các giao dịch thử nghiệm VNPay Sandbox khỏi doanh thu thật và sản phẩm bán chạy).
+- Quản lý toàn diện: **Sản phẩm** (đầy đủ thông tin, tải/xóa/chọn ảnh đại diện/sắp xếp nhiều ảnh), **Biến thể & giá bán**, **Kho hàng**, **Đơn hàng** (chặn đơn VNPay Sandbox đi vào quy trình giao hàng thật), **Voucher**, **Công thức**, **Blog**, **Hội thoại hỗ trợ khách hàng**, **Tài khoản & phân quyền**, **Nhật ký bảo mật**.
 
 ---
 
-## 5. Hướng dẫn chạy và kiểm thử
+## 5. Tích hợp dịch vụ ngoài & Phân tách Local vs Hosting
 
-1. **Cách mở website:**
-   - Mở trực tiếp tệp `index.html` trên trình duyệt (Chrome/Edge/Firefox), **hoặc** chạy qua **Live Server** trong Visual Studio Code (`Open with Live Server` tại thư mục gốc dự án).
-2. **Kịch bản kiểm thử nhanh:**
-   - Truy cập `products.html`: thử tìm `"bột"`, lọc `"Phụ kiện & Đóng gói"`, sắp xếp giá tăng/giảm và gõ chuỗi bất kỳ để xem thông báo rỗng.
-   - Mở `product-detail.html?id=1`: bấm chuyển 3 ảnh thumbnail, chọn quy cách `Túi 300g` (19.000 ₫), hoặc truy cập `product-detail.html?id=999` để xem màn hình xử lý ID không hợp lệ.
-   - Mở `blog.html`: đọc bài *"Bánh Bông Lan Chiffon"* và bấm **"+ Thêm combo vào giỏ"**.
-   - Truy cập `cart.html`: quan sát khung viền nét đứt caramel tách riêng combo với hàng mua lẻ; thử bấm `-` ở số lượng `1` để xem hộp thoại xác nhận; nhập sai mã giảm giá (vd `SALE50`) xem báo lỗi đỏ rồi nhập `CHAOBANMOI` (-10%); điền thông tin giao hàng COD và xác nhận đặt hàng để kiểm tra mã đơn `#BM-XXXXXX`.
-   - Đối chiếu chi tiết kịch bản kiểm thử tại [docs/test-report.md](docs/test-report.md).
+| Tích hợp | Trạng thái trên Localhost (sau cài đặt sạch không API key) | Trạng thái trên Hosting (`bakemate.alwaysdata.net`) |
+|---|---|---|
+| **Thanh toán COD** | Hoạt động ngay 100% | Hoạt động ngay 100% (đã nghiệm thu) |
+| **VietQR + SePay (MB Bank)** | Ẩn an toàn (`fail-closed`) cho đến khi cấu hình `VIETQR_*`, `VIETQR_RECEIVER_CONFIRMED=1` và `SEPAY_*` | Đã cấu hình & nghiệm thu thực tế (giao dịch thật `9.000 ₫`, Polling đối soát tự động PASS, Webhook trả HTTP `200`) |
+| **VNPay Sandbox** | Ẩn an toàn; có thể bật `BAKEMATE_LOCAL_DEMO=1` để thử mô phỏng cục bộ `vnpayLocalComplete` | Đã cấu hình & nghiệm thu với cổng chính thức `sandbox.vnpaytest.vn` (chỉ mở cho tài khoản trong `VNPAY_SANDBOX_ALLOWED_EMAILS`, IPN thực từ `VNPAY GATEWAY/2.0` trả HTTP `200`, Return URL read-only, chống trùng `RspCode=02`, cô lập doanh thu & giao hàng) |
+| **AI Chatbot (Gemini API)** | Hoạt động ngay ở chế độ fallback `local_catalog` | Đã cấu hình `GEMINI_API_KEY` (`provider_used=gemini`) |
+| **Google OAuth (GIS)** | Ẩn/báo chưa cấu hình an toàn nếu chưa có `GOOGLE_CLIENT_ID` | Đã cấu hình `GOOGLE_CLIENT_ID` trên HTTPS, xác thực `aud/azp/iss/exp/sub/email_verified` |
+| **Email OTP (SMTP)** | Fail-closed; bật `BAKEMATE_LOCAL_DEMO=1` nếu muốn hiển thị `dev_otp_preview` khi thử cục bộ | Đã cấu hình `smtp-bakemate.alwaysdata.net:587` (STARTTLS reachable, TTL 5p/10p, cooldown 60s, khóa sau 5 lần sai) |
+| **Cloudflare Turnstile** | Tự bỏ qua ở local khi chưa điền key | Đã kích hoạt trên trang Đăng ký (`TURNSTILE_SITE_KEY` & `TURNSTILE_SECRET_KEY`) |
 
 ---
 
-## 6. Giới hạn hiện tại
+## 6. Hướng dẫn cài đặt & khởi chạy trên Localhost (Đã kiểm thử sạch)
 
-- Hệ thống lưu trữ giỏ hàng, đơn hàng COD và mã giảm giá hoạt động cục bộ trên trình duyệt (`localStorage`) nhằm phục vụ kiểm thử đồ án môn học; chưa kết nối cơ sở dữ liệu Backend hay cổng thanh toán trực tuyến thực tế.
-- Trang quản trị Admin (F14–F17) và hệ thống đăng ký/đăng nhập tài khoản (F18) nằm ở giai đoạn tiếp theo theo lộ trình nhóm.
-- Tên thư mục gốc khi kéo trực tiếp từ Git cũ vẫn có thể đang mang tên clone trước đó; khi đóng gói nộp bài/đổi tên repo trên GitHub, sử dụng tên chuẩn `bakemate-ecommerce-project`.
+### Yêu cầu môi trường
+- **PHP `8.1` – `8.3`** *(khuyến nghị **PHP 8.3** giống môi trường Hosting; trên PHP 8.5 CLI có cảnh báo `Deprecated: PDO::MYSQL_ATTR_INIT_COMMAND` tại `core/Database.php:79`, không ảnh hưởng chạy Web trên PHP 8.3)*.
+- **MySQL `8.0+`** hoặc **MariaDB `10.4+`** (có sẵn trong XAMPP).
+- **PHP Extensions:** `pdo_mysql`, `mbstring`, `openssl`, `curl`, `json`, `fileinfo`.
+
+### Các bước cài đặt
+1. **Giải nén mã nguồn** (ví dụ vào `C:\xampp\htdocs\bakemate`).
+2. **Bật Apache và MySQL** trong XAMPP Control Panel.
+3. **Import cơ sở dữ liệu sạch (34 bảng):**
+   - Qua **phpMyAdmin** (`http://localhost/phpmyadmin`): chọn **Import** -> chọn tệp `database/bakemate_schema.sql` -> nhấn **Go**.
+   - Hoặc qua **CLI**:
+     ```powershell
+     C:\xampp\mysql\bin\mysql.exe -u root < database\bakemate_schema.sql
+     ```
+4. **Tạo tệp `.env` từ `.env.example`:**
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+   Kiểm tra các giá trị cơ bản trong `.env` cho Localhost:
+   ```ini
+   APP_ENV=local
+   APP_DEBUG=true
+   APP_URL=http://localhost/bakemate
+   DB_HOST=127.0.0.1
+   DB_PORT=3306
+   DB_NAME=db_bakemate
+   DB_USER=root
+   DB_PASS=
+   ```
+5. *(Tùy chọn)* Chạy `C:\xampp\php\php.exe database\setup.php` để kiểm tra kết nối CSDL và xác nhận 4 tài khoản mẫu đã sẵn sàng.
+6. **Mở website:**
+   - Qua XAMPP Apache: `http://localhost/bakemate/`
+   - Hoặc qua PHP built-in server:
+     ```powershell
+     C:\xampp\php\php.exe -S 127.0.0.1:8080
+     ```
+     sau đó truy cập `http://127.0.0.1:8080/` (đặt `APP_URL=http://127.0.0.1:8080` trong `.env`).
+
+---
+
+## 7. Tài khoản Demo & Cách thiết lập
+
+Để bảo đảm an toàn bảo mật, mật khẩu plaintext của các tài khoản **không** lưu trong mã nguồn hay GitHub. Bộ 4 tài khoản mẫu Localhost đã được tạo sẵn với Bcrypt hash hợp lệ trong [database/bakemate_schema.sql](database/bakemate_schema.sql):
+
+| Vai trò | Email (Localhost Seed) | Phạm vi kiểm thử |
+|---|---|---|
+| **Guest** | *(Không cần đăng nhập)* | Duyệt sản phẩm, công thức, blog, giỏ hàng tạm, Chatbot |
+| **Customer** | `khachhang@bakemate.vn` | Sổ địa chỉ, Wishlist, Recipe-to-Cart, Giỏ hàng, Checkout COD, Theo dõi đơn, Chat 2 chiều |
+| **Staff** | `staff@bakemate.vn` | Xử lý đơn hàng, Điều chỉnh tồn kho có lịch sử, Chat hỗ trợ khách (chặn Checkout & Admin) |
+| **Admin (1)** | `superadmin@bakemate.vn` *(role = `admin`)* | Toàn quyền Trung tâm quản trị Admin |
+| **Admin (2)** | `admin@bakemate.vn` *(role = `admin`)* | Toàn quyền Trung tâm quản trị Admin |
+
+- **Mật khẩu bộ tài khoản Demo Localhost:** Được cung cấp riêng trong **Phiếu bàn giao tài khoản Demo dành cho Giảng viên** đi kèm hồ sơ nộp bài (tách biệt hoàn toàn với tài khoản Hosting).
+- **Tài khoản trên Hosting (`https://bakemate.alwaysdata.net`):** Sử dụng bộ tài khoản tách biệt hoàn toàn với Localhost (`qa.vnpay@example.com` dành riêng cho kiểm thử VNPay Sandbox `0 ₫`, `staff.qa@example.com` cho vai trò Staff, và tài khoản Admin do nhóm trưởng quản lý riêng).
+
+---
+
+## 8. Các ngoại lệ UAT & Giới hạn đã ghi nhận trung thực
+
+1. **VietQR + SePay (`C04.1B` – `ACCEPTED_WITH_EXCEPTIONS`):** Đối soát tự động qua SePay Polling đã đạt 100% với giao dịch thật `9.000 ₫` (`#BM-E39CAECD04E8`), Webhook xác thực API Key trả HTTP `200`; riêng kịch bản Webhook độc lập tự chốt đơn `pending` (khi tắt Polling) chưa chạy bằng giao dịch tiền thật thứ hai.
+2. **VNPay Sandbox (`C04.1C` – `ACCEPTED_WITH_EXCEPTIONS`):** Thanh toán thành công bằng thẻ test NCB + IPN thực từ `VNPAY GATEWAY/2.0` (HTTP `200`, `gateway=vnpay_sandbox_ipn`) + Return URL read-only + chống trùng `RspCode=02` + hủy thanh toán mã `24` + cô lập doanh thu/giao hàng đều PASS; riêng ca nhập sai OTP trên cổng NCB Sandbox bị cổng từ chối trực tiếp tại form OTP (`"OTP không đúng"`) mà không tự đẩy callback thất bại riêng về BakeMate.
+3. **Google OAuth & Email OTP (`C06`):** Cấu hình Hosting (`GOOGLE_CLIENT_ID`, `SMTP :587` reachable, Cloudflare Turnstile đang bật) và toàn bộ chính sách bảo mật (TTL, cooldown, khóa 5 lần sai, chống tạo trùng, chống leo thang quyền) đã được kiểm chứng; lượt đăng nhập Google & nhận OTP qua hộp thư QA trên Hosting yêu cầu thao tác trực tiếp bởi người dùng thật (không tự vượt Turnstile/Google Login).
+4. **Tương thích PHP 8.5 CLI:** Tại [core/Database.php](core/Database.php#L79), hằng số `PDO::MYSQL_ATTR_INIT_COMMAND` phát sinh cảnh báo `Deprecated` trên PHP 8.5 CLI (không ảnh hưởng PHP 8.3 Web trên Hosting và XAMPP).
+
+---
+
+## 9. Tài liệu dự án liên quan
+
+- [REQUIREMENTS.md](REQUIREMENTS.md) – Đặc tả yêu cầu chức năng & phi chức năng.
+- [PROJECT_PLAN.md](PROJECT_PLAN.md) – Kế hoạch thực hiện và phân công 8 thành viên.
+- [CHANGELOG.md](CHANGELOG.md) – Nhật ký các phiên bản và thay đổi chính qua các giai đoạn.
+- [AI_USAGE_LOG.md](AI_USAGE_LOG.md) – Nhật ký sử dụng và kiểm chứng đầu ra AI.
+- [docs/test-report.md](docs/test-report.md) – Báo cáo kiểm thử và kịch bản nghiệm thu.
+- [docs/ui-design.md](docs/ui-design.md) & [docs/business-workflow.md](docs/business-workflow.md) – Thiết kế giao diện & quy trình nghiệp vụ.
