@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+$categoryNamesBySlug = array_column($catalogHierarchy['categories'], 'name', 'slug');
+$categoryUrl = static fn(string $slug): string => App::url('?c=product&a=catalog'
+    . (isset($categoryNamesBySlug[$slug]) ? '&category=' . urlencode($categoryNamesBySlug[$slug]) : ''));
+
 $flipJson = array_map(static function (array $r): array {
     $comboItems = [];
     $comboPrice = 0;
@@ -116,7 +120,7 @@ $flipJson = array_map(static function (array $r): array {
 
     <div class="category-grid-3">
       <!-- Thẻ 1: Nguyên liệu làm bánh -->
-      <a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Nguyên liệu'))) ?>" class="category-card" aria-label="Nguyên liệu làm bánh">
+      <a href="<?= App::e($categoryUrl('nguyen-lieu')) ?>" class="category-card" aria-label="Nguyên liệu làm bánh">
         <div class="category-card__image-wrap">
           <img src="<?= App::e(App::asset('images/categories/baking-ingredients.webp')) ?>" alt="Nguyên liệu làm bánh" class="category-card__img" loading="lazy">
           <span class="category-card__scrim" aria-hidden="true"></span>
@@ -129,7 +133,7 @@ $flipJson = array_map(static function (array $r): array {
       </a>
 
       <!-- Thẻ 2: Dụng cụ làm bánh -->
-      <a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Dụng cụ'))) ?>" class="category-card" aria-label="Dụng cụ làm bánh">
+      <a href="<?= App::e($categoryUrl('dung-cu')) ?>" class="category-card" aria-label="Dụng cụ làm bánh">
         <div class="category-card__image-wrap">
           <img src="<?= App::e(App::asset('images/categories/baking-tools.webp')) ?>" alt="Dụng cụ làm bánh" class="category-card__img" loading="lazy">
           <span class="category-card__scrim" aria-hidden="true"></span>
@@ -142,7 +146,7 @@ $flipJson = array_map(static function (array $r): array {
       </a>
 
       <!-- Thẻ 3: Phụ kiện & đóng gói -->
-      <a href="<?= App::e(App::url('?c=product&a=catalog&category=' . urlencode('Phụ kiện & Đóng gói'))) ?>" class="category-card" aria-label="Phụ kiện & đóng gói">
+      <a href="<?= App::e($categoryUrl('phu-kien-dong-goi')) ?>" class="category-card" aria-label="Phụ kiện & đóng gói">
         <div class="category-card__image-wrap">
           <img src="<?= App::e(App::asset('images/categories/baking-accessories.jfif')) ?>" alt="Phụ kiện và đóng gói bánh" class="category-card__img" loading="lazy">
           <span class="category-card__scrim" aria-hidden="true"></span>
@@ -173,11 +177,11 @@ $flipJson = array_map(static function (array $r): array {
     </div>
   </section>
 
-  <!-- Những sản phẩm được yêu thích -->
+  <!-- Sản phẩm nổi bật được quản trị viên chọn -->
   <section class="home-favorites-section" aria-labelledby="favorites-heading">
     <div class="home-section-head">
       <div>
-        <h2 class="home-section-head__title" id="favorites-heading">Những sản phẩm được yêu thích</h2>
+        <h2 class="home-section-head__title" id="favorites-heading">Sản phẩm nổi bật</h2>
         <p class="home-section-head__sub">Chọn lựa những nguyên liệu và dụng cụ phù hợp cho chiếc bánh hoàn hảo.</p>
       </div>
       <a href="<?= App::e(App::url('?c=product&a=catalog')) ?>" class="home-section-head__link">Xem tất cả sản phẩm &rarr;</a>
@@ -188,6 +192,28 @@ $flipJson = array_map(static function (array $r): array {
         <?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'product-card.php'; ?>
       <?php endforeach; ?>
     </div>
+    <?php if (empty($featuredProducts)): ?>
+      <p>Hiện chưa có sản phẩm nổi bật.</p>
+    <?php endif; ?>
+  </section>
+
+  <section class="home-favorites-section" aria-labelledby="bestsellers-heading">
+    <div class="home-section-head">
+      <div>
+        <h2 class="home-section-head__title" id="bestsellers-heading">Sản phẩm bán chạy</h2>
+        <p class="home-section-head__sub">Dựa trên số lượng sản phẩm trong các đơn đã hoàn tất.</p>
+      </div>
+      <a href="<?= App::e(App::url('?c=product&a=catalog')) ?>" class="home-section-head__link">Xem tất cả sản phẩm &rarr;</a>
+    </div>
+    <?php if (empty($bestsellingProducts)): ?>
+      <p>Chưa có sản phẩm bán chạy từ các đơn đã hoàn tất.</p>
+    <?php else: ?>
+      <div class="product-grid">
+        <?php foreach ($bestsellingProducts as $p): ?>
+          <?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'partials' . DIRECTORY_SEPARATOR . 'product-card.php'; ?>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
   </section>
 
   <!-- 4. Flipbook 3D (Hiệu ứng lật trang 3D, nút điều hướng, hỗ trợ di động & phương án hiển thị thay thế khi không hỗ trợ 3D) -->
@@ -201,6 +227,66 @@ $flipJson = array_map(static function (array $r): array {
     </div>
 
     <div class="recipe-flipbook-wrap" id="recipe-flipbook" tabindex="0" aria-label="Sách lật công thức làm bánh BakeMate"></div>
+  </section>
+
+  <!-- 5. Góc Blog làm bánh (3 bài viết mới nhất từ Baking Journal) -->
+  <?php if (!empty($latestPosts)): ?>
+    <section class="home-blog-section" aria-labelledby="home-blog-heading">
+      <div class="home-section-head">
+        <div>
+          <h2 class="home-section-head__title" id="home-blog-heading">Blog &amp; Kinh nghiệm làm bánh</h2>
+          <p class="home-section-head__sub">Mẹo chọn nguyên liệu chuẩn vị, kỹ thuật nướng bánh và bí quyết thành công ngay từ lần đầu.</p>
+        </div>
+        <a href="<?= App::e(App::url('?c=home&a=blog')) ?>" class="home-section-head__link">Xem tất cả Blog &rarr;</a>
+      </div>
+      <div class="blog-grid">
+        <?php foreach ($latestPosts as $post):
+          $postUrl = App::url('?c=home&a=blogDetail&id=' . urlencode((string) $post['slug']));
+        ?>
+          <article class="blog-card">
+            <a href="<?= App::e($postUrl) ?>" class="blog-card__media" aria-label="<?= App::e($post['title']) ?>">
+              <img src="<?= App::e(App::asset((string) $post['image_path'])) ?>" alt="<?= App::e($post['title']) ?>" class="blog-card__img" loading="lazy">
+              <span class="blog-card__category"><?= App::e($post['category']) ?></span>
+            </a>
+            <div class="blog-card__body">
+              <div>
+                <div class="blog-card__meta">
+                  <span><?= App::e($post['read_time']) ?></span>
+                  <?php if (!empty($post['difficulty'])): ?>
+                    <span>&middot;</span>
+                    <span>Độ khó: <?= App::e($post['difficulty']) ?></span>
+                  <?php endif; ?>
+                </div>
+                <h3 class="blog-card__title">
+                  <a href="<?= App::e($postUrl) ?>"><?= App::e($post['title']) ?></a>
+                </h3>
+                <p class="blog-card__excerpt"><?= App::e($post['excerpt']) ?></p>
+              </div>
+              <div class="blog-card__bottom" style="display:flex;flex-direction:row;justify-content:space-between;align-items:center;border-top:1px solid #f0e4d3;padding-top:10px;font-size:12.5px;color:#7c5c46;">
+                <span><?= App::e($post['published_at_label']) ?></span>
+                <a href="<?= App::e($postUrl) ?>" class="blog-card__readmore">Đọc tiếp <span class="blog-card__arrow" aria-hidden="true">&rarr;</span></a>
+              </div>
+            </div>
+          </article>
+        <?php endforeach; ?>
+      </div>
+    </section>
+  <?php endif; ?>
+
+  <!-- 6. Giới thiệu nhanh về BakeMate -->
+  <section class="home-about-band" aria-labelledby="home-about-heading">
+    <div class="home-about-band__content">
+      <span class="category-discovery__eyebrow" style="margin-bottom:6px;">CÂU CHUYỆN BAKEMATE</span>
+      <h2 id="home-about-heading" class="home-about-band__title">Một chút nguyên liệu, thật nhiều niềm vui trong căn bếp của bạn</h2>
+      <p class="home-about-band__desc">BakeMate kết nối công thức chuẩn vị với nguyên liệu và dụng cụ đúng quy cách, giúp người mới bắt đầu cũng như thợ bánh tại nhà chuẩn bị gọn nhẹ, tiết kiệm và luôn trọn vẹn cảm hứng.</p>
+      <div class="home-about-band__actions">
+        <a href="<?= App::e(App::url('?c=home&a=about')) ?>" class="btn btn--primary">Tìm hiểu về BakeMate</a>
+        <a href="<?= App::e(App::url('?c=home&a=contact')) ?>" class="btn btn--outline-dark">Liên hệ tư vấn</a>
+      </div>
+    </div>
+    <div class="home-about-band__media">
+      <img src="<?= App::e(App::asset('images/about-story.jpg')) ?>" alt="Căn bếp làm bánh ấm cúng cùng BakeMate" loading="lazy">
+    </div>
   </section>
 </main>
 
@@ -675,42 +761,18 @@ $flipJson = array_map(static function (array $r): array {
       return Number(val || 0).toLocaleString("vi-VN") + " ₫";
     };
 
-    function getFavoriteRecipes() {
-      try {
-        const raw = localStorage.getItem("bakemate_favorite_recipes");
-        return raw ? JSON.parse(raw) : [];
-      } catch (e) {
-        return [];
-      }
-    }
+    let serverFavIds = new Set(<?= json_encode(array_map('intval', (array) ($favoriteRecipeIds ?? [])), JSON_UNESCAPED_UNICODE) ?>);
 
-    function toggleFavoriteRecipe(slug) {
-      const favs = getFavoriteRecipes();
-      const idx = favs.indexOf(slug);
-      let isAdded = false;
-      if (idx >= 0) {
-        favs.splice(idx, 1);
-        isAdded = false;
-      } else {
-        favs.push(slug);
-        isAdded = true;
-      }
-      try {
-        localStorage.setItem("bakemate_favorite_recipes", JSON.stringify(favs));
-      } catch (e) {}
-      return isAdded;
-    }
-
-    function buildLeftPageHtml(idx, favs) {
+    function buildLeftPageHtml(idx) {
       const r = FLIP_RECIPES[idx];
-      const isFav = favs.includes(r.slug);
+      const isFav = serverFavIds.has(Number(r.id));
       return `
         <div class="flipbook-page flipbook-page--left">
           <div class="flipbook-photo-wrap">
-            <img src="${esc(r.image)}" alt="${esc(r.title)}" onerror="this.onerror=null;this.src='images/banner.jpg';">
+            <img src="${esc(r.image)}" alt="${esc(r.title)}" onerror="this.onerror=null;this.src='${esc(window.BakeApp ? window.BakeApp.assetUrl('images/about-baking.jpg') : 'public/images/about-baking.jpg')}';">
             <span class="flipbook-bookmark">${esc(r.code || ("TRANG " + (idx + 1)))}</span>
-            <button type="button" class="flipbook-wish-btn js-flip-wish ${isFav ? "is-active" : ""}" data-slug="${esc(r.slug)}" aria-label="${isFav ? "Bỏ lưu công thức" : "Lưu công thức"} ${esc(r.title)}">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+            <button type="button" class="flipbook-wish-btn js-flip-wish ${isFav ? "is-active" : ""}" data-recipe-id="${Number(r.id)}" data-slug="${esc(r.slug)}" aria-label="${isFav ? "Bỏ lưu công thức" : "Lưu công thức"} ${esc(r.title)}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
             </button>
           </div>
           <div class="flipbook-left-caption">
@@ -746,7 +808,7 @@ $flipJson = array_map(static function (array $r): array {
             <a href="${esc(detailUrl)}" class="btn btn--primary" style="background-color:var(--primary-color);border-color:var(--primary-color);">
               Xem công thức chi tiết &rarr;
             </a>
-            <button type="button" class="btn btn--outline-dark js-flip-add-combo" data-idx="${idx}" aria-label="Thêm combo nguyên liệu ${esc(r.title)} vào giỏ hàng">
+            <button type="button" class="btn btn--outline-dark js-flip-add-combo" data-idx="${idx}" aria-label="Thêm combo nguyên liệu ${esc(r.title)} vào giỏ hàng" <?= Rbac::currentRole() === 'staff' ? 'disabled' : '' ?>>
               + Combo (${esc(fmt(r.comboTotal))})
             </button>
           </div>
@@ -761,7 +823,6 @@ $flipJson = array_map(static function (array $r): array {
       }
 
       const r = FLIP_RECIPES[fIdx];
-      const favs = getFavoriteRecipes();
       const useRealSheet = Boolean(
         dirClass &&
         typeof fromIdx === "number" &&
@@ -773,26 +834,26 @@ $flipJson = array_map(static function (array $r): array {
       // Cập nhật class Fallback 2D trên container
       flipWrap.classList.toggle("is-fallback-mode", isFallbackMode);
 
-      let leftHtml = buildLeftPageHtml(fIdx, favs);
+      let leftHtml = buildLeftPageHtml(fIdx);
       let rightHtml = buildRightPageHtml(fIdx);
       let turnSheetHtml = "";
 
       if (useRealSheet) {
         if (dirClass === "is-turning-next") {
-          leftHtml = buildLeftPageHtml(fromIdx, favs);
+          leftHtml = buildLeftPageHtml(fromIdx);
           rightHtml = buildRightPageHtml(fIdx);
           turnSheetHtml = `
             <div class="flipbook-turn-sheet is-next" aria-hidden="true">
               <div class="flipbook-turn-face flipbook-turn-face--front">${buildRightPageHtml(fromIdx)}</div>
-              <div class="flipbook-turn-face flipbook-turn-face--back">${buildLeftPageHtml(fIdx, favs)}</div>
+              <div class="flipbook-turn-face flipbook-turn-face--back">${buildLeftPageHtml(fIdx)}</div>
             </div>
           `;
         } else {
-          leftHtml = buildLeftPageHtml(fIdx, favs);
+          leftHtml = buildLeftPageHtml(fIdx);
           rightHtml = buildRightPageHtml(fromIdx);
           turnSheetHtml = `
             <div class="flipbook-turn-sheet is-prev" aria-hidden="true">
-              <div class="flipbook-turn-face flipbook-turn-face--front">${buildLeftPageHtml(fromIdx, favs)}</div>
+              <div class="flipbook-turn-face flipbook-turn-face--front">${buildLeftPageHtml(fromIdx)}</div>
               <div class="flipbook-turn-face flipbook-turn-face--back">${buildRightPageHtml(fIdx)}</div>
             </div>
           `;
@@ -937,17 +998,25 @@ $flipJson = array_map(static function (array $r): array {
         return;
       }
 
-      // 5. Yêu thích công thức (Bookmark)
+      // 5. Yêu thích công thức (Đồng bộ CSDL / Phiên với Recipe Detail & Tài khoản)
       const wishBtn = e.target.closest(".js-flip-wish");
       if (wishBtn) {
-        const slug = wishBtn.dataset.slug;
-        const isAdded = toggleFavoriteRecipe(slug);
-        wishBtn.classList.toggle("is-active", isAdded);
-        if (window.BakeApp && typeof window.BakeApp.showToast === "function") {
-          window.BakeApp.showToast(
-            isAdded ? "Đã lưu công thức vào danh sách yêu thích!" : "Đã bỏ lưu công thức khỏi danh sách yêu thích.",
-            "success"
-          );
+        const recipeId = Number(wishBtn.dataset.recipeId || 0);
+        if (!recipeId) return;
+        wishBtn.disabled = true;
+        try {
+          const res = await window.BakeApp.postJson("recipe", "ajaxToggleFavorite", { recipe_id: recipeId });
+          const isAdded = Boolean(res.data && res.data.added);
+          if (isAdded) serverFavIds.add(recipeId);
+          else serverFavIds.delete(recipeId);
+          wishBtn.classList.toggle("is-active", isAdded);
+          const svg = wishBtn.querySelector("svg");
+          if (svg) svg.setAttribute("fill", isAdded ? "currentColor" : "none");
+          window.BakeApp.showToast(res.message || (isAdded ? "Đã lưu công thức yêu thích!" : "Đã bỏ lưu công thức."), "success");
+        } catch (err) {
+          window.BakeApp.showToast(err.message || "Không thể cập nhật công thức yêu thích.", "error");
+        } finally {
+          wishBtn.disabled = false;
         }
         return;
       }

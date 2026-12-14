@@ -32,18 +32,21 @@ $faqs = [
       </p>
       <div style="display:flex;flex-wrap:wrap;gap:10px;">
         <a href="#contact-form" class="btn btn--primary">Gửi tin nhắn ngay</a>
+        <?php if (in_array($currentUser['role'] ?? '', ['customer', 'admin'], true)): ?>
+          <a href="<?= App::e(App::url('?c=auth&a=profile#section-profile-support')) ?>" class="btn btn--outline-dark">Hộp thư hỗ trợ của tôi</a>
+        <?php endif; ?>
+        <?php if (!empty($currentUser)): ?>
         <a href="<?= App::e(App::url('?c=order&a=orders')) ?>" class="btn btn--outline-dark">Tra cứu đơn hàng</a>
+        <?php endif; ?>
       </div>
     </div>
     <div class="contact-hero-split__media">
-      <div class="contact-map-frame">
-        <iframe
-          title="Bản đồ BakeMate - 59C Nguyễn Đình Chiểu, Quận 3, TP.HCM"
-          src="https://www.google.com/maps?q=59C%20Nguy%E1%BB%85n%20%C4%90%C3%ACnh%20Chi%E1%BB%83u%2C%20Qu%E1%BA%ADn%203%2C%20TP.HCM&output=embed"
-          loading="lazy"
-          referrerpolicy="no-referrer-when-downgrade"
-          allowfullscreen
-        ></iframe>
+      <div class="contact-hero-visual">
+        <img src="<?= App::e(App::asset('images/about-story.jpg')) ?>" alt="Cửa hàng nguyên liệu và dụng cụ làm bánh BakeMate" loading="lazy">
+        <div class="contact-hero-visual__badge">
+          <strong>BakeMate Studio · Quận 3, TP.HCM</strong>
+          <span>59C Nguyễn Đình Chiểu · Mở cửa 08:30 – 21:00 hằng ngày</span>
+        </div>
       </div>
     </div>
   </section>
@@ -110,6 +113,8 @@ $faqs = [
               <option value="">-- Chọn chủ đề hỗ trợ --</option>
               <option value="Tư vấn nguyên liệu & quy cách">Tư vấn nguyên liệu &amp; quy cách</option>
               <option value="Hỗ trợ đơn hàng">Hỗ trợ đơn hàng (#BM)</option>
+              <option value="Vận chuyển và giao nhận">Vận chuyển và giao nhận</option>
+              <option value="Chính sách mua hàng">Chính sách mua hàng &amp; đổi trả</option>
               <option value="Hỏi đáp công thức làm bánh">Hỏi đáp công thức làm bánh</option>
               <option value="Góp ý dịch vụ & hợp tác">Góp ý dịch vụ &amp; hợp tác</option>
             </select>
@@ -128,8 +133,45 @@ $faqs = [
           <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
         <?php endif; ?>
 
+        <?php if (!$currentUser): ?>
+          <p>Bạn cần phải đăng nhập để gửi. <a href="<?= App::e(App::url('?c=auth&a=login&redirect=' . urlencode(App::url('?c=home&a=contact')))) ?>">Đăng nhập</a></p>
+        <?php endif; ?>
         <button type="submit" class="btn btn--primary" style="width:100%;">Gửi liên hệ</button>
       </form>
+    </div>
+  </section>
+
+  <section class="contact-location-card" aria-labelledby="find-bakemate-heading">
+    <div class="contact-location-card__info">
+      <span class="about-eyebrow">TÌM BAKEMATE</span>
+      <h2 id="find-bakemate-heading" class="section-heading" style="text-align:left;margin:6px 0 10px;">Ghé trực tiếp cửa hàng BakeMate</h2>
+      <p style="margin:0 0 12px;color:#5c402d;line-height:1.65;font-size:14.5px;">
+        <strong>Địa chỉ:</strong> 59C Nguyễn Đình Chiểu, Phường Võ Thị Sáu, Quận 3, TP. Hồ Chí Minh<br>
+        <strong>Giờ mở cửa:</strong> 08:30 – 21:00 (Thứ Hai – Chủ Nhật) · Hỗ trợ nhận đơn đặt trước tại quầy (0 ₫ phí giao).
+      </p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;">
+        <a href="https://www.google.com/maps/search/?api=1&query=59C+Nguyen+Dinh+Chieu+Quan+3+TP+HCM" target="_blank" rel="noopener noreferrer" class="btn btn--primary btn--sm">
+          Mở chỉ đường trên Google Maps &nearr;
+        </a>
+        <a href="tel:19008888" class="btn btn--outline-dark btn--sm">Gọi Hotline 1900 8888</a>
+      </div>
+    </div>
+    <div class="contact-location-card__map">
+      <div class="contact-map-embed">
+        <iframe
+          title="Bản đồ tương tác BakeMate — 59C Nguyễn Đình Chiểu, Quận 3, TP.HCM"
+          src="https://www.google.com/maps?q=59C%20Nguy%E1%BB%85n%20%C4%90%C3%ACnh%20Chi%E1%BB%83u%2C%20Qu%E1%BA%ADn%203%2C%20TP.HCM&amp;hl=vi&amp;z=16&amp;output=embed"
+          loading="lazy"
+          referrerpolicy="no-referrer-when-downgrade"
+          allowfullscreen
+        ></iframe>
+      </div>
+      <noscript>
+        <p class="contact-map-fallback">
+          Trình duyệt đang tắt JavaScript hoặc chặn khung bản đồ. Vui lòng mở trực tiếp
+          <a href="https://www.google.com/maps/search/?api=1&amp;query=59C+Nguyen+Dinh+Chieu+Quan+3+TP+HCM" target="_blank" rel="noopener noreferrer">Google Maps (59C Nguyễn Đình Chiểu, Q.3, TP.HCM)</a>.
+        </p>
+      </noscript>
     </div>
   </section>
 
@@ -183,7 +225,10 @@ document.addEventListener("DOMContentLoaded", function () {
           fb.hidden = false;
           fb.style.background = "#dcfce7";
           fb.style.color = "#15803d";
-          fb.textContent = res.message;
+          const supportInboxUrl = <?= json_encode(!empty($currentUser) ? App::url('?c=auth&a=profile#section-profile-support') : '') ?>;
+          fb.innerHTML = window.BakeApp.escapeHtml(res.message || "") + (supportInboxUrl
+            ? ` <a href="${window.BakeApp.escapeHtml(supportInboxUrl)}" style="color:#70452b;text-decoration:underline;margin-left:6px;">Mở hộp thư hỗ trợ &rarr;</a>`
+            : "");
         }
         form.reset();
         if (typeof window.BakeApp.showNoticeModal === "function") {

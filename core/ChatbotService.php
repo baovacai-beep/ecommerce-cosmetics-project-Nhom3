@@ -412,7 +412,7 @@ TXT;
     public function buildCompactKnowledgeContext(string $message, string $rawJson, string $adminNote = ''): string
     {
         $parts = [];
-        $parts[] = 'Chính sách & Thanh toán: BakeMate bán nguyên liệu và dụng cụ làm bánh tại TP.HCM. Thanh toán qua COD, VietQR MB Bank (tự động đối soát 24/7 cập nhật đơn), VNPay Sandbox. Mã khuyến mãi: CHAOBANMOI (giảm 10% tối đa 50.000đ), FREESHIP20 (giảm 20.000đ phí ship đơn từ 300.000đ). Hàng tươi/kem/bơ chỉ giao hỏa tốc nội thành TP.HCM.';
+        $parts[] = 'Chính sách & Thanh toán: BakeMate bán nguyên liệu và dụng cụ làm bánh tại TP.HCM. Chỉ tư vấn các phương thức thanh toán đang được hiển thị là khả dụng ở bước Thanh toán; không khẳng định VietQR, VNPay hoặc đối soát tự động luôn hoạt động. Mã CHAOBANMOI áp dụng cho đơn đầu đủ điều kiện; mã FREESHIP20 có điều kiện và ngưỡng hiển thị tại Giỏ hàng/Thanh toán. Hàng tươi/kem/bơ chỉ giao hỏa tốc nội thành TP.HCM.';
         if ($adminNote !== '') {
             $parts[] = 'Ghi chú mới từ Quản trị viên: ' . $adminNote;
         }
@@ -572,10 +572,10 @@ TXT;
     {
         $normMsg = self::normalizeChatText($message);
         if (str_contains($normMsg, 'vietqr') || str_contains($normMsg, 'chuyen khoan') || str_contains($normMsg, 'thanh toan') || str_contains($normMsg, 'vnpay')) {
-            return "BakeMate hỗ trợ 3 hình thức thanh toán: COD khi nhận hàng, chuyển khoản VietQR MB Bank (tự động đối soát cập nhật trạng thái đơn hàng) và cổng VNPay Sandbox / Ví điện tử. Bạn có thể chọn trực tiếp ở bước Thanh toán nhé.";
+            return "Bạn vui lòng xem các phương thức đang khả dụng ở bước Thanh toán. COD, VietQR hoặc VNPay chỉ chọn được khi hệ thống đã sẵn sàng; trạng thái thanh toán được cập nhật trên đơn hàng sau khi xác nhận hợp lệ.";
         }
         if (str_contains($normMsg, 'ma giam') || str_contains($normMsg, 'voucher') || str_contains($normMsg, 'khuyen mai') || str_contains($normMsg, 'freeship')) {
-            return "BakeMate hiện có mã CHAOBANMOI (giảm 10% tối đa 50.000đ) và FREESHIP20 (giảm 20.000đ phí vận chuyển cho đơn từ 300.000đ). Bạn có thể nhập mã ở bước Giỏ hàng hoặc Thanh toán.";
+            return "Bạn có thể kiểm tra mã CHAOBANMOI và FREESHIP20 ở Giỏ hàng hoặc Thanh toán. Điều kiện, ngưỡng đơn và mức giảm hiện hành được hiển thị khi áp dụng mã.";
         }
 
         $kb = json_decode($rawJson, true);

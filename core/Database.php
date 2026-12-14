@@ -51,8 +51,15 @@ class Database
             $cfg = require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'database.php';
             self::$config = $cfg;
 
-            $isLocalDev = ($cfg['mode'] ?? 'localhost') !== 'hosting';
+            $appEnv = strtolower(trim((string) Env::get('APP_ENV', 'local')));
+            $isLocalDev = ($cfg['mode'] ?? 'localhost') !== 'hosting'
+                && !in_array($appEnv, ['production', 'prod', 'staging', 'hosting'], true);
             $requestedDriver = strtolower(trim((string) Env::get('DB_DRIVER', '')));
+            $mysqlOnly = $requestedDriver === 'mysql' || !$isLocalDev;
+
+            if (!$isLocalDev && (trim((string) ($cfg['dbname'] ?? '')) === '' || trim((string) ($cfg['username'] ?? '')) === '')) {
+                throw new RuntimeException('Thiếu cấu hình kết nối CSDL (DB_NAME / DB_USER) cho môi trường triển khai Hosting/Production.');
+            }
 
             if ($requestedDriver === 'sqlite' && $isLocalDev && extension_loaded('pdo_sqlite')) {
                 $connected = self::connectSqlite();
@@ -108,7 +115,7 @@ class Database
                     }
                 }
 
-                if ($connected === null && $unknownDb && $isLocalDev) {
+                if ($connected === null && $unknownDb && $isLocalDev && !$mysqlOnly) {
                     try {
                         $srv = DatabaseBootstrap::connectServer($cfg);
                         DatabaseBootstrap::importSchema($srv, (string) $cfg['dbname']);
@@ -129,7 +136,7 @@ class Database
             }
 
             // Fallback tự động sang SQLite cục bộ khi không bật XAMPP/MySQL trên máy thành viên
-            if ($connected === null && $isLocalDev && extension_loaded('pdo_sqlite')) {
+            if ($connected === null && $isLocalDev && !$mysqlOnly && extension_loaded('pdo_sqlite')) {
                 $connected = self::connectSqlite();
             }
 
@@ -139,12 +146,22 @@ class Database
 
             self::$instance = $connected;
 
-            if ($isLocalDev && !self::$localIntegrityChecked) {
+            if ($isLocalDev && !$mysqlOnly && !self::$localIntegrityChecked) {
                 self::$localIntegrityChecked = true;
                 DatabaseBootstrap::ensureLocalIntegrity(self::$instance, self::$config, false);
             }
         }
 
+        return self::$instance;
+    }
+
+    public static function hasActiveConnection(): bool
+    {
+        return self::$instance !== null;
+    }
+
+    public static function getExistingInstance(): ?PDO
+    {
         return self::$instance;
     }
 

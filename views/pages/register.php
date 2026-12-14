@@ -31,6 +31,7 @@ $showTurnstile = $turnstileSiteKey !== '' && $turnstileSecretKey !== '';
         <label for="reg-otp" class="form-label">Mã OTP xác thực email <span class="required-mark">*</span></label>
         <input id="reg-otp" name="otp_code" type="text" class="auth-input" placeholder="Nhập 6 chữ số từ email" maxlength="6" inputmode="numeric" required>
         <small style="display:block;font-size:12px;color:#7c5c46;margin-top:4px;">Nhấn "Nhận mã OTP" để hệ thống gửi mã xác minh 6 số về email của bạn (hiệu lực 5 phút).</small>
+        <div id="reg-otp-preview" hidden style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#fff8ed;border:1px dashed #c88b52;font-size:12.5px;color:#70452b;"></div>
       </div>
       <div class="form-group">
         <label for="reg-phone" class="form-label">Số điện thoại</label>
@@ -54,6 +55,13 @@ $showTurnstile = $turnstileSiteKey !== '' && $turnstileSecretKey !== '';
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
+        <div id="reg-confirm-match" style="font-size:12px;margin-top:4px;color:#7c5c46;"></div>
+      </div>
+      <div class="form-group" style="margin-top:4px;">
+        <label for="reg-terms" style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:#6b4e3b;cursor:pointer;line-height:1.45;">
+          <input id="reg-terms" name="accept_terms" type="checkbox" style="margin-top:2px;accent-color:#70452b;" required>
+          <span>Tôi đồng ý với <strong>Điều khoản dịch vụ</strong> &amp; <strong>Chính sách bảo mật</strong> của BakeMate <span class="required-mark">*</span></span>
+        </label>
       </div>
       <?php if ($showTurnstile): ?>
         <div class="form-group">
@@ -104,20 +112,42 @@ document.querySelectorAll(".js-toggle-pass").forEach((btn) => {
   });
 });
 
-document.getElementById("reg-pass")?.addEventListener("input", function () {
+const regPassEl = document.getElementById("reg-pass");
+const regConfirmEl = document.getElementById("reg-confirm");
+const updateConfirmMatch = () => {
+  const matchEl = document.getElementById("reg-confirm-match");
+  if (!matchEl || !regPassEl || !regConfirmEl) return;
+  const p = regPassEl.value;
+  const c = regConfirmEl.value;
+  if (!c) { matchEl.textContent = ""; return; }
+  if (p === c) {
+    matchEl.textContent = "Mật khẩu xác nhận khớp.";
+    matchEl.style.color = "#15803d";
+  } else {
+    matchEl.textContent = "Mật khẩu xác nhận chưa khớp.";
+    matchEl.style.color = "#b91c1c";
+  }
+};
+
+regPassEl?.addEventListener("input", function () {
   const v = this.value;
   const el = document.getElementById("reg-pass-strength");
-  if (!el) return;
-  if (!v) { el.textContent = ""; return; }
-  let score = 0;
-  if (v.length >= 8) score++;
-  if (/[a-z]/.test(v) && /[A-Z]/.test(v)) score++;
-  if (/[0-9]/.test(v)) score++;
-  if (/[^A-Za-z0-9]/.test(v) && v.length >= 10) score++;
-  if (v.length < 8 || score <= 1) { el.textContent = "Độ mạnh: Yếu (tối thiểu 8 ký tự)"; el.style.color = "#b91c1c"; }
-  else if (score === 2) { el.textContent = "Độ mạnh: Trung bình"; el.style.color = "#b45309"; }
-  else { el.textContent = "Độ mạnh: Mạnh"; el.style.color = "#15803d"; }
+  if (el) {
+    if (!v) { el.textContent = ""; }
+    else {
+      let score = 0;
+      if (v.length >= 8) score++;
+      if (/[a-z]/.test(v) && /[A-Z]/.test(v)) score++;
+      if (/[0-9]/.test(v)) score++;
+      if (/[^A-Za-z0-9]/.test(v) && v.length >= 10) score++;
+      if (v.length < 8 || score <= 1) { el.textContent = "Độ mạnh: Yếu (tối thiểu 8 ký tự)"; el.style.color = "#b91c1c"; }
+      else if (score === 2) { el.textContent = "Độ mạnh: Trung bình"; el.style.color = "#b45309"; }
+      else { el.textContent = "Độ mạnh: Mạnh"; el.style.color = "#15803d"; }
+    }
+  }
+  updateConfirmMatch();
 });
+regConfirmEl?.addEventListener("input", updateConfirmMatch);
 
 // Xử lý gửi mã OTP đăng ký (gắn ngoài sự kiện submit để click hoạt động ngay)
 const btnSendOtp = document.getElementById("btn-send-reg-otp");
@@ -126,6 +156,7 @@ if (btnSendOtp) {
     e.preventDefault();
     e.stopPropagation();
     const fb = document.getElementById("reg-feedback");
+    const otpPreview = document.getElementById("reg-otp-preview");
     const emailInput = document.getElementById("reg-email");
     const nameInput = document.getElementById("reg-name");
     const emailVal = (emailInput?.value || "").trim();
@@ -149,6 +180,7 @@ if (btnSendOtp) {
     btnSendOtp.disabled = true;
     btnSendOtp.textContent = "Đang gửi OTP...";
     if (fb) fb.hidden = true;
+    if (otpPreview) otpPreview.hidden = true;
 
     try {
       const res = await window.BakeApp.postJson("auth", "ajaxSendRegisterOtp", {
@@ -157,6 +189,10 @@ if (btnSendOtp) {
       });
       window.BakeApp.showToast(res.message, "success");
       showMsg(res.message, false);
+      if (otpPreview && res.data && res.data.dev_otp_preview) {
+        otpPreview.hidden = false;
+        otpPreview.textContent = "Chế độ Demo cục bộ — Mã OTP thử nghiệm: " + res.data.dev_otp_preview;
+      }
 
       let countdown = 60;
       const timer = setInterval(() => {
@@ -194,8 +230,10 @@ document.getElementById("register-form")?.addEventListener("submit", async funct
   const payload = Object.fromEntries(new FormData(this).entries());
   const nameVal = String(payload.full_name || "").trim();
   const emailVal = String(payload.email || "").trim();
+  const otpVal = String(payload.otp_code || "").trim();
   const passVal = String(payload.password || "");
   const confVal = String(payload.confirm_password || "");
+  const termsChecked = Boolean(document.getElementById("reg-terms")?.checked);
   const turnstileInput = this.querySelector('input[name="cf-turnstile-response"]');
   if (turnstileInput && turnstileInput.value) {
     payload.cf_turnstile_response = turnstileInput.value;
@@ -209,12 +247,20 @@ document.getElementById("register-form")?.addEventListener("submit", async funct
     showErr("Địa chỉ email không hợp lệ.");
     return;
   }
+  if (!/^\d{6}$/.test(otpVal)) {
+    showErr("Vui lòng nhập đầy đủ mã OTP gồm 6 chữ số đã gửi qua email.");
+    return;
+  }
   if (passVal.length < 8) {
     showErr("Mật khẩu phải có ít nhất 8 ký tự.");
     return;
   }
   if (passVal !== confVal) {
     showErr("Mật khẩu xác nhận không khớp.");
+    return;
+  }
+  if (!termsChecked) {
+    showErr("Vui lòng đồng ý với Điều khoản dịch vụ & Chính sách bảo mật trước khi đăng ký.");
     return;
   }
 
@@ -302,7 +348,7 @@ document.querySelectorAll(".js-social-login").forEach((btn) => {
     const provider = btn.dataset.provider || "Mạng xã hội";
     if (provider === "Google") {
       if (!googleClientId) {
-        window.BakeApp?.showToast?.("Chưa cấu hình GOOGLE_CLIENT_ID trong .env", "error");
+        window.BakeApp?.showToast?.("Đăng ký nhanh Google hiện chưa sẵn sàng trên hệ thống. Vui lòng đăng ký bằng email.", "info");
         return;
       }
       const hiddenBtn = document.getElementById("g_id_reg_hidden");
@@ -312,12 +358,11 @@ document.querySelectorAll(".js-social-login").forEach((btn) => {
       } else if (window.google && window.google.accounts && window.google.accounts.id) {
         window.google.accounts.id.prompt();
       } else {
-        alert("Đang kết nối dịch vụ Google, vui lòng thử lại sau giây lát!");
+        window.BakeApp?.showToast?.("Đang kết nối dịch vụ Google, vui lòng thử lại sau giây lát.", "info");
       }
       return;
     }
-    window.BakeApp?.showToast?.("Đăng ký nhanh " + provider + " yêu cầu cấu hình OAuth trong .env", "info");
+    window.BakeApp?.showToast?.("Đăng ký nhanh qua " + provider + " hiện chưa khả dụng. Vui lòng đăng ký bằng email.", "info");
   });
 });
 </script>
-<script src="https://accounts.google.com/gsi/client" async defer></script>

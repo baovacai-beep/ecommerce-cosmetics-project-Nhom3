@@ -2,6 +2,16 @@
 declare(strict_types=1);
 ?>
 <main class="about-page">
+  <div class="about-breadcrumb-wrap">
+    <nav class="breadcrumb" aria-label="Đường dẫn điều hướng">
+      <ul class="breadcrumb__list">
+        <li class="breadcrumb__item"><a href="<?= App::e(App::url('')) ?>">Trang chủ</a></li>
+        <li class="breadcrumb__separator">/</li>
+        <li class="breadcrumb__item active">Về chúng tôi</li>
+      </ul>
+    </nav>
+  </div>
+
   <section id="about-difference" class="about-section about-difference" aria-labelledby="about-difference-title">
     <div class="about-difference__visual">
       <img src="<?= App::e(App::asset('images/banner-about.png')) ?>" alt="BakeMate – Người bạn đồng hành cùng đam mê làm bánh" loading="lazy">
@@ -55,6 +65,81 @@ declare(strict_types=1);
       </figure>
     </section>
   </div>
+
+  <!-- Sứ mệnh – Tầm nhìn – Giá trị cốt lõi -->
+  <section class="about-section about-pillars-section" aria-labelledby="about-pillars-title">
+    <div class="about-section-head">
+      <span class="about-eyebrow">Nền tảng thương hiệu</span>
+      <h2 id="about-pillars-title" class="about-feature-row__title">Sứ mệnh – Tầm nhìn – Giá trị cốt lõi</h2>
+    </div>
+    <div class="about-pillars-grid">
+      <article class="about-pillar-card">
+        <span class="about-pillar-card__num">01</span>
+        <h3>Sứ mệnh</h3>
+        <p>Đơn giản hóa khâu chuẩn bị nguyên liệu và dụng cụ để bất kỳ ai cũng có thể bắt đầu làm bánh tại nhà một cách tự tin, tiết kiệm và ít lãng phí.</p>
+      </article>
+      <article class="about-pillar-card">
+        <span class="about-pillar-card__num">02</span>
+        <h3>Tầm nhìn</h3>
+        <p>Trở thành nền tảng mua sắm nguyên liệu kết hợp thư viện công thức tương tác đáng tin cậy hàng đầu của cộng đồng yêu làm bánh Việt Nam.</p>
+      </article>
+      <article class="about-pillar-card">
+        <span class="about-pillar-card__num">03</span>
+        <h3>Giá trị cốt lõi</h3>
+        <p>Nguyên liệu rõ nguồn gốc – quy cách chia nhỏ hợp lý – công thức dễ hiểu – trải nghiệm Recipe-to-Cart minh bạch trong từng định lượng.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- Điểm khác biệt & Đối tượng phục vụ -->
+  <section class="about-section about-diff-audience" aria-labelledby="about-diff-heading">
+    <div class="about-diff-panel">
+      <span class="about-eyebrow">Điểm khác biệt của BakeMate</span>
+      <h2 id="about-diff-heading" class="about-feature-row__title">Vì sao người yêu bánh chọn BakeMate?</h2>
+      <ul class="about-check-list">
+        <li>
+          <span class="about-check-icon" aria-hidden="true">&#10003;</span>
+          <div>
+            <strong>Quy đổi khẩu phần thông minh (Recipe-to-Cart)</strong>
+            <p>Tự động tính lượng gram/ml theo số khẩu phần và đề xuất đúng số gói nguyên liệu cần mua, hạn chế tối đa dư thừa.</p>
+          </div>
+        </li>
+        <li>
+          <span class="about-check-icon" aria-hidden="true">&#10003;</span>
+          <div>
+            <strong>Đóng gói linh hoạt &amp; Bảo quản chuẩn nhiệt độ</strong>
+            <p>Có nhiều quy cách từ túi dùng thử 100g–300g đến gói lớn, cùng quy trình bảo quản lạnh an toàn cho bơ, kem và trứng tươi.</p>
+          </div>
+        </li>
+        <li>
+          <span class="about-check-icon" aria-hidden="true">&#10003;</span>
+          <div>
+            <strong>Đồng hành trọn vẹn từ công thức đến thành phẩm</strong>
+            <p>Từ bài viết chia sẻ kinh nghiệm, checklist nguyên liệu sẵn có ở bếp đến đồng hồ hẹn giờ nướng bánh ngay trên website.</p>
+          </div>
+        </li>
+      </ul>
+    </div>
+
+    <div class="about-audience-panel">
+      <span class="about-eyebrow">Chúng mình phục vụ ai?</span>
+      <h2 class="about-feature-row__title">Dành cho mọi căn bếp yêu vị ngọt</h2>
+      <div class="about-audience-list">
+        <div class="about-audience-item">
+          <strong>Người mới bắt đầu làm bánh</strong>
+          <p>Cần công thức rõ ràng từng bước, dễ chọn đúng loại bột và mua vừa đủ nguyên liệu cho mẻ bánh đầu tiên.</p>
+        </div>
+        <div class="about-audience-item">
+          <strong>Gia đình &amp; Người yêu bánh cuối tuần</strong>
+          <p>Muốn tiết kiệm thời gian tìm mua nhiều nơi, đảm bảo nguyên liệu tươi mới, rõ hạn sử dụng và an toàn cho cả nhà.</p>
+        </div>
+        <div class="about-audience-item">
+          <strong>Tiệm bánh nhỏ &amp; Người làm bánh handmade</strong>
+          <p>Cần nguồn nguyên liệu đồng đều, dễ theo dõi tồn kho, đơn hàng và linh hoạt chọn quy cách đóng gói lớn hơn.</p>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <section class="about-cta" aria-labelledby="about-cta-title">
     <div class="about-cta__inner">

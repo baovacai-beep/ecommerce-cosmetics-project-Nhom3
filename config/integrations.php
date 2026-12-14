@@ -11,11 +11,12 @@ return [
         'from_name' => (string) Env::get('MAIL_FROM_NAME', 'BakeMate'),
     ],
     'vietqr' => [
-        'bank_id' => (string) Env::get('VIETQR_BANK_ID', 'MB'),
-        'bank_name' => (string) Env::get('VIETQR_BANK_NAME', 'MB Bank'),
-        'bank_bin' => (string) Env::get('VIETQR_BANK_BIN', '970422'),
-        'account_no' => (string) Env::get('VIETQR_ACCOUNT_NO', '0388889999'),
-        'account_name' => (string) Env::get('VIETQR_ACCOUNT_NAME', 'BAKEMATE STORE'),
+        'bank_id' => (string) Env::get('VIETQR_BANK_ID', ''),
+        'bank_name' => (string) Env::get('VIETQR_BANK_NAME', ''),
+        'bank_bin' => (string) Env::get('VIETQR_BANK_BIN', ''),
+        'account_no' => (string) Env::get('VIETQR_ACCOUNT_NO', ''),
+        'account_name' => (string) Env::get('VIETQR_ACCOUNT_NAME', ''),
+        'receiver_confirmed' => (string) Env::get('VIETQR_RECEIVER_CONFIRMED', '0'),
         'template' => (string) Env::get('VIETQR_TEMPLATE', 'compact2'),
         'transfer_prefix' => (string) Env::get('VIETQR_TRANSFER_PREFIX', 'BM'),
         'payment_ttl_hours' => max(1, (int) Env::get('VIETQR_PAYMENT_TTL_HOURS', 24)),
@@ -37,7 +38,9 @@ return [
     'vnpay' => [
         'tmn_code' => (string) Env::get('VNPAY_TMN_CODE', ''),
         'hash_secret' => (string) Env::get('VNPAY_HASH_SECRET', ''),
-        'url' => (string) Env::get('VNPAY_URL', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'),
+        'url' => (string) Env::get('VNPAY_URL', 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html'),
+        'sandbox_enabled' => (string) Env::get('VNPAY_SANDBOX_ENABLED', '0'),
+        'sandbox_allowed_emails' => (string) Env::get('VNPAY_SANDBOX_ALLOWED_EMAILS', ''),
     ],
     'turnstile' => [
         'site_key' => (string) Env::get('TURNSTILE_SITE_KEY', ''),

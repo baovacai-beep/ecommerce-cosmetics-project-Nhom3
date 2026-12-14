@@ -1,10 +1,16 @@
 <?php
 declare(strict_types=1);
 
+$rawEnv = strtolower(trim((string) Env::get('APP_ENV', '')));
+$isLocalDevEnv = in_array($rawEnv, ['local', 'dev', 'development', 'testing'], true);
+$debugEnabled = $isLocalDevEnv
+    ? filter_var(Env::get('APP_DEBUG', 'false'), FILTER_VALIDATE_BOOLEAN)
+    : false;
+
 return [
     'name' => (string) Env::get('APP_NAME', 'BakeMate'),
-    'env' => (string) Env::get('APP_ENV', 'local'),
-    'debug' => filter_var(Env::get('APP_DEBUG', 'true'), FILTER_VALIDATE_BOOLEAN),
+    'env' => $rawEnv !== '' ? $rawEnv : 'production',
+    'debug' => $debugEnabled,
     'url' => rtrim((string) Env::get('APP_URL', ''), '/'),
     'timezone' => (string) Env::get('APP_TIMEZONE', 'Asia/Ho_Chi_Minh'),
     'default_shipping_fee' => 25000,

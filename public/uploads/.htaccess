@@ -1,4 +1,6 @@
-<FilesMatch "\.(php|phtml|php3|php4|php5|php7|php8|phar|cgi|pl|py|asp|aspx|jsp)$">
+# Bao ve thu muc public/uploads/ tuong thich ca alwaysdata (PHP-FPM) va InfinityFree (khong dung php_flag)
+
+<FilesMatch "^\.">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>
@@ -7,3 +9,17 @@
         Deny from all
     </IfModule>
 </FilesMatch>
+
+<FilesMatch "(?i)\.(?:php[0-9]?|phtml|phar|cgi|pl|py|asp|aspx|jsp|sh|shtml|exe|bat|htaccess)(?:\.|$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+</IfModule>

@@ -136,6 +136,12 @@
    * Global AJAX POST JSON helper
    */
   async function postJson(controller, action, payload) {
+    if (cfg.user?.role === "staff" && (
+      (controller === "order" && action.startsWith("ajaxCart")) ||
+      (controller === "recipe" && action === "ajaxAddComboToCart")
+    )) {
+      throw new Error("Tài khoản nhân viên không thể thao tác giỏ hàng.");
+    }
     const url = apiUrl(controller, action);
     const res = await fetch(url, {
       method: "POST",
@@ -601,25 +607,49 @@
           try {
             const json = await getJson("product", "ajaxQuickSearch", { q: kw });
             const items = (json.data && json.data.items) || [];
-            if (!items.length) {
+            const recipes = (json.data && json.data.recipes) || [];
+            if (!items.length && !recipes.length) {
               suggestBox.innerHTML = `
-                <div style="padding:10px 14px;color:#7c5c46;font-size:13px;text-align:center;">
-                  Không tìm thấy sản phẩm cho "${escapeHtml(kw)}"
+                <div style="padding:12px 14px;color:#7c5c46;font-size:13px;text-align:center;">
+                  Không tìm thấy sản phẩm hoặc công thức phù hợp cho "${escapeHtml(kw)}"
                 </div>
               `;
               suggestBox.hidden = false;
               return;
             }
 
-            suggestBox.innerHTML = items.map((it) => `
-              <a href="${escapeHtml(apiUrl("product", "detail", { id: it.id }))}" class="search-suggest-item">
-                <img src="${escapeHtml(assetUrl(it.image))}" alt="${escapeHtml(it.name)}" width="38" height="38" style="border-radius:6px;object-fit:cover;flex-shrink:0;">
-                <div style="flex:1;min-width:0;">
-                  <div style="font-weight:600;color:#70452b;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(it.name)}</div>
-                  <div style="font-size:12px;color:#c88b52;font-weight:700;">${formatPrice(it.price)}</div>
-                </div>
-              </a>
-            `).join("");
+            let html = "";
+            if (items.length) {
+              html += `<div class="search-suggest-group">Sản phẩm gợi ý</div>`;
+              html += items.map((it) => `
+                <a href="${escapeHtml(apiUrl("product", "detail", { id: it.id }))}" class="search-suggest-item">
+                  <img src="${escapeHtml(assetUrl(it.image))}" alt="${escapeHtml(it.name)}" width="38" height="38" style="border-radius:6px;object-fit:cover;flex-shrink:0;">
+                  <div style="flex:1;min-width:0;">
+                    <div style="font-weight:600;color:#70452b;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(it.name)}</div>
+                    <div style="font-size:12px;color:#c88b52;font-weight:700;">${formatPrice(it.price)}</div>
+                  </div>
+                </a>
+              `).join("");
+            }
+            if (recipes.length) {
+              html += `<div class="search-suggest-group">Công thức làm bánh</div>`;
+              html += recipes.map((rc) => `
+                <a href="${escapeHtml(apiUrl("recipe", "detail", { id: rc.slug }))}" class="search-suggest-item">
+                  <img src="${escapeHtml(assetUrl(rc.image))}" alt="${escapeHtml(rc.title)}" width="38" height="38" style="border-radius:6px;object-fit:cover;flex-shrink:0;">
+                  <div style="flex:1;min-width:0;">
+                    <div style="font-weight:600;color:#70452b;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(rc.title)}</div>
+                    <div style="font-size:12px;color:#7c5c46;">${escapeHtml(rc.time_label)} · ${escapeHtml(rc.difficulty)}</div>
+                  </div>
+                </a>
+              `).join("");
+            }
+            html += `<div class="search-suggest-footer-row">`;
+            html += `<a href="${escapeHtml(apiUrl("product", "catalog", { q: kw }))}" class="search-suggest-footer">Xem sản phẩm cho "${escapeHtml(kw)}" &rarr;</a>`;
+            if (recipes.length) {
+              html += `<a href="${escapeHtml(apiUrl("recipe", "index", { q: kw }))}" class="search-suggest-footer search-suggest-footer--alt">Xem công thức cho "${escapeHtml(kw)}" &rarr;</a>`;
+            }
+            html += `</div>`;
+            suggestBox.innerHTML = html;
             suggestBox.hidden = false;
           } catch (e) {
             suggestBox.hidden = true;
@@ -671,13 +701,65 @@
           const added = Boolean(res.data.added);
           document.querySelectorAll(`.js-wishlist-toggle[data-product-id="${pid}"]`).forEach((b) => {
             b.classList.toggle("is-active", added);
+            b.setAttribute("aria-label", added ? "Bỏ yêu thích" : "Thêm vào yêu thích");
             const svg = b.querySelector("svg");
             if (svg) svg.setAttribute("fill", added ? "currentColor" : "none");
           });
           updateBadges(undefined, res.data.count);
+          const wishGrid = document.getElementById("wishlist-grid");
+          if (wishGrid && !added) {
+            const card = wishGrid.querySelector(`.product-card[data-product-id="${pid}"]`);
+            if (card) card.remove();
+            const countPill = document.getElementById("wishlist-count-pill");
+            if (countPill) countPill.textContent = String(res.data.count) + " sản phẩm đã lưu";
+            if (res.data.count === 0) {
+              wishGrid.hidden = true;
+              const emptyEl = document.getElementById("wishlist-empty-state");
+              if (emptyEl) emptyEl.hidden = false;
+            }
+          }
           showToast(res.message || (added ? "Đã thêm vào danh sách yêu thích!" : "Đã bỏ khỏi danh sách yêu thích!"), "success");
         } catch (err) {
           showToast(err.message, "error");
+        }
+        return;
+      }
+
+      const recFavBtn = event.target.closest(".js-recipe-fav-btn");
+      if (recFavBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        const rid = Number(recFavBtn.getAttribute("data-recipe-id") || 0);
+        if (!rid) return;
+        recFavBtn.disabled = true;
+        try {
+          const res = await postJson("recipe", "ajaxToggleFavorite", { recipe_id: rid });
+          const added = Boolean(res.data && res.data.added);
+          document.querySelectorAll(`.js-recipe-fav-btn[data-recipe-id="${rid}"]`).forEach((b) => {
+            b.classList.toggle("is-active", added);
+            b.setAttribute("aria-pressed", added ? "true" : "false");
+            const svg = b.querySelector("svg");
+            if (svg) svg.setAttribute("fill", added ? "currentColor" : "none");
+            const txt = b.querySelector(".js-recipe-fav-label");
+            if (txt) txt.textContent = added ? "Đã lưu yêu thích" : "Lưu công thức";
+          });
+          const profGrid = document.getElementById("profile-fav-recipes-grid");
+          if (profGrid && !added) {
+            const card = profGrid.querySelector(`.profile-fav-recipe-card[data-recipe-id="${rid}"]`);
+            if (card) card.remove();
+            const navCount = document.getElementById("profile-fav-rec-nav-count");
+            if (navCount) navCount.textContent = String(res.data.count ?? 0);
+            if ((res.data.count ?? 0) === 0) {
+              profGrid.hidden = true;
+              const emptyEl = document.getElementById("profile-fav-recipes-empty");
+              if (emptyEl) emptyEl.hidden = false;
+            }
+          }
+          showToast(res.message || (added ? "Đã lưu công thức yêu thích!" : "Đã bỏ lưu công thức."), "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        } finally {
+          recFavBtn.disabled = false;
         }
       }
     });

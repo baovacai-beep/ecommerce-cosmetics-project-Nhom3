@@ -11,6 +11,14 @@ declare(strict_types=1);
  */
 class CassoService
 {
+    /** @var callable|null */
+    private static $httpTransport = null;
+
+    public static function setHttpTransport(?callable $transport): void
+    {
+        self::$httpTransport = $transport;
+    }
+
     public static function getConfig(): array
     {
         $integrations = require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'integrations.php';
@@ -52,7 +60,7 @@ class CassoService
     public static function triggerBankSync(bool $manual = false): array
     {
         $cfg = self::getConfig();
-        if ($cfg['api_key'] === '' || !function_exists('curl_init')) {
+        if ($cfg['api_key'] === '' || (self::$httpTransport === null && !function_exists('curl_init'))) {
             return ['ok' => false, 'skipped' => true, 'reason' => 'not_configured'];
         }
 
@@ -70,23 +78,35 @@ class CassoService
             ];
         }
 
-        $ch = curl_init($cfg['api_base'] . '/sync');
-        curl_setopt_array($ch, [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => json_encode(['bank_acc_id' => $cfg['bank_acc_id']], JSON_UNESCAPED_UNICODE),
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_TIMEOUT => 10,
-            CURLOPT_HTTPHEADER => [
-                'Authorization: Apikey ' . $cfg['api_key'],
-                'Content-Type: application/json',
-                'Accept: application/json',
-            ],
-        ]);
-        $resp = curl_exec($ch);
-        $curlErr = curl_errno($ch);
-        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        $syncUrl = $cfg['api_base'] . '/sync';
+        $syncBody = json_encode(['bank_acc_id' => $cfg['bank_acc_id']], JSON_UNESCAPED_UNICODE);
+        $syncHeaders = [
+            'Authorization: Apikey ' . $cfg['api_key'],
+            'Content-Type: application/json',
+            'Accept: application/json',
+        ];
+        if (self::$httpTransport !== null) {
+            $mock = (array) call_user_func(self::$httpTransport, 'POST', $syncUrl, $syncHeaders, $syncBody);
+            $resp = $mock['body'] ?? false;
+            $curlErr = (int) ($mock['curl_errno'] ?? 0);
+            $httpCode = (int) ($mock['http_code'] ?? 0);
+        } else {
+            $ch = curl_init($syncUrl);
+            curl_setopt_array($ch, [
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => $syncBody,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 5,
+                CURLOPT_TIMEOUT => 10,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+                CURLOPT_HTTPHEADER => $syncHeaders,
+            ]);
+            $resp = curl_exec($ch);
+            $curlErr = curl_errno($ch);
+            $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+        }
 
         $state['last_sync_at'] = $now;
         self::writeState($statePath, $state);
@@ -105,7 +125,7 @@ class CassoService
     public static function fetchTransactions(?string $fromDate = null, int $pageSize = 40, bool $bypassCache = false): array
     {
         $cfg = self::getConfig();
-        if ($cfg['api_key'] === '' || !function_exists('curl_init')) {
+        if ($cfg['api_key'] === '' || (self::$httpTransport === null && !function_exists('curl_init'))) {
             return ['ok' => false, 'error' => 'missing_api_key', 'records' => [], 'from_cache' => false];
         }
 
@@ -141,21 +161,32 @@ class CassoService
             'fromDate' => $safeDate,
         ]);
 
-        $ch = curl_init($cfg['api_base'] . '/transactions?' . $query);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_TIMEOUT => 12,
-            CURLOPT_HTTPHEADER => [
-                'Authorization: Apikey ' . $cfg['api_key'],
-                'Content-Type: application/json',
-                'Accept: application/json',
-            ],
-        ]);
-        $resp = curl_exec($ch);
-        $curlErr = curl_errno($ch);
-        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        $txUrl = $cfg['api_base'] . '/transactions?' . $query;
+        $txHeaders = [
+            'Authorization: Apikey ' . $cfg['api_key'],
+            'Content-Type: application/json',
+            'Accept: application/json',
+        ];
+        if (self::$httpTransport !== null) {
+            $mock = (array) call_user_func(self::$httpTransport, 'GET', $txUrl, $txHeaders, null);
+            $resp = $mock['body'] ?? false;
+            $curlErr = (int) ($mock['curl_errno'] ?? 0);
+            $httpCode = (int) ($mock['http_code'] ?? 0);
+        } else {
+            $ch = curl_init($txUrl);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 5,
+                CURLOPT_TIMEOUT => 12,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+                CURLOPT_HTTPHEADER => $txHeaders,
+            ]);
+            $resp = curl_exec($ch);
+            $curlErr = curl_errno($ch);
+            $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+        }
 
         if ($resp === false || $curlErr !== 0 || $httpCode >= 400) {
             $errType = 'upstream_error';
@@ -213,13 +244,17 @@ class CassoService
                 continue;
             }
 
-            $amt = (int) ($tx['amount'] ?? 0);
-            if ($amt <= 0 || $amt < $expectedAmount) {
+            $amt = Model::parseStrictVndAmount($tx['amount'] ?? null, false);
+            if ($amt === null || $amt < $expectedAmount) {
                 continue;
             }
 
-            $txId = trim((string) ($tx['tid'] ?? $tx['id'] ?? ''));
-            if ($txId !== '' && isset($usedLookup[$txId])) {
+            $rawTid = $tx['tid'] ?? $tx['id'] ?? null;
+            if (!is_scalar($rawTid) || is_bool($rawTid)) {
+                continue;
+            }
+            $txId = trim((string) $rawTid);
+            if ($txId === '' || $txId === '0' || isset($usedLookup[$txId])) {
                 continue;
             }
 
@@ -239,7 +274,7 @@ class CassoService
 
             if ($matched) {
                 return [
-                    'transaction_id' => $txId !== '' ? $txId : ('CASSO-' . md5($rawDesc . '|' . $amt . '|' . ($tx['when'] ?? ''))),
+                    'transaction_id' => $txId,
                     'amount' => $amt,
                     'description' => (string) ($tx['description'] ?? ''),
                     'when' => (string) ($tx['when'] ?? ''),
@@ -282,7 +317,10 @@ class CassoService
             $records = array_values(array_filter($data, 'is_array'));
         }
 
-        return array_values(array_filter($records, static fn(array $tx): bool => (int) ($tx['amount'] ?? 0) > 0));
+        return array_values(array_filter(
+            $records,
+            static fn(array $tx): bool => Model::parseStrictVndAmount($tx['amount'] ?? null, false) !== null
+        ));
     }
 
     public static function verifyTransfer(string $orderCode, int $expectedAmount, array $options = []): array
@@ -307,7 +345,15 @@ class CassoService
             }
         }
 
-        if ($cfg['api_key'] === '' || !function_exists('curl_init')) {
+        $pdo = ($options['pdo'] ?? null) instanceof PDO ? $options['pdo'] : null;
+        if ($cfg['api_key'] === '' || (self::$httpTransport === null && !function_exists('curl_init'))) {
+            if (!class_exists('App') || !App::isLocalDemoMode($pdo)) {
+                return [
+                    'verified' => false,
+                    'mode' => 'not_configured',
+                    'message' => 'Chưa cấu hình cổng đối soát chuyển khoản tự động (chỉ bật mô phỏng khi BAKEMATE_LOCAL_DEMO=1 trên CSDL demo cô lập).',
+                ];
+            }
             return [
                 'verified' => true,
                 'mode' => 'simulation_fallback',
@@ -317,7 +363,7 @@ class CassoService
                     'description' => VietQrBankService::buildTransferMemo($orderCode),
                     'when' => date('Y-m-d H:i:s'),
                 ],
-                'message' => 'Đã xác nhận thanh toán theo chế độ mô phỏng đồ án (chưa cấu hình CASSO_API_KEY).',
+                'message' => 'Đã xác nhận thanh toán theo chế độ DEMO cục bộ (BAKEMATE_LOCAL_DEMO=1, không phải giao dịch ngân hàng thật).',
             ];
         }
 

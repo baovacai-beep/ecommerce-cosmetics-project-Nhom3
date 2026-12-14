@@ -45,6 +45,13 @@ declare(strict_types=1);
         <?php if (!empty($order['created_at'])): ?> &middot; Đặt lúc <strong><?= App::e($order['created_at']) ?></strong><?php endif; ?>.
       </p>
 
+      <?php if (!empty($orderIsVnpaySandbox) || (class_exists('VnPayService') && VnPayService::isSandboxOrder($order))): ?>
+        <div class="vnpay-alert" style="margin-top:10px;">
+          <strong>VNPay Sandbox – Thanh toán thử nghiệm, không dùng tiền thật.</strong>
+          Đơn thử nghiệm này không được tính vào doanh thu thực tế và không đưa vào quy trình giao hàng thật.
+        </div>
+      <?php endif; ?>
+
       <?php if (!empty($vnpayNotice)): ?>
         <div class="vnpay-alert <?= ($vnpayStatus ?? '') === 'success' ? 'is-success' : '' ?>">
           <?= App::e($vnpayNotice) ?>
@@ -54,11 +61,28 @@ declare(strict_types=1);
       <?php if (!empty($vnpayRetryUrl)): ?>
         <div class="vnpay-retry-banner">
           <div>
-            <strong style="display:block;font-size:15px;color:var(--primary-color);margin-bottom:2px;">Đơn hàng đang chờ thanh toán qua cổng VNPay</strong>
-            <span style="font-size:13px;color:#5c402d;">Mở cổng VNPay Sandbox để xác nhận giao dịch an toàn theo mã đơn hàng.</span>
+            <strong style="display:block;font-size:15px;color:var(--primary-color);margin-bottom:2px;">
+              <?= !empty($vnpayIsSandbox) ? 'VNPay Sandbox – Thanh toán thử nghiệm, không dùng tiền thật' : 'Đơn hàng đang chờ thanh toán qua cổng VNPay' ?>
+            </strong>
+            <span style="font-size:13px;color:#5c402d;">
+              <?= !empty($vnpayIsSandbox)
+                ? 'Mở cổng VNPay Sandbox (không dùng tiền thật). Đơn hàng chỉ chuyển Đã thanh toán sau khi xác thực IPN từ VNPay.'
+                : 'Mở cổng VNPay để xác nhận giao dịch an toàn theo mã đơn hàng.' ?>
+            </span>
           </div>
-          <a href="<?= App::e($vnpayRetryUrl) ?>" class="btn btn--primary btn--sm">Thanh toán ngay qua VNPay &rarr;</a>
+          <a href="<?= App::e($vnpayRetryUrl) ?>" class="btn btn--primary btn--sm">
+            <?= !empty($vnpayIsSandbox) ? 'Thanh toán thử nghiệm VNPay Sandbox &rarr;' : 'Thanh toán ngay qua VNPay &rarr;' ?>
+          </a>
         </div>
+      <?php endif; ?>
+
+      <?php if (!empty($vnpayRetryEligible) && empty($vnpayRetryUrl)): ?>
+        <div class="vnpay-alert">Cổng VNPay hiện chưa khả dụng. Đơn hàng vẫn được giữ nguyên; vui lòng liên hệ Shop để được hỗ trợ, không thanh toán qua đường dẫn khác.</div>
+      <?php endif; ?>
+
+      <?php if ($order['payment_method'] === 'vietqr' && $order['status'] !== 'cancelled'
+          && $order['payment_status'] === 'pending_verify' && !$vietQr): ?>
+        <div class="vnpay-alert">Tài khoản nhận VietQR hiện chưa được Shop xác nhận. Đơn hàng vẫn được giữ nguyên; vui lòng liên hệ Shop, không chuyển tiền theo mã QR cũ.</div>
       <?php endif; ?>
 
       <?php if ($vietQr): ?>
@@ -70,7 +94,12 @@ declare(strict_types=1);
             </div>
 
             <div class="vietqr-info-col">
-              <strong class="vietqr-info-col__title">Chuyển khoản VietQR MB Bank (Tự động đối soát)</strong>
+              <strong class="vietqr-info-col__title">
+                Chuyển khoản VietQR
+                <span class="pay-mode-pill <?= !empty($bankVerifyIsLive) ? 'is-live' : 'is-demo' ?>">
+                  <?= !empty($bankVerifyIsLive) ? 'Đối soát tự động' : 'Xác nhận thủ công' ?>
+                </span>
+              </strong>
               <div class="vietqr-detail-list">
                 <div class="vietqr-detail-row">
                   <span>Ngân hàng</span>
@@ -110,18 +139,20 @@ declare(strict_types=1);
                 <span id="qr-pay-status" class="order-status-pill" style="background:<?= $order['payment_status'] === 'paid' ? '#dcfce7' : '#fef3c7' ?>;color:<?= $order['payment_status'] === 'paid' ? '#15803d' : '#92400e' ?>;">
                   Trạng thái: <?= $order['payment_status'] === 'paid' ? 'Đã thanh toán' : 'Chờ xác nhận' ?>
                 </span>
-                <?php if ($order['payment_status'] !== 'paid'): ?>
+                <?php if ($order['payment_status'] !== 'paid' && !empty($bankVerifyIsLive)): ?>
                   <button type="button" class="btn btn--primary btn--sm" id="btn-verify-vietqr" data-code="<?= App::e($order['order_code']) ?>">Tôi đã chuyển khoản — Kiểm tra ngay</button>
                 <?php endif; ?>
               </div>
 
-              <?php if ($order['payment_status'] !== 'paid'): ?>
+              <?php if ($order['payment_status'] !== 'paid' && !empty($bankVerifyIsLive)): ?>
                 <div class="vietqr-poll-box">
                   <span id="qr-live-dot" class="vietqr-live-dot" aria-hidden="true"></span>
                   <p id="qr-poll-hint" class="vietqr-poll-hint">
-                    Hệ thống đang tự động kiểm tra giao dịch MB Bank mỗi <?= (int) ($cassoPollSec ?? 5) ?> giây. Chuyển khoản đúng nội dung trên, trạng thái sẽ tự động chuyển sang <strong>Đã thanh toán</strong>.
+                    Hệ thống đang tự động kiểm tra giao dịch ngân hàng mỗi <?= (int) ($cassoPollSec ?? 5) ?> giây. Chuyển khoản đúng nội dung trên, trạng thái sẽ tự động chuyển sang <strong>Đã thanh toán</strong>.
                   </p>
                 </div>
+              <?php elseif ($order['payment_status'] !== 'paid'): ?>
+                <p class="vietqr-poll-hint">Nhân viên sẽ xác nhận chuyển khoản thủ công. Đơn hàng chưa được đánh dấu đã thanh toán.</p>
               <?php endif; ?>
             </div>
           </div>
@@ -133,8 +164,27 @@ declare(strict_types=1);
           <h2 style="font-size:16px;font-weight:800;color:var(--primary-color);margin-bottom:10px;">Thông tin nhận hàng &amp; giao vận</h2>
           <p><strong>Người nhận:</strong> <?= App::e($order['customer_name']) ?> (<?= App::e($order['customer_phone']) ?>)</p>
           <p><strong>Địa chỉ:</strong> <?= App::e($order['street_address'] . ', ' . $order['ward'] . ', ' . $order['district'] . ', ' . $order['province']) ?></p>
-          <p><strong>Vận chuyển:</strong> <?= App::e($order['shipping_method_label']) ?></p>
-          <p><strong>Thanh toán:</strong> <?= App::e(strtoupper((string) $order['payment_method'])) ?></p>
+          <p><strong>Vận chuyển:</strong> <?= App::e($order['shipping_method_label']) ?> (biểu cước nội bộ)</p>
+          <p><strong>Thanh toán:</strong>
+            <?php
+              $pmName = match ((string) ($order['payment_method'] ?? 'cod')) {
+                  'vietqr' => 'Chuyển khoản VietQR',
+                  'ewallet' => (!empty($orderIsVnpaySandbox) || (class_exists('VnPayService') && VnPayService::isSandboxOrder($order)))
+                      ? 'VNPay Sandbox – Thanh toán thử nghiệm, không dùng tiền thật'
+                      : ('Cổng thanh toán VNPay' . (!empty($vnpayIsLive) ? '' : ' (tạm chưa khả dụng)')),
+                  default => 'Thanh toán khi nhận hàng (COD)',
+              };
+              echo App::e($pmName);
+            ?>
+          </p>
+          <p><strong>Trạng thái thanh toán:</strong>
+            <?php
+              $psText = $order['payment_status'] === 'paid'
+                ? 'Đã thanh toán'
+                : ($order['payment_status'] === 'pending_verify' ? 'Chờ xác nhận thanh toán' : 'Chưa thanh toán (thu khi nhận hàng)');
+              echo App::e($psText);
+            ?>
+          </p>
           <?php if (!empty($order['note'])): ?>
             <p><strong>Lời nhắn cho Shop:</strong> <?= App::e($order['note']) ?></p>
           <?php endif; ?>

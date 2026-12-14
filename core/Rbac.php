@@ -21,17 +21,18 @@ class Rbac
         'home.blogDetail' => ['guest', 'customer', 'staff', 'admin'],
         'product.catalog' => ['guest', 'customer', 'staff', 'admin'],
         'product.detail' => ['guest', 'customer', 'staff', 'admin'],
-        'product.wishlist' => ['guest', 'customer', 'staff', 'admin'],
+        'product.wishlist' => ['customer'],
         'recipe.index' => ['guest', 'customer', 'staff', 'admin'],
         'recipe.detail' => ['guest', 'customer', 'staff', 'admin'],
-        'order.cart' => ['guest', 'customer', 'staff', 'admin'],
-        'order.checkout' => ['guest', 'customer', 'staff', 'admin'],
-        'order.orderSuccess' => ['guest', 'customer', 'staff', 'admin'],
-        'order.orders' => ['guest', 'customer', 'staff', 'admin'],
+        'order.cart' => ['guest', 'customer', 'admin'],
+        'order.checkout' => ['customer', 'admin'],
+        'order.orderSuccess' => ['customer', 'admin'],
+        'order.orders' => ['customer', 'admin'],
         'order.cassoWebhook' => ['guest', 'customer', 'staff', 'admin'],
         'order.sepayWebhook' => ['guest', 'customer', 'staff', 'admin'],
-        'order.vnpaySandbox' => ['guest', 'customer', 'staff', 'admin'],
-        'order.vnpayReturn' => ['guest', 'customer', 'staff', 'admin'],
+        'order.vnpaySandbox' => ['guest', 'customer', 'admin'],
+        'order.vnpayLocalComplete' => ['guest', 'customer', 'admin'],
+        'order.vnpayReturn' => ['guest', 'customer', 'admin'],
         'order.vnpayIpn' => ['guest', 'customer', 'staff', 'admin'],
         'auth.login' => ['guest', 'customer', 'staff', 'admin'],
         'auth.register' => ['guest', 'customer', 'staff', 'admin'],
@@ -72,7 +73,6 @@ class Rbac
             'email' => (string) ($user['email'] ?? ''),
             'phone' => (string) ($user['phone'] ?? ''),
             'role' => (string) ($user['role'] ?? 'customer'),
-            'is_super_admin' => (bool) ($user['is_super_admin'] ?? false),
             'token_version' => (int) ($user['token_version'] ?? 1),
             'ip' => self::normalizeIp($_SERVER['REMOTE_ADDR'] ?? ''),
             'ua' => self::normalizeUa($_SERVER['HTTP_USER_AGENT'] ?? ''),
@@ -113,7 +113,7 @@ class Rbac
         // Kiểm tra token_version & trạng thái khóa từ DB
         try {
             $pdo = Database::getInstance();
-            $stmt = $pdo->prepare('SELECT id, full_name, email, phone, role, is_super_admin, token_version, lock_until FROM users WHERE id = ? LIMIT 1');
+            $stmt = $pdo->prepare('SELECT id, full_name, email, phone, role, token_version, lock_until FROM users WHERE id = ? LIMIT 1');
             $stmt->execute([$userId]);
             $row = $stmt->fetch();
             if (!$row) {
@@ -133,9 +133,11 @@ class Rbac
             $_SESSION[self::SESSION_KEY]['email'] = (string) $row['email'];
             $_SESSION[self::SESSION_KEY]['phone'] = (string) ($row['phone'] ?? '');
             $_SESSION[self::SESSION_KEY]['role'] = (string) $row['role'];
-            $_SESSION[self::SESSION_KEY]['is_super_admin'] = (bool) $row['is_super_admin'];
             return $_SESSION[self::SESSION_KEY];
         } catch (Throwable $e) {
+            if (in_array($sess['role'] ?? '', ['admin', 'staff'], true)) {
+                return null;
+            }
             return $sess;
         }
     }
@@ -169,8 +171,16 @@ class Rbac
             $currentUser = self::currentUser();
             $pageTitle = 'Không có quyền truy cập | BakeMate';
             $activeNav = '';
+            $roleLabels = [
+                'admin' => 'Quản trị viên',
+                'staff' => 'Nhân viên',
+                'customer' => 'Khách hàng',
+                'guest' => 'Khách vãng lai',
+            ];
+            $allowedNames = array_map(static fn(string $r): string => $roleLabels[$r] ?? $r, $allowed);
+            $roleName = $roleLabels[$role] ?? $role;
             $errorTitle = 'Bạn không có quyền truy cập khu vực này';
-            $errorDesc = 'Trang bạn yêu cầu dành riêng cho ' . implode(' / ', array_map('strtoupper', $allowed)) . '. Tài khoản hiện tại của bạn đang có vai trò ' . strtoupper($role) . '.';
+            $errorDesc = 'Trang bạn yêu cầu dành riêng cho ' . implode(' / ', $allowedNames) . '. Tài khoản hiện tại của bạn đang có vai trò ' . $roleName . '.';
             require $viewsRoot . 'layouts' . DIRECTORY_SEPARATOR . 'header.php';
             require $viewsRoot . 'layouts' . DIRECTORY_SEPARATOR . 'navbar.php';
             require $viewsRoot . 'pages' . DIRECTORY_SEPARATOR . '403.php';
@@ -201,5 +211,13 @@ class Rbac
             exit;
         }
         return $user;
+    }
+
+    public static function requireCartActorJson(): void
+    {
+        // Guest carts remain available; Staff must not mutate a shopping cart.
+        if (self::currentRole() === 'staff') {
+            self::requireRolesJson(['customer', 'admin']);
+        }
     }
 }

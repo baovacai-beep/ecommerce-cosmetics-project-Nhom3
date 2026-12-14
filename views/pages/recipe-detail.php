@@ -31,6 +31,16 @@ declare(strict_types=1);
           <div>Đánh giá: <strong style="color:#4a2e19;">&#9733; <?= App::e($recipe['rating_avg']) ?></strong></div>
         </div>
         <div class="recipe-detail-hero__actions">
+          <?php $isRecFav = !empty($recipe['is_favorite']); ?>
+          <button type="button"
+                  id="btn-recipe-fav"
+                  class="btn btn--outline-dark js-recipe-fav-btn <?= $isRecFav ? 'is-active' : '' ?>"
+                  data-recipe-id="<?= (int) $recipe['id'] ?>">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="<?= $isRecFav ? 'currentColor' : 'none' ?>" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
+            </svg>
+            <span class="js-recipe-fav-label"><?= $isRecFav ? 'Đã lưu yêu thích' : 'Lưu công thức' ?></span>
+          </button>
           <button type="button" id="btn-recipe-share" class="btn btn--outline-dark">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
@@ -105,8 +115,12 @@ declare(strict_types=1);
                       <?= (int) $ing['packs_needed'] ?> &times; <?= App::e($ing['variant']['short_label']) ?> =
                       <strong style="color:var(--accent-cta);"><?= App::e(App::formatCurrency((int) $ing['variant']['price'] * (int) $ing['packs_needed'])) ?></strong>
                     </div>
-                    <div style="margin-top:3px;">
+                    <div style="margin-top:3px;display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;">
                       <span style="display:inline-block;padding:1px 7px;border-radius:999px;background:#ecfdf5;color:#15803d;font-size:11px;font-weight:700;">Còn hàng (Kho: <?= $ingStockQty ?>)</span>
+                      <?php $surplusVal = (float) ($ing['surplus'] ?? 0); ?>
+                      <span style="display:inline-block;padding:1px 7px;border-radius:999px;background:#fff3e0;color:#92400e;font-size:11px;font-weight:600;">
+                        <?= $surplusVal > 0 ? ('Dư ~' . App::e(rtrim(rtrim(number_format($surplusVal, 2, '.', ''), '0'), '.')) . ' ' . App::e($ing['unit'])) : 'Vừa đủ định lượng' ?>
+                      </span>
                     </div>
                   <?php else: ?>
                     <span class="recipe-ingredient-row__unmatched"><?= App::e($ing['availability_note'] ?: ($ing['note'] ?: 'Chưa có sản phẩm phù hợp')) ?></span>
@@ -153,10 +167,10 @@ declare(strict_types=1);
           </div>
 
           <div class="recipe-cart-summary-card__btns">
-            <button type="button" id="btn-add-recipe-combo-top" class="btn btn--primary js-add-recipe-combo-trigger" data-recipe-slug="<?= App::e($recipe['slug']) ?>">
+            <button type="button" id="btn-add-recipe-combo-top" class="btn btn--primary js-add-recipe-combo-trigger" data-recipe-slug="<?= App::e($recipe['slug']) ?>" <?= Rbac::currentRole() === 'staff' ? 'disabled' : '' ?>>
               Thêm nguyên liệu &amp; dụng cụ đã chọn
             </button>
-            <button type="button" id="btn-add-all-combo" class="btn btn--outline-dark">
+            <button type="button" id="btn-add-all-combo" class="btn btn--outline-dark" <?= Rbac::currentRole() === 'staff' ? 'disabled' : '' ?>>
               Thêm tất cả nguyên liệu &amp; dụng cụ
             </button>
           </div>
@@ -164,9 +178,11 @@ declare(strict_types=1);
           <p style="font-size:12.5px;color:#7c5c46;margin-top:14px;line-height:1.5;text-align:center;">
             Sản phẩm sẽ được nhóm theo công thức trong giỏ hàng
           </p>
+          <?php if (Rbac::currentRole() !== 'staff'): ?>
           <a href="<?= App::e(App::url('?c=order&a=cart')) ?>" class="recipe-view-cart-link" style="display:block;text-align:center;margin-top:10px;font-size:16px;font-weight:800;color:var(--primary-color);text-decoration:underline;">
             Xem giỏ hàng &rarr;
           </a>
+          <?php endif; ?>
         </aside>
       </div>
     </section>
@@ -188,6 +204,7 @@ declare(strict_types=1);
         <?php foreach ($recipe['tools'] as $tl):
           $toolImg = !empty($tl['product']['primary_image']) ? (string) $tl['product']['primary_image'] : (string) $recipe['image_path'];
           $toolStockQty = (int) ($tl['stock_qty'] ?? 0);
+          $toolQuantity = (int) ($tl['quantity'] ?? 1);
           $toolInStock = !empty($tl['purchase_available']) && !empty($tl['variant']) && $toolStockQty > 0;
         ?>
           <div class="recipe-tool-card recipe-tool-card--with-action">
@@ -197,7 +214,7 @@ declare(strict_types=1);
                        class="js-combo-tool-check"
                        data-product-id="<?= (int) $tl['product_id'] ?>"
                        data-option-index="<?= (int) $tl['option_index'] ?>"
-                       data-qty="1"
+                       data-qty="<?= $toolQuantity ?>"
                        data-price="<?= (int) $tl['variant']['price'] ?>"
                        checked
                        aria-label="Chọn dụng cụ <?= App::e($tl['name']) ?>"
@@ -219,13 +236,15 @@ declare(strict_types=1);
               <?php if ($toolInStock): ?>
                 <div class="recipe-tool-card__price-row">
                   <strong class="recipe-tool-card__price"><?= App::e(App::formatCurrency((int) $tl['variant']['price'])) ?></strong>
-                  <span class="recipe-tool-card__stock-pill">Còn hàng (Kho: <?= $toolStockQty ?>)</span>
+                  <span class="recipe-tool-card__stock-pill">Cần <?= $toolQuantity ?> · Kho <?= $toolStockQty ?></span>
                 </div>
                 <button
                   type="button"
                   class="btn btn--outline-dark js-add-single-tool recipe-tool-card__add-btn"
                   data-product-id="<?= (int) $tl['product_id'] ?>"
                   data-option-index="<?= (int) $tl['option_index'] ?>"
+                  data-qty="<?= $toolQuantity ?>"
+                  <?= Rbac::currentRole() === 'staff' ? 'disabled' : '' ?>
                 >
                   + Thêm vào giỏ
                 </button>
@@ -316,17 +335,111 @@ declare(strict_types=1);
       </section>
     <?php endif; ?>
 
-    <!-- 6. Căn bếp của bạn, câu chuyện của bạn -->
+    <!-- 6. Căn bếp của bạn, câu chuyện của bạn (Đánh giá & Chia sẻ trải nghiệm lưu DB recipe_reviews) -->
+    <?php
+      $recReviews = $recipe['reviews'] ?? [];
+      $recRevTotal = count($recReviews);
+      $myRecRevIds = (session_status() === PHP_SESSION_ACTIVE) ? array_map('intval', (array) ($_SESSION['bakemate_my_recipe_reviews'] ?? [])) : [];
+    ?>
     <section class="reviews-section" id="recipe-reviews-section" aria-label="Đánh giá công thức từ cộng đồng">
-      <h2 class="section-heading" style="text-align:left;margin-bottom:14px;">Căn bếp của bạn, câu chuyện của bạn</h2>
-      <p style="margin:0 0 12px;color:#7c5c46;font-size:14px;">Chia sẻ cảm nhận sau khi thực hiện công thức <strong><?= App::e($recipe['title']) ?></strong> cùng cộng đồng BakeMate.</p>
-      <form id="php-recipe-share-form" class="review-form-box" style="max-width:640px;">
-        <textarea id="php-recipe-share-text" class="form-textarea" rows="3" placeholder="Bạn đã làm món này theo tỷ lệ quy đổi như thế nào?" required style="margin-bottom:10px;"></textarea>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-          <button type="submit" class="btn btn--primary" style="padding:8px 16px;font-size:13.5px;">Gửi chia sẻ trải nghiệm</button>
-          <span id="php-recipe-share-msg" style="font-size:13px;color:#15803d;font-weight:600;" hidden></span>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+        <div>
+          <h2 class="section-heading" style="text-align:left;margin-bottom:4px;">Căn bếp của bạn, câu chuyện của bạn</h2>
+          <p style="margin:0;color:#7c5c46;font-size:14px;">Đánh giá &amp; chia sẻ trải nghiệm thực tế sau khi làm <strong><?= App::e($recipe['title']) ?></strong> cùng cộng đồng BakeMate.</p>
+        </div>
+        <span class="cart-page__count-pill">&#9733; <?= App::e($recipe['rating_avg']) ?> / 5.0 &middot; <?= $recRevTotal ?> chia sẻ</span>
+      </div>
+
+      <form id="recipe-review-form" enctype="multipart/form-data" class="php-card" style="display:grid;gap:12px;background:#fff8ed;margin-bottom:18px;">
+        <input type="hidden" name="recipe_id" value="<?= (int) $recipe['id'] ?>">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;align-items:end;">
+          <div>
+            <label for="rrev-name" class="form-label">Tên của bạn <span class="required-mark">*</span></label>
+            <input id="rrev-name" name="reviewer_name" type="text" class="form-input" value="<?= App::e($currentUser['full_name'] ?? '') ?>" placeholder="Nhập tên hiển thị..." minlength="2" maxlength="120" required>
+          </div>
+          <div>
+            <label for="rrev-rating" class="form-label">Đánh giá công thức <span class="required-mark">*</span></label>
+            <select id="rrev-rating" name="rating" class="form-input">
+              <option value="5.0" selected>5.0 sao — Rất dễ làm &amp; ngon xuất sắc</option>
+              <option value="4.5">4.5 sao — Rất hài lòng</option>
+              <option value="4.0">4.0 sao — Hài lòng</option>
+              <option value="3.5">3.5 sao — Khá ổn</option>
+              <option value="3.0">3.0 sao — Bình thường</option>
+              <option value="2.0">2.0 sao — Cần cải thiện hướng dẫn</option>
+              <option value="1.0">1.0 sao — Chưa đạt kỳ vọng</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="rrev-comment" class="form-label">Cảm nhận &amp; kinh nghiệm vào bếp <span class="required-mark">*</span></label>
+          <textarea id="rrev-comment" name="comment" class="form-textarea" rows="3" placeholder="Bạn đã làm món này theo tỷ lệ quy đổi bao nhiêu phần? Thành phẩm thế nào?" minlength="4" maxlength="1000" required></textarea>
+        </div>
+        <div>
+          <label for="rrev-img" class="form-label">Ảnh thành phẩm (JPG/PNG/WEBP tối đa 3MB, không bắt buộc)</label>
+          <input id="rrev-img" name="review_image" type="file" accept="image/jpeg,image/png,image/webp" class="form-input">
+        </div>
+        <div>
+          <button type="submit" class="btn btn--primary" id="btn-submit-recipe-review">Gửi chia sẻ &amp; đánh giá</button>
         </div>
       </form>
+
+      <div id="recipe-reviews-list" style="display:grid;gap:12px;">
+        <?php if (empty($recReviews)): ?>
+          <p style="color:#7c5c46;font-size:14px;margin:0;">Chưa có chia sẻ nào cho công thức này — hãy là người đầu tiên khoe mẻ bánh của bạn!</p>
+        <?php else: ?>
+          <?php foreach ($recReviews as $rv):
+            $rvId = (int) $rv['id'];
+            $rvRating = number_format((float) $rv['rating'], 1);
+            $canEditRecRev = ($currentUser && (int) ($rv['user_id'] ?? 0) === (int) $currentUser['id']) || in_array($rvId, $myRecRevIds, true);
+          ?>
+            <article class="php-card recipe-review-item" data-review-id="<?= $rvId ?>" style="padding:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:#7c5c46;">
+                <strong style="color:#70452b;"><?= App::e($rv['reviewer_name']) ?> &middot; &#9733; <?= App::e($rvRating) ?>/5.0</strong>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span><?= App::e($rv['created_at']) ?></span>
+                  <?php if ($canEditRecRev): ?>
+                    <button type="button" class="btn btn--outline btn--sm js-rrev-edit" data-id="<?= $rvId ?>" data-rating="<?= App::e($rvRating) ?>" data-comment="<?= App::e($rv['comment']) ?>">Sửa</button>
+                    <button type="button" class="btn btn--outline btn--sm js-rrev-delete" data-id="<?= $rvId ?>" style="color:#b91c1c;border-color:#fca5a5;">Xóa</button>
+                  <?php endif; ?>
+                </div>
+              </div>
+              <p style="margin:8px 0 0;color:#4a2d1b;font-size:14px;line-height:1.6;"><?= App::e($rv['comment']) ?></p>
+              <?php if (!empty($rv['image_path'])): ?>
+                <img src="<?= App::e(App::asset((string) $rv['image_path'])) ?>" alt="Ảnh thành phẩm từ cộng đồng" style="margin-top:8px;max-width:150px;border-radius:8px;">
+              <?php endif; ?>
+            </article>
+          <?php endforeach; ?>
+        <?php endif; ?>
+      </div>
+
+      <!-- Modal chỉnh sửa đánh giá công thức -->
+      <div class="bm-modal-backdrop" id="recipe-edit-review-modal" hidden>
+        <div class="bm-modal" role="dialog" aria-modal="true" aria-labelledby="rrev-edit-title">
+          <div class="bm-modal__head">
+            <h3 id="rrev-edit-title">Chỉnh sửa chia sẻ công thức</h3>
+            <button type="button" class="bm-modal__close js-rrev-edit-close" aria-label="Đóng">&times;</button>
+          </div>
+          <form id="recipe-edit-review-form" class="bm-modal__body" style="display:grid;gap:12px;">
+            <input type="hidden" id="rrev-edit-id" value="">
+            <div>
+              <label for="rrev-edit-rating" class="form-label">Số sao đánh giá</label>
+              <select id="rrev-edit-rating" class="form-input">
+                <?php foreach (['5.0', '4.5', '4.0', '3.5', '3.0', '2.5', '2.0', '1.5', '1.0', '0.5'] as $sv): ?>
+                  <option value="<?= $sv ?>"><?= $sv ?> / 5.0 sao</option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+            <div>
+              <label for="rrev-edit-comment" class="form-label">Nội dung chia sẻ *</label>
+              <textarea id="rrev-edit-comment" class="form-input" rows="3" minlength="4" maxlength="1000" required></textarea>
+            </div>
+            <div class="bm-modal__actions">
+              <button type="button" class="btn btn--outline btn--sm js-rrev-edit-close">Hủy</button>
+              <button type="submit" class="btn btn--primary btn--sm">Lưu thay đổi</button>
+            </div>
+          </form>
+        </div>
+      </div>
     </section>
 
     <!-- 7. Thêm cảm hứng cho lần vào bếp tiếp theo (Poster cards đồng bộ HTML) -->
@@ -377,6 +490,7 @@ document.addEventListener("DOMContentLoaded", function () {
   const ingredientsList = document.getElementById("recipe-ingredients-list");
   const addComboBtns = Array.from(document.querySelectorAll(".js-add-recipe-combo-trigger"));
   const addAllBtn = document.getElementById("btn-add-all-combo");
+  const staffCannotShop = <?= Rbac::currentRole() === 'staff' ? 'true' : 'false' ?>;
   let lastValidServings = Number(servInput?.value) || 1;
   let latestScaleRequest = 0;
 
@@ -409,7 +523,7 @@ document.addEventListener("DOMContentLoaded", function () {
   function updateAddButtonState() {
     const hasSelection = Boolean(document.querySelector(".js-combo-ing-check:checked, .js-combo-tool-check:checked"));
     addComboBtns.forEach((btn) => {
-      btn.disabled = !hasSelection;
+      btn.disabled = staffCannotShop || !hasSelection;
     });
   }
 
@@ -514,8 +628,11 @@ document.addEventListener("DOMContentLoaded", function () {
                   <div style="font-size:12px;color:#7c5c46;">
                     ${ing.packs_needed} &times; ${esc(ing.variant.short_label)} = <strong style="color:var(--accent-cta);">${fmt(ing.variant.price * ing.packs_needed)}</strong>
                   </div>
-                  <div style="margin-top:3px;">
+                  <div style="margin-top:3px;display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;">
                     <span style="display:inline-block;padding:1px 7px;border-radius:999px;background:#ecfdf5;color:#15803d;font-size:11px;font-weight:700;">Còn hàng (Kho: ${stockQty})</span>
+                    <span style="display:inline-block;padding:1px 7px;border-radius:999px;background:#fff3e0;color:#92400e;font-size:11px;font-weight:600;">
+                      ${Number(ing.surplus || 0) > 0 ? ("Dư ~" + esc(Number(ing.surplus).toFixed(2).replace(/\.?0+$/, "")) + " " + esc(ing.unit)) : "Vừa đủ định lượng"}
+                    </span>
                   </div>` : `<span class="recipe-ingredient-row__unmatched">${esc(unavailableNote)}</span>`}
               </div>
             </div>
@@ -577,6 +694,7 @@ document.addEventListener("DOMContentLoaded", function () {
   if (servInput) servInput.addEventListener("change", () => scaleServings(servInput.value));
 
   async function submitComboItems(selector) {
+    if (staffCannotShop) return;
     const items = [];
     document.querySelectorAll(selector).forEach((cb) => {
       items.push({
@@ -604,7 +722,7 @@ document.addEventListener("DOMContentLoaded", function () {
     } catch (err) {
       window.BakeApp.showToast(err.message, "error");
     } finally {
-      if (addAllBtn) addAllBtn.disabled = false;
+      if (addAllBtn) addAllBtn.disabled = staffCannotShop;
       updateAddButtonState();
     }
   }
@@ -619,12 +737,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
   document.querySelectorAll(".js-add-single-tool").forEach((btn) => {
     btn.addEventListener("click", async () => {
+      if (staffCannotShop) return;
       btn.disabled = true;
       try {
         const res = await window.BakeApp.postJson("order", "ajaxCartAdd", {
           product_id: Number(btn.getAttribute("data-product-id")),
           option_index: Number(btn.getAttribute("data-option-index") || 0),
-          quantity: 1
+          quantity: Math.max(1, Number(btn.getAttribute("data-qty") || 1))
         });
         window.BakeApp.updateBadges(res.data.cart_count);
         window.BakeApp.showToast(res.message || "Đã thêm dụng cụ vào giỏ hàng!", "success");
@@ -667,17 +786,76 @@ document.addEventListener("DOMContentLoaded", function () {
     document.getElementById("recipe-reviews-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
-  document.getElementById("php-recipe-share-form")?.addEventListener("submit", (e) => {
+  document.getElementById("recipe-review-form")?.addEventListener("submit", async function (e) {
     e.preventDefault();
-    const ta = document.getElementById("php-recipe-share-text");
-    const msg = document.getElementById("php-recipe-share-msg");
-    if (!ta || ta.value.trim().length < 4) return;
-    if (msg) {
-      msg.textContent = "Cảm ơn bạn đã chia sẻ câu chuyện vào bếp với BakeMate!";
-      msg.hidden = false;
+    const btn = document.getElementById("btn-submit-recipe-review");
+    if (btn) btn.disabled = true;
+    try {
+      const res = await window.BakeApp.postForm("recipe", "ajaxSubmitReview", new FormData(this));
+      window.BakeApp.showToast(res.message, "success");
+      window.location.reload();
+    } catch (err) {
+      window.BakeApp.showToast(err.message, "error");
+      if (btn) btn.disabled = false;
     }
-    window.BakeApp.showToast("Đã ghi nhận cảm nhận làm bánh của bạn!", "success");
-    ta.value = "";
+  });
+
+  const recEditModal = document.getElementById("recipe-edit-review-modal");
+  const recEditForm = document.getElementById("recipe-edit-review-form");
+  const recEditId = document.getElementById("rrev-edit-id");
+  const recEditRating = document.getElementById("rrev-edit-rating");
+  const recEditComment = document.getElementById("rrev-edit-comment");
+  const closeRecEdit = () => {
+    if (!recEditModal) return;
+    recEditModal.hidden = true;
+    document.body.style.overflow = "";
+  };
+  document.querySelectorAll(".js-rrev-edit-close").forEach((b) => b.addEventListener("click", closeRecEdit));
+  recEditModal?.addEventListener("click", (e) => { if (e.target === recEditModal) closeRecEdit(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && recEditModal && !recEditModal.hidden) closeRecEdit();
+  });
+
+  document.querySelectorAll(".js-rrev-edit").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!recEditModal) return;
+      if (recEditId) recEditId.value = btn.dataset.id || "";
+      if (recEditRating) recEditRating.value = btn.dataset.rating || "5.0";
+      if (recEditComment) recEditComment.value = btn.dataset.comment || "";
+      recEditModal.hidden = false;
+      document.body.style.overflow = "hidden";
+      recEditComment?.focus();
+    });
+  });
+
+  recEditForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await window.BakeApp.postJson("recipe", "ajaxUpdateReview", {
+        review_id: Number(recEditId?.value || 0),
+        rating: Number(recEditRating?.value || 5.0),
+        comment: (recEditComment?.value || "").trim()
+      });
+      closeRecEdit();
+      window.BakeApp.showToast(res.message, "success");
+      window.location.reload();
+    } catch (err) {
+      window.BakeApp.showToast(err.message, "error");
+    }
+  });
+
+  document.querySelectorAll(".js-rrev-delete").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const ok = await window.BakeApp.showConfirm("Bạn chắc chắn muốn xóa chia sẻ công thức này?", "Xóa đánh giá");
+      if (!ok) return;
+      try {
+        const res = await window.BakeApp.postJson("recipe", "ajaxDeleteReview", { review_id: Number(btn.dataset.id) });
+        window.BakeApp.showToast(res.message, "success");
+        window.location.reload();
+      } catch (err) {
+        window.BakeApp.showToast(err.message, "error");
+      }
+    });
   });
 
   // Baking Countdown Timer

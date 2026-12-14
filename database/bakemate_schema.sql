@@ -5,9 +5,10 @@
 -- Author: Tran Thi Bao Ngoc (Bao Ngoc - Admin / Data Lead)
 -- Engine: MySQL 8.0+ / MariaDB 10.4+ | Charset: utf8mb4 | Collation: utf8mb4_unicode_ci
 -- Specification:
---   - 27 Normalized Tables (3NF - Third Normal Form)
+--   - 34 Normalized Tables (3NF - Third Normal Form)
 --   - 2 Stored Procedures with Transaction Locking (`sp_adjust_variant_stock`, `sp_cancel_order_restore_stock`)
---   - Full Seed Data: 23 Products, 8 Recipes, 8 Blog Posts, 4 Seed Users, 2 Coupons
+--   - Full Seed Data: 45 Products, 108 Variants, 8 Recipes, 8 Blog Posts, 4 Seed Users, 2 Coupons
+--   - WARNING: Contains DROP TABLE IF EXISTS. Import ONLY into a dedicated local DB, never into production/Hosting.
 -- ============================================================================
 
 CREATE DATABASE IF NOT EXISTS db_bakemate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -17,12 +18,18 @@ SET NAMES utf8mb4;
 SET time_zone = '+07:00';
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS site_settings;
+DROP TABLE IF EXISTS stock_adjustments;
+DROP TABLE IF EXISTS order_status_logs;
+DROP TABLE IF EXISTS payment_transactions;
 DROP TABLE IF EXISTS order_cancel_requests;
 DROP TABLE IF EXISTS order_items;
 DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS cart_items;
 DROP TABLE IF EXISTS coupons;
 DROP TABLE IF EXISTS wishlist_items;
+DROP TABLE IF EXISTS recipe_reviews;
+DROP TABLE IF EXISTS recipe_favorites;
 DROP TABLE IF EXISTS user_pantry;
 DROP TABLE IF EXISTS recipe_tools;
 DROP TABLE IF EXISTS recipe_ingredients;
@@ -39,6 +46,7 @@ DROP TABLE IF EXISTS brands;
 DROP TABLE IF EXISTS subcategories;
 DROP TABLE IF EXISTS categories;
 DROP TABLE IF EXISTS blog_posts;
+DROP TABLE IF EXISTS contact_messages;
 DROP TABLE IF EXISTS contacts;
 DROP TABLE IF EXISTS security_logs;
 DROP TABLE IF EXISTS otp_tokens;
@@ -52,7 +60,6 @@ CREATE TABLE users (
     phone VARCHAR(20) NULL,
     password_hash VARCHAR(255) NOT NULL,
     role ENUM('customer', 'staff', 'admin') NOT NULL DEFAULT 'customer',
-    is_super_admin TINYINT(1) NOT NULL DEFAULT 0,
     token_version INT UNSIGNED NOT NULL DEFAULT 1,
     failed_attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
     lock_until DATETIME NULL,
@@ -161,6 +168,7 @@ CREATE TABLE product_variants (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     product_id INT UNSIGNED NOT NULL,
     option_index TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    sku VARCHAR(64) NULL,
     short_label VARCHAR(120) NOT NULL,
     unit_amount DECIMAL(10,2) NOT NULL DEFAULT 1.00,
     unit_type VARCHAR(30) NOT NULL DEFAULT 'sản phẩm',
@@ -169,6 +177,7 @@ CREATE TABLE product_variants (
     stock_qty INT UNSIGNED NOT NULL DEFAULT 50,
     is_default TINYINT(1) NOT NULL DEFAULT 0,
     UNIQUE KEY uk_prod_opt (product_id, option_index),
+    UNIQUE KEY uk_variant_sku (sku),
     CONSTRAINT fk_var_prod FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -213,6 +222,7 @@ CREATE TABLE recipes (
     tags_json TEXT NOT NULL,
     rating_avg DECIMAL(3,2) NOT NULL DEFAULT 4.80,
     bake_minutes SMALLINT UNSIGNED NOT NULL DEFAULT 30,
+    prep_minutes SMALLINT UNSIGNED NOT NULL DEFAULT 15,
     time_label VARCHAR(60) NOT NULL,
     difficulty VARCHAR(50) NOT NULL,
     default_servings SMALLINT UNSIGNED NOT NULL DEFAULT 4,
@@ -261,11 +271,12 @@ CREATE TABLE recipe_tools (
     recipe_id INT UNSIGNED NOT NULL,
     sort_order TINYINT UNSIGNED NOT NULL DEFAULT 1,
     name VARCHAR(180) NOT NULL,
-    product_id INT UNSIGNED NOT NULL,
+    product_id INT UNSIGNED NULL,
+    quantity SMALLINT UNSIGNED NOT NULL DEFAULT 1,
     variant_option_index TINYINT UNSIGNED NOT NULL DEFAULT 0,
     description VARCHAR(255) NULL,
     CONSTRAINT fk_rtool_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT fk_rtool_prod FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE ON UPDATE CASCADE
+    CONSTRAINT fk_rtool_prod FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE user_pantry (
@@ -277,6 +288,33 @@ CREATE TABLE user_pantry (
     UNIQUE KEY uk_pantry_user_rec_key (user_id, recipe_id, ingredient_key),
     CONSTRAINT fk_pantry_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT fk_pantry_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE recipe_favorites (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT UNSIGNED NOT NULL,
+    recipe_id INT UNSIGNED NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_rfav_user_recipe (user_id, recipe_id),
+    INDEX idx_rfav_recipe (recipe_id),
+    CONSTRAINT fk_rfav_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_rfav_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE recipe_reviews (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    recipe_id INT UNSIGNED NOT NULL,
+    user_id INT UNSIGNED NULL,
+    reviewer_name VARCHAR(120) NOT NULL,
+    rating DECIMAL(2,1) NOT NULL DEFAULT 5.0,
+    comment TEXT NOT NULL,
+    image_path VARCHAR(255) NULL,
+    status ENUM('approved', 'hidden') NOT NULL DEFAULT 'approved',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_rrev_recipe_status (recipe_id, status),
+    INDEX idx_rrev_user (user_id),
+    CONSTRAINT fk_rrev_recipe FOREIGN KEY (recipe_id) REFERENCES recipes(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_rrev_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE wishlist_items (
@@ -422,9 +460,58 @@ CREATE TABLE contacts (
     message TEXT NOT NULL,
     status ENUM('new', 'in_progress', 'resolved') NOT NULL DEFAULT 'new',
     staff_reply TEXT NULL,
+    handled_by INT UNSIGNED NULL,
+    handled_at DATETIME NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    CONSTRAINT fk_cnt_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
+    CONSTRAINT fk_cnt_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_cnt_handler FOREIGN KEY (handled_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE contact_messages (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    contact_id INT UNSIGNED NOT NULL,
+    sender_user_id INT UNSIGNED NULL,
+    sender_role ENUM('customer', 'staff', 'admin') NOT NULL,
+    sender_name VARCHAR(120) NOT NULL,
+    message TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_cmsg_contact_id (contact_id, id),
+    INDEX idx_cmsg_sender_user (sender_user_id),
+    CONSTRAINT fk_cmsg_contact FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_cmsg_sender FOREIGN KEY (sender_user_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE order_status_logs (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    order_id INT UNSIGNED NOT NULL,
+    from_status VARCHAR(30) NULL,
+    to_status VARCHAR(30) NOT NULL,
+    note VARCHAR(500) NULL,
+    actor_id INT UNSIGNED NULL,
+    actor_name VARCHAR(120) NULL,
+    actor_role VARCHAR(30) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_osl_order (order_id),
+    CONSTRAINT fk_osl_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_osl_actor FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE stock_adjustments (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    product_id INT UNSIGNED NOT NULL,
+    variant_id INT UNSIGNED NULL,
+    option_index TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    old_qty INT UNSIGNED NOT NULL DEFAULT 0,
+    new_qty INT UNSIGNED NOT NULL DEFAULT 0,
+    note VARCHAR(500) NULL,
+    adjusted_by INT UNSIGNED NULL,
+    adjusted_by_name VARCHAR(120) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_sa_product (product_id),
+    CONSTRAINT fk_sa_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_sa_variant FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_sa_actor FOREIGN KEY (adjusted_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE site_settings (
@@ -434,11 +521,11 @@ CREATE TABLE site_settings (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO users (id, full_name, email, phone, password_hash, role, is_super_admin, token_version) VALUES
-  (1, 'Gia Bảo (Super Admin)', 'superadmin@bakemate.vn', '0901000001', '$2y$10$HY5CYx8wLmLC9ExkwVagY.05GQOOpBspZkhvng7Bz7dc3eQNCnhh.', 'admin', 1, 1),
-  (2, 'Bảo Ngọc (Admin)', 'admin@bakemate.vn', '0901000002', '$2y$10$O6J.mC8TmmW.Px7jzHFu7eJoCL0g3dk8dfvp.VSnZMHVLhO2EJLv2', 'admin', 0, 1),
-  (3, 'Minh Thư (Nhân viên)', 'staff@bakemate.vn', '0901000003', '$2y$10$ej0haqiUHvz078cUWV8ul.awxNkhiL6LREUl0KlNAdeyONjlPZq3e', 'staff', 0, 1),
-  (4, 'Nguyễn Thương (Khách hàng)', 'khachhang@bakemate.vn', '0909123456', '$2y$10$d/sdanT/RO3iLRSGNiCBX.6dIqNTQe7OhGhx4tfPLXqaYj7DFiYPS', 'customer', 0, 1);
+INSERT INTO users (id, full_name, email, phone, password_hash, role, token_version) VALUES
+  (1, 'Gia Bảo (Admin)', 'superadmin@bakemate.vn', '0901000001', '$2y$10$z2EKPLZ26fdG/V8lkYJUxePANoCCwRLwfKECF7/uzSwVOKyWSCtl2', 'admin', 1),
+  (2, 'Bảo Ngọc (Admin)', 'admin@bakemate.vn', '0901000002', '$2y$10$LpykM.Q2y4yieTjB3/Eg0.gjHS7/ZeIjEfmV1ZnBRP.XnLC6BoT1m', 'admin', 1),
+  (3, 'Minh Thư (Nhân viên)', 'staff@bakemate.vn', '0901000003', '$2y$10$rhr22H41caiGhzRk6/mBz.YAqUPllFUfnOCAfb5i7bbMH.XzybfBG', 'staff', 1),
+  (4, 'Nguyễn Thương (Khách hàng)', 'khachhang@bakemate.vn', '0909123456', '$2y$10$6GPr4qxJ9cmjlwWGToS2re97PwbV.0aGko.MhDogiWY3gr6YepvkW', 'customer', 1);
 
 INSERT INTO user_addresses (user_id, recipient_name, phone, province, district, ward, street_address, zone_type, is_default) VALUES
   (4, 'Nguyễn Thương', '0909123456', 'TP. Hồ Chí Minh', 'Quận 3', 'Phường Võ Thị Sáu', '59C Nguyễn Đình Chiểu', 'hcm', 1);
@@ -686,8 +773,8 @@ INSERT INTO product_variants (product_id, option_index, short_label, unit_amount
   (47, 0, 'Cái tiêu chuẩn 11cm', '1.00', 'cái', 3000, 5000, 450, 1);
 
 INSERT INTO product_images (product_id, image_path, sort_order) VALUES
-  (1, 'images/products/bot-mi-baker-s-choice-so-8-1.webp', 1),
-  (1, 'images/products/bot-mi-baker-s-choice-so-8-2.webp', 2),
+  (1, 'images/products/bot-mi-baker-s-choice-so-8-1.webp', 2),
+  (1, 'images/products/bot-mi-baker-s-choice-so-8-2.webp', 1),
   (2, 'images/products/bot-mi-baker-s-choice-so-11-1.webp', 1),
   (2, 'images/products/bot-mi-baker-s-choice-so-11-2.webp', 2),
   (2, 'images/products/bot-mi-baker-s-choice-so-11-3.webp', 3),

@@ -4,10 +4,15 @@ declare(strict_types=1);
 <footer class="site-footer">
   <div class="footer-container">
     <div class="footer-col footer-col--brand">
-      <div class="footer-brand">
-        <h3 class="footer-brand__title">BakeMate</h3>
-        <span class="footer-brand__tagline">Làm bánh chuẩn vị, nguyên liệu chuẩn tay</span>
-      </div>
+      <a href="<?= App::e(App::url('')) ?>" class="footer-brand-link" aria-label="Trang chủ BakeMate">
+        <span class="footer-brand-logo-wrap">
+          <img src="<?= App::e(App::asset('images/logo.jpg')) ?>" alt="BakeMate" class="footer-brand-logo">
+        </span>
+        <div class="footer-brand">
+          <h3 class="footer-brand__title">BakeMate</h3>
+          <span class="footer-brand__tagline">Làm bánh chuẩn vị, nguyên liệu chuẩn tay</span>
+        </div>
+      </a>
       <p class="footer-col__desc">Nền tảng thương mại điện tử chuyên cung cấp nguyên liệu, dụng cụ và phụ kiện làm bánh chuẩn công thức hàng đầu dành cho người yêu bánh tại Việt Nam.</p>
     </div>
 
@@ -17,9 +22,11 @@ declare(strict_types=1);
         <li><a href="<?= App::e(App::url('')) ?>">Trang chủ</a></li>
         <li><a href="<?= App::e(App::url('?c=product&a=catalog')) ?>">Danh mục sản phẩm</a></li>
         <li><a href="<?= App::e(App::url('?c=recipe&a=index')) ?>">Công thức làm bánh</a></li>
-        <li><a href="<?= App::e(App::url('?c=home&a=blog')) ?>">Blog làm bánh</a></li>
+        <li><a href="<?= App::e(App::url('?c=home&a=blog')) ?>">Blog</a></li>
         <li><a href="<?= App::e(App::url('?c=home&a=about')) ?>">Về BakeMate</a></li>
-        <li><a href="<?= App::e(App::url('?c=order&a=orders')) ?>">Theo dõi đơn hàng</a></li>
+        <?php if (in_array(Rbac::currentRole(), ['customer', 'admin'], true)): ?>
+          <li><a href="<?= App::e(App::url('?c=order&a=orders')) ?>">Theo dõi đơn hàng</a></li>
+        <?php endif; ?>
       </ul>
     </div>
 
@@ -36,19 +43,18 @@ declare(strict_types=1);
     <div class="footer-col">
       <h3 class="footer-col__title">Thông tin liên hệ</h3>
       <p class="footer-col__contact">59C Nguyễn Đình Chiểu, Quận 3, TP.HCM</p>
-      <p class="footer-col__contact">Hotline: <strong>1900 8888</strong></p>
-      <p class="footer-col__contact">Email: support@bakemate.vn</p>
+      <p class="footer-col__contact">Hotline: <a href="tel:19008888" class="footer-contact-link"><strong>1900 8888</strong></a></p>
+      <p class="footer-col__contact">Email: <a href="mailto:support@bakemate.vn" class="footer-contact-link">support@bakemate.vn</a></p>
       <p class="footer-col__contact">Giờ phục vụ: 08:30 – 21:00 (Hằng ngày)</p>
       <p class="footer-col__contact footer-col__cta">
-        <a href="<?= App::e(App::url('?c=home&a=contact')) ?>" class="footer-contact-link">Gửi tin nhắn hỗ trợ &rarr;</a>
+        <a href="<?= App::e(App::url('?c=home&a=contact')) ?>" class="footer-contact-link"><?= Rbac::currentRole() === 'guest' ? 'Xem thông tin hỗ trợ' : 'Gửi tin nhắn hỗ trợ' ?> &rarr;</a>
       </p>
     </div>
   </div>
 
   <div class="footer-bottom">
     <div class="footer-bottom__inner">
-      <p class="footer-bottom__copy">&copy; 2026 BakeMate - Dự án học phần TMĐT Nhóm 3 (Phiên bản PHP OOP MVC + MySQL).</p>
-      <div class="footer-bottom__payments" aria-label="Phương thức thanh toán chấp nhận">
+      <p class="footer-bottom__copy">&copy; <?= date('Y') ?> BakeMate - Dự án học phần TMĐT Nhóm 3 (Phiên bản PHP OOP MVC + MySQL).</p>      <div class="footer-bottom__payments" aria-label="Phương thức thanh toán chấp nhận">
         <span class="payment-badge payment-badge--logo" title="Tiền mặt (COD)" aria-label="Tiền mặt (COD)">
           <svg width="34" height="22" viewBox="0 0 36 24" fill="none" aria-hidden="true">
             <rect x="6" y="2.5" width="27" height="15" rx="2.5" fill="#bbf7d0" stroke="#15803d" stroke-width="1.6"/>

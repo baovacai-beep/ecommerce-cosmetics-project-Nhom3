@@ -1,23 +1,34 @@
-DirectoryIndex index.php index.html
+DirectoryIndex index.php
+Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Chan truy cap truc tiep vao cac thu muc & file noi bo nhay cam
-    
-    RewriteRule ^\.env(?:\..*)?$ - [F,L,NC]
-    RewriteRule ^(?:\.git|config|core|database|models|controllers|views)(?:/|$) - [F,L,NC]
+    # Xac dinh dong tien to URL goc (hoat dong dong nhat cho ca domain root "/" va thu muc con "/subapp/")
+    RewriteCond %{REQUEST_URI}::$1 ^(.*?/)(.*)::\2$
+    RewriteRule ^(.*)$ - [E=BASE:%1]
 
-    RewriteRule \.(sql|md|log|sh)$ - [F,L,NC]
+    # Cho phep thu muc xac thuc SSL (Let's Encrypt ACME HTTP-01)
+    RewriteRule ^\.well-known(?:/|$) - [L]
 
-    # Chuyen cac duong dan .html cu sang phien ban PHP MVC (giu nguyen tham so query)
-    RewriteRule ^index\.html$ index.php [R=302,L,QSA,NC]
-    RewriteRule ^([a-z0-9-]+)\.html$ index.php?route=$1 [R=302,L,QSA,NC]
+    # Chan truy cap truc tiep vao dotfiles (.env, .git, .htaccess, ...) va thu muc noi bo nhay cam
+    RewriteRule (?:^|/)\.(?!well-known(?:/|$)) - [F,L,NC]
+    RewriteRule ^(?:config|core|database|models|controllers|views|docs)(?:/|$) - [F,L,NC]
 
-    # Ho tro duong dan chua ten thu muc du an khi deploy / subfolder
-    RewriteRule ^bakemate-ecommerce-project/(.*)$ $1 [L,QSA]
+    # Chan tai truc tiep cac tep cau hinh, sao luu, CSDL, tai lieu va du lieu JSON noi bo
+    RewriteRule \.(?:sql|md|log|sh|sqlite|sqlite3|db|bak|backup|tmp|swp|docx|json|pem|key|p12|pfx|env|ini|dist)$ - [F,L,NC]
 
-    # Cho phep file & thu muc tinh co that (public/css, public/js, public/images, public/uploads)
+    # Chan tuyet doi tep thuc thi, double-extension (vd shell.php.jpg) va dotfiles trong public/uploads/
+    RewriteRule ^public/uploads/.*\.(?:php[0-9]?|phtml|phar|cgi|pl|py|asp|aspx|jsp|sh|shtml|exe|bat|htaccess)(?:\.|$) - [F,L,NC]
+
+    # Chuyen huong tuong thich 18 URL .html cu sang PHP MVC (giu nguyen query string & tuong thich subfolder)
+    RewriteRule ^index\.html$ %{ENV:BASE}index.php [R=302,L,QSA,NC]
+    RewriteRule ^([a-z0-9-]+)\.html$ %{ENV:BASE}index.php?route=$1 [R=302,L,QSA,NC]
+
+    # Chuyen huong tuong thich cho duong dan tai nguyen tinh cu (css/, js/, images/) sang public/
+    RewriteRule ^(css|js|images)/(.+)$ %{ENV:BASE}public/$1/$2 [R=302,L,NC]
+
+    # Cho phep phuc vu tep & thu muc tinh hop le (public/css, public/js, public/images, public/uploads, chat.php)
     RewriteCond %{REQUEST_FILENAME} -f [OR]
     RewriteCond %{REQUEST_FILENAME} -d
     RewriteRule ^ - [L]
@@ -25,5 +36,3 @@ DirectoryIndex index.php index.html
     # Dieu huong moi route con lai ve Front Controller index.php
     RewriteRule ^(.*)$ index.php?route=$1 [L,QSA]
 </IfModule>
-
-Options -Indexes

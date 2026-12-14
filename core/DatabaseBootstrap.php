@@ -29,7 +29,7 @@ class DatabaseBootstrap
     /**
      * Đọc danh sách 4 tài khoản mẫu cùng Bcrypt hash chuẩn trực tiếp từ bakemate_schema.sql.
      *
-     * @return array<int, array{id:int, full_name:string, email:string, phone:string, password_hash:string, role:string, is_super_admin:int, token_version:int}>
+     * @return array<int, array{id:int, full_name:string, email:string, phone:string, password_hash:string, role:string, token_version:int}>
      */
     public static function extractSeedUsers(): array
     {
@@ -42,7 +42,8 @@ class DatabaseBootstrap
             return [];
         }
 
-        $pattern = "/\(\s*([1-4])\s*,\s*'([^']+)'\s*,\s*'([^']+@bakemate\.vn)'\s*,\s*'([^']*)'\s*,\s*'([^']+)'\s*,\s*'([^']+)'\s*,\s*([01])\s*,\s*(\d+)\s*\)/u";
+        // Hỗ trợ cả schema mới (không có is_super_admin) lẫn schema cũ (có is_super_admin)
+        $pattern = "/\(\s*([1-4])\s*,\s*'([^']+)'\s*,\s*'([^']+@bakemate\.vn)'\s*,\s*'([^']*)'\s*,\s*'([^']+)'\s*,\s*'([^']+)'\s*(?:,\s*[01]\s*)?,\s*(\d+)\s*\)/u";
         if (!preg_match_all($pattern, $sql, $matches, PREG_SET_ORDER)) {
             return [];
         }
@@ -60,8 +61,7 @@ class DatabaseBootstrap
                 'phone' => trim($m[4]),
                 'password_hash' => $hash,
                 'role' => $m[6],
-                'is_super_admin' => (int) $m[7],
-                'token_version' => max(1, (int) $m[8]),
+                'token_version' => max(1, (int) $m[7]),
             ];
         }
         return $users;
@@ -285,6 +285,10 @@ class DatabaseBootstrap
             }
 
             $sqlitePdo->exec('CREATE INDEX IF NOT EXISTS idx_otp_email ON otp_tokens(email)');
+            $sqlitePdo->exec('CREATE INDEX IF NOT EXISTS idx_rfav_recipe ON recipe_favorites(recipe_id)');
+            $sqlitePdo->exec('CREATE INDEX IF NOT EXISTS idx_rrev_recipe_status ON recipe_reviews(recipe_id, status)');
+            $sqlitePdo->exec('CREATE INDEX IF NOT EXISTS idx_cmsg_contact_id ON contact_messages(contact_id, id)');
+            $sqlitePdo->exec('CREATE INDEX IF NOT EXISTS idx_cmsg_sender_user ON contact_messages(sender_user_id)');
             $sqlitePdo->commit();
         } catch (Throwable $e) {
             if ($sqlitePdo->inTransaction()) {
@@ -302,6 +306,12 @@ class DatabaseBootstrap
     public static function ensureLocalIntegrity(PDO $pdo, array $cfg, bool $forceRepair = false): array
     {
         $actions = [];
+        $mode = strtolower(trim((string) ($cfg['mode'] ?? 'localhost')));
+        $appEnv = strtolower(trim((string) (class_exists('Env') ? Env::get('APP_ENV', 'local') : (getenv('APP_ENV') ?: 'local'))));
+        if ($mode === 'hosting' || in_array($appEnv, ['production', 'prod', 'staging'], true)) {
+            return $actions;
+        }
+
         $driver = strtolower((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
 
         $hasUsersTable = false;
@@ -320,11 +330,19 @@ class DatabaseBootstrap
             if ($driver === 'sqlite') {
                 self::importSqliteSchema($pdo);
                 $actions[] = 'imported_sqlite_schema';
-            } else {
+            } elseif ($forceRepair) {
                 $srv = self::connectServer($cfg);
                 self::importSchema($srv, (string) ($cfg['dbname'] ?? 'db_bakemate'));
                 $actions[] = 'imported_full_schema';
+            } else {
+                return $actions;
             }
+        }
+
+        // Ở chế độ khởi động thường ($forceRepair = false), tuyệt đối không tự chèn/sửa tài khoản mẫu trên CSDL thật;
+        // chỉ cho phép tự đồng bộ tài khoản mẫu khi đang ở chế độ Demo cục bộ được bật chủ động (App::isLocalDemoMode).
+        if (!$forceRepair && (!class_exists('App') || !App::isLocalDemoMode($pdo))) {
+            return $actions;
         }
 
         $seedUsers = self::extractSeedUsers();
@@ -334,7 +352,7 @@ class DatabaseBootstrap
 
         $emails = array_column($seedUsers, 'email');
         $placeholders = implode(',', array_fill(0, count($emails), '?'));
-        $stmt = $pdo->prepare("SELECT id, email, password_hash, role, is_super_admin, failed_attempts, lock_until, token_version FROM users WHERE email IN ({$placeholders})");
+        $stmt = $pdo->prepare("SELECT id, email, password_hash, role, failed_attempts, lock_until, token_version FROM users WHERE email IN ({$placeholders})");
         $stmt->execute($emails);
         $existingByEmail = [];
         foreach ($stmt->fetchAll() as $row) {
@@ -347,7 +365,7 @@ class DatabaseBootstrap
 
             if (!$existing) {
                 $ins = $pdo->prepare(
-                    'INSERT INTO users (full_name, email, phone, password_hash, role, is_super_admin, token_version, failed_attempts, lock_until) VALUES (?, ?, ?, ?, ?, ?, 1, 0, NULL)'
+                    'INSERT INTO users (full_name, email, phone, password_hash, role, token_version, failed_attempts, lock_until) VALUES (?, ?, ?, ?, ?, 1, 0, NULL)'
                 );
                 $ins->execute([
                     $seed['full_name'],
@@ -355,7 +373,6 @@ class DatabaseBootstrap
                     $seed['phone'] !== '' ? $seed['phone'] : null,
                     $seed['password_hash'],
                     $seed['role'],
-                    $seed['is_super_admin'],
                 ]);
                 $actions[] = "inserted:{$email}";
                 continue;
@@ -364,20 +381,27 @@ class DatabaseBootstrap
             $curHash = (string) ($existing['password_hash'] ?? '');
             $isCorruptHash = !str_starts_with($curHash, '$2y$') || strlen($curHash) !== 60;
             $isLegacySeedHash = in_array($curHash, self::LEGACY_BAD_HASHES, true);
-            $roleMismatch = (string) ($existing['role'] ?? '') !== $seed['role']
-                || (int) ($existing['is_super_admin'] ?? 0) !== $seed['is_super_admin'];
 
-            if ($forceRepair || $isCorruptHash || $isLegacySeedHash || $roleMismatch) {
+            if ($forceRepair) {
                 $upd = $pdo->prepare(
-                    'UPDATE users SET password_hash = ?, role = ?, is_super_admin = ?, failed_attempts = 0, lock_until = NULL, token_version = 1 WHERE id = ?'
+                    'UPDATE users SET password_hash = ?, role = ?, failed_attempts = 0, lock_until = NULL, token_version = token_version + 1 WHERE id = ?'
                 );
                 $upd->execute([
                     $seed['password_hash'],
                     $seed['role'],
-                    $seed['is_super_admin'],
                     (int) $existing['id'],
                 ]);
                 $actions[] = "repaired:{$email}";
+            } elseif ($isCorruptHash || $isLegacySeedHash) {
+                // Khởi động thường chỉ sửa hash hỏng/lỗi thời; tuyệt đối không tự đổi role hay mở khóa tài khoản.
+                $upd = $pdo->prepare(
+                    'UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?'
+                );
+                $upd->execute([
+                    $seed['password_hash'],
+                    (int) $existing['id'],
+                ]);
+                $actions[] = "repaired_hash:{$email}";
             }
         }
 
