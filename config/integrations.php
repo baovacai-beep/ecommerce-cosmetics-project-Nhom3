@@ -38,7 +38,9 @@ return [
     'vnpay' => [
         'tmn_code' => (string) Env::get('VNPAY_TMN_CODE', ''),
         'hash_secret' => (string) Env::get('VNPAY_HASH_SECRET', ''),
-        'url' => (string) Env::get('VNPAY_URL', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'),
+        'url' => (string) Env::get('VNPAY_URL', 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html'),
+        'sandbox_enabled' => (string) Env::get('VNPAY_SANDBOX_ENABLED', '0'),
+        'sandbox_allowed_emails' => (string) Env::get('VNPAY_SANDBOX_ALLOWED_EMAILS', ''),
     ],
     'turnstile' => [
         'site_key' => (string) Env::get('TURNSTILE_SITE_KEY', ''),

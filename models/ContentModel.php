@@ -642,7 +642,11 @@ class ContentModel extends Model
             $params = [$start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s')];
             $previous = [$start->modify("-{$days} days")->format('Y-m-d H:i:s'), $params[0]];
         }
-        $paid = "o.status <> 'cancelled' AND o.payment_status = 'paid'";
+        $excludeSandboxProvider = " AND (o.ewallet_provider IS NULL OR UPPER(o.ewallet_provider) NOT IN ('VNPAY_SANDBOX', 'VNPAY_LOCAL_SANDBOX'))";
+        $excludeSandboxTx = $this->tableExists('payment_transactions')
+            ? " AND NOT EXISTS (SELECT 1 FROM payment_transactions pt WHERE pt.order_id = o.id AND pt.gateway IN ('vnpay_sandbox', 'vnpay_sandbox_ipn', 'vnpay_local_sandbox', 'simulation_fallback'))"
+            : '';
+        $paid = "o.status <> 'cancelled' AND o.payment_status = 'paid'{$excludeSandboxProvider}{$excludeSandboxTx}";
         $orderSql =
             "SELECT
                 COUNT(*) AS total_orders,

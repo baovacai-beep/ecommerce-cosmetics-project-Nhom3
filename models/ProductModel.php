@@ -310,12 +310,16 @@ class ProductModel extends Model
         if ($limit === 0) {
             return [];
         }
+        $excludeSandboxTx = $this->tableExists('payment_transactions')
+            ? " AND NOT EXISTS (SELECT 1 FROM payment_transactions pt WHERE pt.order_id = o.id AND pt.gateway IN ('vnpay_sandbox', 'vnpay_sandbox_ipn', 'vnpay_local_sandbox', 'simulation_fallback'))"
+            : '';
         $rows = $this->db->query(
             "SELECT oi.product_id, SUM(oi.quantity) AS sold_quantity
              FROM order_items oi
              INNER JOIN orders o ON o.id = oi.order_id
              INNER JOIN products p ON p.id = oi.product_id
              WHERE o.status = 'completed' AND p.is_hidden = 0
+               AND (o.ewallet_provider IS NULL OR UPPER(o.ewallet_provider) NOT IN ('VNPAY_SANDBOX', 'VNPAY_LOCAL_SANDBOX')){$excludeSandboxTx}
              GROUP BY oi.product_id
              ORDER BY sold_quantity DESC, oi.product_id ASC
              LIMIT {$limit}"

@@ -167,12 +167,18 @@ check(str_contains($html, 'Tài khoản nhận VietQR hiện chưa được Shop
     && !str_contains($html, 'img.vietqr.io')
     && !str_contains($html, '123456789012'), 'existing order hides unavailable QR');
 
-fixtureEnv(['VNPAY_TMN_CODE' => 'TEST1234', 'VNPAY_HASH_SECRET' => 'synthetic_fixture_secret_123456']);
-check(VnPayService::isCheckoutReady($db) && str_starts_with((string) VnPayService::paymentReturnUrl(), 'https://bakemate.example/'), 'synthetic VNPay gateway ready');
-check(($orderModel->addItemToCart(null, 1, 0, 1)['ok'] ?? false) === true, 'synthetic VNPay fixture cart');
-$vnpayOrder = $orderModel->placeOrder($input + ['payment_method' => 'ewallet', 'ewallet_provider' => 'VNPAY'], null);
+fixtureEnv([
+    'VNPAY_TMN_CODE' => 'TEST1234',
+    'VNPAY_HASH_SECRET' => 'synthetic_fixture_secret_123456',
+    'VNPAY_SANDBOX_ENABLED' => '1',
+]);
+$adminUser = $db->query("SELECT id, email, role FROM users WHERE role = 'admin' LIMIT 1")->fetch();
+check(is_array($adminUser) && !VnPayService::isCheckoutReady($db, null), 'VNPay sandbox blocked for guest even when enabled');
+check(VnPayService::isCheckoutReady($db, $adminUser) && str_starts_with((string) VnPayService::paymentReturnUrl($adminUser), 'https://bakemate.example/'), 'synthetic VNPay sandbox ready for QA admin');
+check(($orderModel->addItemToCart((int) $adminUser['id'], 1, 0, 1)['ok'] ?? false) === true, 'synthetic VNPay fixture cart');
+$vnpayOrder = $orderModel->placeOrder($input + ['payment_method' => 'ewallet', 'ewallet_provider' => 'VNPAY'], (int) $adminUser['id']);
 check(($vnpayOrder['ok'] ?? false) === true && ($vnpayOrder['payment']['payment_status'] ?? '') === 'pending_verify', 'configured VNPay fixture creates payable order');
-$params = ['vnp_TxnRef' => 'BM-FIXTURE', 'vnp_Amount' => '100000', 'vnp_ResponseCode' => '00', 'vnp_TransactionStatus' => '00'];
+$params = ['vnp_TmnCode' => 'TEST1234', 'vnp_TxnRef' => 'BM-FIXTURE', 'vnp_Amount' => '100000', 'vnp_ResponseCode' => '00', 'vnp_TransactionStatus' => '00'];
 $params['vnp_SecureHash'] = VnPayService::signParams($params, 'synthetic_fixture_secret_123456');
 check((VnPayService::verifyReturnParams($params, $db)['valid_sig'] ?? false) === true, 'VNPay signature verification retained');
 $params['vnp_Amount'] = '200000';
@@ -180,32 +186,47 @@ check((VnPayService::verifyReturnParams($params, $db)['valid_sig'] ?? true) === 
 $vnpayRowStmt = $db->prepare('SELECT id, total_amount FROM orders WHERE order_code = ?');
 $vnpayRowStmt->execute([$vnpayOrder['order_code']]);
 $vnpayRow = $vnpayRowStmt->fetch();
-$tx = ['gateway' => 'vnpay', 'external_tx_id' => 'FIXTURE-VNP-001', 'order_code' => $vnpayOrder['order_code'], 'amount' => (int) $vnpayRow['total_amount']];
+$tx = ['gateway' => 'vnpay_sandbox_ipn', 'external_tx_id' => 'FIXTURE-VNP-001', 'order_code' => $vnpayOrder['order_code'], 'amount' => (int) $vnpayRow['total_amount']];
 check(($orderModel->markOrderPaid((int) $vnpayRow['id'], $tx)['ok'] ?? false) === true, 'synthetic VNPay payment recorded');
 check(($orderModel->markOrderPaid((int) $vnpayRow['id'], $tx)['ok'] ?? false) === true
     && (int) $db->query("SELECT COUNT(*) FROM payment_transactions WHERE external_tx_id = 'FIXTURE-VNP-001'")->fetchColumn() === 1, 'duplicate callback remains idempotent');
 fixtureEnv(['APP_URL' => 'http://bakemate.example']);
-check(!VnPayService::isCheckoutReady($db), 'non-HTTPS callback blocked');
+check(!VnPayService::isCheckoutReady($db, $adminUser), 'non-HTTPS callback blocked');
 
-fixtureEnv(['VNPAY_TMN_CODE' => '', 'VNPAY_HASH_SECRET' => '', 'APP_ENV' => 'local', 'APP_URL' => 'http://localhost', 'BAKEMATE_LOCAL_DEMO' => '1']);
+fixtureEnv(['VNPAY_TMN_CODE' => '', 'VNPAY_HASH_SECRET' => '', 'VNPAY_SANDBOX_ENABLED' => '0', 'APP_ENV' => 'local', 'APP_URL' => 'http://localhost', 'BAKEMATE_LOCAL_DEMO' => '1']);
 check(VnPayService::isLocalSandboxAllowed($db) && VnPayService::isCheckoutReady($db), 'isolated local demo retained');
 check(($orderModel->addItemToCart(null, 1, 0, 1)['ok'] ?? false) === true, 'local demo fixture cart');
 $demoOrder = $orderModel->placeOrder($input + ['payment_method' => 'ewallet', 'ewallet_provider' => 'VNPAY'], null);
 check(($demoOrder['ok'] ?? false) === true && ($demoOrder['payment']['payment_status'] ?? '') === 'pending_verify', 'local demo order retained');
-$demoParams = VnPayService::buildSignedLocalReturnParams('BM-FIXTURE', 1000);
+$demoParams = VnPayService::buildSignedLocalReturnParams('BM-FIXTURE', 5000);
 check((VnPayService::verifyReturnParams($demoParams, $db)['valid_sig'] ?? false) === true, 'local sandbox signature retained');
 $controller = new FixtureOrderController($orderModel);
 $_GET = ['code' => $demoOrder['order_code']];
 $controller->vnpaySandbox();
-check($controller->viewName === 'pages/vnpay-sandbox', 'eligible order reaches isolated local sandbox');
+check($controller->viewName === 'pages/vnpay-sandbox'
+    && str_contains((string) ($controller->viewData['successUrl'] ?? ''), 'a=vnpayLocalComplete'), 'eligible order reaches isolated local sandbox');
 
 fixtureEnv([
     'APP_ENV' => 'production', 'APP_URL' => 'https://bakemate.example', 'BAKEMATE_LOCAL_DEMO' => '0',
     'VNPAY_TMN_CODE' => 'TEST1234', 'VNPAY_HASH_SECRET' => 'synthetic_fixture_secret_123456',
+    'VNPAY_URL' => 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html',
+    'VNPAY_SANDBOX_ENABLED' => '1',
 ]);
 $controller->orderSuccess();
 check(($controller->viewData['vnpayRetryEligible'] ?? false) === true
-    && str_starts_with((string) ($controller->viewData['vnpayRetryUrl'] ?? ''), 'https://sandbox.vnpayment.vn/'), 'eligible pending order has HTTPS retry link');
+    && ($controller->viewData['vnpayRetryUrl'] ?? 'unexpected') === '', 'local sandbox order stays isolated on production');
+
+fixtureEnv(['VNPAY_URL' => 'https://pay.vnpay.vn/paymentv2/vpcpay.html']);
+$controller->orderSuccess();
+check(($controller->viewData['vnpayRetryUrl'] ?? 'unexpected') === '', 'local sandbox order never receives live pay.vnpay.vn retry link');
+
+check(($orderModel->addItemToCart(null, 1, 0, 1)['ok'] ?? false) === true, 'live VNPay fixture cart');
+$liveOrder = $orderModel->placeOrder($input + ['payment_method' => 'ewallet', 'ewallet_provider' => 'VNPAY'], null);
+check(($liveOrder['ok'] ?? false) === true, 'live VNPay fixture order created');
+$_GET = ['code' => $liveOrder['order_code']];
+$controller->orderSuccess();
+check(($controller->viewData['vnpayRetryEligible'] ?? false) === true
+    && str_starts_with((string) ($controller->viewData['vnpayRetryUrl'] ?? ''), 'https://pay.vnpay.vn/'), 'eligible pending live order has HTTPS live retry link');
 
 fixtureEnv(['APP_URL' => 'http://bakemate.example']);
 $beforeRetry = snapshot($db);
@@ -219,7 +240,7 @@ $controller->orderSuccess();
 check(($controller->viewData['vnpayRetryEligible'] ?? false) === true
     && ($controller->viewData['vnpayRetryUrl'] ?? 'unexpected') === '', 'non-HTTPS callback hides retry link');
 
-$db->prepare("UPDATE orders SET status = 'cancelled' WHERE order_code = ?")->execute([$demoOrder['order_code']]);
+$db->prepare("UPDATE orders SET status = 'cancelled' WHERE order_code = ?")->execute([$liveOrder['order_code']]);
 try {
     $controller->vnpaySandbox();
     throw new RuntimeException('FAIL: cancelled order retry accepted');
@@ -236,7 +257,10 @@ foreach ([$vnpayOrder['order_code'] => 'paid', $vietResult['order_code'] => 'oth
         $controller->vnpaySandbox();
         throw new RuntimeException('FAIL: ' . $label . ' retry accepted');
     } catch (FixtureRedirect $redirect) {
-        check(str_contains($redirect->getMessage(), 'orderSuccess'), $label . ' order retry denied');
+        check(
+            str_contains($redirect->getMessage(), 'orderSuccess') || str_contains($redirect->getMessage(), 'c=order&a=orders'),
+            $label . ' order retry denied'
+        );
     }
 }
 $_GET = [];

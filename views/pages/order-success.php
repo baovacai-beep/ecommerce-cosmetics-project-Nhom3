@@ -45,6 +45,13 @@ declare(strict_types=1);
         <?php if (!empty($order['created_at'])): ?> &middot; Đặt lúc <strong><?= App::e($order['created_at']) ?></strong><?php endif; ?>.
       </p>
 
+      <?php if (!empty($orderIsVnpaySandbox) || (class_exists('VnPayService') && VnPayService::isSandboxOrder($order))): ?>
+        <div class="vnpay-alert" style="margin-top:10px;">
+          <strong>VNPay Sandbox – Thanh toán thử nghiệm, không dùng tiền thật.</strong>
+          Đơn thử nghiệm này không được tính vào doanh thu thực tế và không đưa vào quy trình giao hàng thật.
+        </div>
+      <?php endif; ?>
+
       <?php if (!empty($vnpayNotice)): ?>
         <div class="vnpay-alert <?= ($vnpayStatus ?? '') === 'success' ? 'is-success' : '' ?>">
           <?= App::e($vnpayNotice) ?>
@@ -54,10 +61,18 @@ declare(strict_types=1);
       <?php if (!empty($vnpayRetryUrl)): ?>
         <div class="vnpay-retry-banner">
           <div>
-            <strong style="display:block;font-size:15px;color:var(--primary-color);margin-bottom:2px;">Đơn hàng đang chờ thanh toán qua cổng VNPay</strong>
-            <span style="font-size:13px;color:#5c402d;">Mở cổng VNPay Sandbox để xác nhận giao dịch an toàn theo mã đơn hàng.</span>
+            <strong style="display:block;font-size:15px;color:var(--primary-color);margin-bottom:2px;">
+              <?= !empty($vnpayIsSandbox) ? 'VNPay Sandbox – Thanh toán thử nghiệm, không dùng tiền thật' : 'Đơn hàng đang chờ thanh toán qua cổng VNPay' ?>
+            </strong>
+            <span style="font-size:13px;color:#5c402d;">
+              <?= !empty($vnpayIsSandbox)
+                ? 'Mở cổng VNPay Sandbox (không dùng tiền thật). Đơn hàng chỉ chuyển Đã thanh toán sau khi xác thực IPN từ VNPay.'
+                : 'Mở cổng VNPay để xác nhận giao dịch an toàn theo mã đơn hàng.' ?>
+            </span>
           </div>
-          <a href="<?= App::e($vnpayRetryUrl) ?>" class="btn btn--primary btn--sm">Thanh toán ngay qua VNPay &rarr;</a>
+          <a href="<?= App::e($vnpayRetryUrl) ?>" class="btn btn--primary btn--sm">
+            <?= !empty($vnpayIsSandbox) ? 'Thanh toán thử nghiệm VNPay Sandbox &rarr;' : 'Thanh toán ngay qua VNPay &rarr;' ?>
+          </a>
         </div>
       <?php endif; ?>
 
@@ -154,7 +169,9 @@ declare(strict_types=1);
             <?php
               $pmName = match ((string) ($order['payment_method'] ?? 'cod')) {
                   'vietqr' => 'Chuyển khoản VietQR',
-                  'ewallet' => 'Cổng thanh toán VNPay' . (!empty($vnpayIsLive) ? '' : (!empty($isLocalDemoMode) ? ' (Demo cục bộ)' : ' (tạm chưa khả dụng)')),
+                  'ewallet' => (!empty($orderIsVnpaySandbox) || (class_exists('VnPayService') && VnPayService::isSandboxOrder($order)))
+                      ? 'VNPay Sandbox – Thanh toán thử nghiệm, không dùng tiền thật'
+                      : ('Cổng thanh toán VNPay' . (!empty($vnpayIsLive) ? '' : ' (tạm chưa khả dụng)')),
                   default => 'Thanh toán khi nhận hàng (COD)',
               };
               echo App::e($pmName);

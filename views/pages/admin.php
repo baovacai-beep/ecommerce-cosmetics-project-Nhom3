@@ -402,8 +402,14 @@ $linkableProducts = array_map(static function (array $p): array {
             <tbody>
               <?php foreach ($orders as $o):
                 $pInfo = $payStatusLabels[$o['payment_status']] ?? ['label' => $o['payment_status'], 'color' => 'gray'];
-                $pmLabel = $payMethodLabels[$o['payment_method']] ?? strtoupper((string) $o['payment_method']);
+                $isSandboxOrder = VnPayService::isSandboxOrder($o);
+                $pmLabel = $isSandboxOrder
+                    ? 'VNPay Sandbox (Thử nghiệm – không tiền thật)'
+                    : ($payMethodLabels[$o['payment_method']] ?? strtoupper((string) $o['payment_method']));
                 $nextList = $statusTransitions[$o['status']] ?? [];
+                if ($isSandboxOrder) {
+                    $nextList = array_values(array_filter($nextList, static fn(string $st): bool => $st === 'cancelled'));
+                }
                 $dateIso = substr((string) ($o['created_at'] ?? ''), 0, 10);
               ?>
                 <tr class="js-admin-order-row"
