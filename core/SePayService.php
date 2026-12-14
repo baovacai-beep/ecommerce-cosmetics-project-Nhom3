@@ -64,7 +64,7 @@ class SePayService
 
     public static function isConfigured(): bool
     {
-        return self::getConfig()['api_token'] !== '';
+        return self::getConfig()['api_token'] !== '' && VietQrBankService::isReady();
     }
 
     private static function stateFilePath(array $cfg): string
@@ -76,6 +76,9 @@ class SePayService
     public static function normalizeTransactions(array $rawList): array
     {
         $out = [];
+        if (!VietQrBankService::isReady()) {
+            return $out;
+        }
         $receiver = self::getConfig()['account_no'];
         if ($receiver === '') {
             return $out;
@@ -95,14 +98,15 @@ class SePayService
             // Từ chối nghiêm ngặt số tiền thập phân, ký pháp khoa học, tràn số hoặc sai kiểu trước khi ép kiểu.
             $rawAmt = null;
             if (array_key_exists('transferAmount', $tx)) {
-                if (($tx['transferType'] ?? 'in') !== 'in') {
+                if (($tx['transferType'] ?? null) !== 'in') {
                     continue;
                 }
                 $rawAmt = $tx['transferAmount'];
             } elseif (array_key_exists('amount_in', $tx)) {
+                if (isset($tx['transferType']) && $tx['transferType'] !== 'in') {
+                    continue;
+                }
                 $rawAmt = $tx['amount_in'];
-            } elseif (array_key_exists('amount', $tx)) {
-                $rawAmt = $tx['amount'];
             }
 
             // API SePay v1 biểu diễn VND nguyên dưới dạng "9000.00".
@@ -131,7 +135,8 @@ class SePayService
             $when = is_scalar($tx['transaction_date'] ?? $tx['transactionDate'] ?? '')
                 ? trim((string) ($tx['transaction_date'] ?? $tx['transactionDate'] ?? ''))
                 : '';
-            if ($when === '' || strtotime($when) === false) {
+            $parsedWhen = $when !== '' ? DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $when, new DateTimeZone('Asia/Ho_Chi_Minh')) : false;
+            if ($parsedWhen === false || $parsedWhen->format('Y-m-d H:i:s') !== $when) {
                 continue;
             }
 
@@ -166,18 +171,22 @@ class SePayService
     public static function fetchTransactions(?string $fromDate = null, int $limit = 40, bool $bypassCache = false): array
     {
         $cfg = self::getConfig();
-        if ($cfg['api_token'] === '' || (self::$httpTransport === null && !function_exists('curl_init'))) {
+        if (!VietQrBankService::isReady() || $cfg['api_token'] === '' || (self::$httpTransport === null && !function_exists('curl_init'))) {
             return ['ok' => false, 'error' => 'missing_token', 'records' => [], 'from_cache' => false];
         }
 
         $statePath = self::stateFilePath($cfg);
-        $state = is_file($statePath) ? (json_decode((string) @file_get_contents($statePath), true) ?: []) : [];
+        if (is_file($statePath) && !is_link($statePath)) {
+            @chmod($statePath, 0600);
+        }
+        $state = is_file($statePath) && !is_link($statePath) ? (json_decode((string) @file_get_contents($statePath), true) ?: []) : [];
         $now = time();
         $ttl = $cfg['poll_cache_ttl_sec'];
 
         if (
             !$bypassCache
             && $ttl > 0
+            && ($state['version'] ?? null) === 2
             && !empty($state['cached_records'])
             && is_array($state['cached_records'])
             && ($now - (int) ($state['cached_at'] ?? 0)) < $ttl
@@ -252,9 +261,26 @@ class SePayService
         }
 
         $normalized = self::normalizeTransactions($rawList);
-        $state['cached_records'] = $normalized;
-        $state['cached_at'] = $now;
-        @file_put_contents($statePath, json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
+        // Cache chỉ giữ mã tham chiếu đơn, không lưu nguyên văn diễn giải giao dịch ngân hàng.
+        $cached = [];
+        foreach ($normalized as $record) {
+            if (preg_match('/(?<![A-Z0-9])BM[- ]?([A-F0-9]{12})(?![A-Z0-9])/i', $record['description'], $match) === 1) {
+                $record['description'] = 'BM' . strtoupper($match[1]);
+                $cached[] = $record;
+            }
+        }
+        $cacheBody = json_encode(['version' => 2, 'cached_records' => $cached, 'cached_at' => $now], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $tmp = $cacheBody !== false ? @tempnam(dirname($statePath), 'bakemate_sepay_') : false;
+        if ($tmp !== false) {
+            @chmod($tmp, 0600);
+            if (@file_put_contents($tmp, $cacheBody, LOCK_EX) !== false) {
+                if (!@rename($tmp, $statePath)) {
+                    @unlink($tmp);
+                }
+            } else {
+                @unlink($tmp);
+            }
+        }
 
         return [
             'ok' => true,
@@ -275,6 +301,9 @@ class SePayService
         }
 
         $cfg = self::getConfig();
+        if (!VietQrBankService::isReady()) {
+            return ['verified' => false, 'mode' => 'receiver_unconfirmed', 'message' => 'Tài khoản nhận VietQR chưa được xác nhận.'];
+        }
         $dbOffset = self::dbOffsetMinutes($options['pdo'] ?? null);
         if ($dbOffset === null) {
             return ['verified' => false, 'mode' => 'timezone_unavailable', 'message' => 'Chưa thể xác định thời gian tạo đơn để đối soát an toàn.'];
