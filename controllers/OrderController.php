@@ -793,12 +793,13 @@ class OrderController extends Controller
 
         $orderModel = $this->model('OrderModel');
         $pendingOrders = $orderModel->getPendingVietQrOrders($ttlHours);
+        $dbOffset = $gateway === 'sepay_webhook' ? SePayService::dbOffsetMinutes($orderModel->getConnection()) : null;
         $usedTids = $orderModel->getUsedExternalTransactionIds();
         $matchedCodes = [];
 
         foreach ($pendingOrders as $ord) {
             $eligibleRecords = $gateway === 'sepay_webhook'
-                ? SePayService::filterForOrder($records, (string) ($ord['created_at'] ?? ''), $ttlHours)
+                ? SePayService::filterForOrder($records, (string) ($ord['created_at'] ?? ''), $ttlHours, $dbOffset)
                 : $records;
             $hit = CassoService::matchOrderTransaction(
                 $eligibleRecords,

@@ -33,6 +33,35 @@ class SePayService
         ];
     }
 
+    /** MySQL TIMESTAMP được trả về theo múi giờ phiên DB; SQLite CURRENT_TIMESTAMP dùng UTC. */
+    public static function dbOffsetMinutes(?PDO $pdo): ?int
+    {
+        if ($pdo === null) {
+            return null;
+        }
+        try {
+            if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                return 0;
+            }
+            $offset = $pdo->query('SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), NOW())')->fetchColumn();
+            return is_numeric($offset) && (int) $offset >= -720 && (int) $offset <= 840 ? (int) $offset : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    private static function orderCreatedTimestamp(string $createdAt, ?int $dbOffsetMinutes): ?int
+    {
+        if ($dbOffsetMinutes === null || preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/D', $createdAt) !== 1) {
+            return null;
+        }
+        $sign = $dbOffsetMinutes < 0 ? '-' : '+';
+        $abs = abs($dbOffsetMinutes);
+        $zone = new DateTimeZone(sprintf('%s%02d:%02d', $sign, intdiv($abs, 60), $abs % 60));
+        $created = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $createdAt, $zone);
+        return $created === false ? null : $created->getTimestamp();
+    }
+
     public static function isConfigured(): bool
     {
         return self::getConfig()['api_token'] !== '';
@@ -117,10 +146,10 @@ class SePayService
     }
 
     /** Chỉ nhận giao dịch phát sinh trong cửa sổ thanh toán của chính đơn hàng. */
-    public static function filterForOrder(array $records, string $createdAt, int $ttlHours): array
+    public static function filterForOrder(array $records, string $createdAt, int $ttlHours, ?int $dbOffsetMinutes): array
     {
-        $created = strtotime($createdAt);
-        if ($created === false || $createdAt === '') {
+        $created = self::orderCreatedTimestamp($createdAt, $dbOffsetMinutes);
+        if ($created === null) {
             return [];
         }
         $start = $created - 300; // Dung sai đồng hồ giữa ngân hàng và ứng dụng: 5 phút.
@@ -129,8 +158,8 @@ class SePayService
             if (!is_array($tx) || !is_string($tx['when'] ?? null)) {
                 return false;
             }
-            $time = strtotime($tx['when']);
-            return $time !== false && $time >= $start && $time <= $end;
+            $time = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $tx['when'], new DateTimeZone('Asia/Ho_Chi_Minh'));
+            return $time !== false && $time->getTimestamp() >= $start && $time->getTimestamp() <= $end;
         }));
     }
 
@@ -246,9 +275,13 @@ class SePayService
         }
 
         $cfg = self::getConfig();
+        $dbOffset = self::dbOffsetMinutes($options['pdo'] ?? null);
+        if ($dbOffset === null) {
+            return ['verified' => false, 'mode' => 'timezone_unavailable', 'message' => 'Chưa thể xác định thời gian tạo đơn để đối soát an toàn.'];
+        }
         if (!empty($options['created_at'])) {
-            $createdTs = strtotime((string) $options['created_at']);
-            if ($createdTs !== false && (time() - $createdTs) > ($cfg['payment_ttl_hours'] * 3600)) {
+            $createdTs = self::orderCreatedTimestamp((string) $options['created_at'], $dbOffset);
+            if ($createdTs === null || (time() - $createdTs) > ($cfg['payment_ttl_hours'] * 3600)) {
                 return [
                     'verified' => false,
                     'mode' => 'expired',
@@ -295,7 +328,7 @@ class SePayService
         }
 
         $usedTids = is_array($options['used_tids'] ?? null) ? $options['used_tids'] : [];
-        $eligible = self::filterForOrder($txResult['records'], (string) ($options['created_at'] ?? ''), $cfg['payment_ttl_hours']);
+        $eligible = self::filterForOrder($txResult['records'], (string) ($options['created_at'] ?? ''), $cfg['payment_ttl_hours'], $dbOffset);
         $matched = CassoService::matchOrderTransaction($eligible, $orderCode, $expectedAmount, $usedTids);
 
         if ($matched !== null) {
