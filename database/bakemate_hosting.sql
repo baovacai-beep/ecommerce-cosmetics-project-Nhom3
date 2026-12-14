@@ -7,7 +7,8 @@
 --       giup import tuong thich 100% tren phpMyAdmin / cPanel Shared Hosting.
 -- Specification:
 --   - 34 Normalized Tables (3NF - Third Normal Form)
---   - Full Seed Data: 23 Products, 8 Recipes, 8 Blog Posts, 4 Seed Users, 2 Coupons
+--   - Full Seed Data: 45 Products, 108 Variants, 8 Recipes, 8 Blog Posts, 4 Seed Users, 2 Coupons
+--   - WARNING: Contains DROP TABLE IF EXISTS. Use ONLY for clean local/staging init, never overwrite existing Hosting data.
 -- ============================================================================
 
 SET NAMES utf8mb4;
@@ -518,10 +519,10 @@ CREATE TABLE site_settings (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO users (id, full_name, email, phone, password_hash, role, token_version) VALUES
-  (1, 'Gia Bảo (Admin)', 'superadmin@bakemate.vn', '0901000001', '$2y$10$HY5CYx8wLmLC9ExkwVagY.05GQOOpBspZkhvng7Bz7dc3eQNCnhh.', 'admin', 1),
-  (2, 'Bảo Ngọc (Admin)', 'admin@bakemate.vn', '0901000002', '$2y$10$O6J.mC8TmmW.Px7jzHFu7eJoCL0g3dk8dfvp.VSnZMHVLhO2EJLv2', 'admin', 1),
-  (3, 'Minh Thư (Nhân viên)', 'staff@bakemate.vn', '0901000003', '$2y$10$ej0haqiUHvz078cUWV8ul.awxNkhiL6LREUl0KlNAdeyONjlPZq3e', 'staff', 1),
-  (4, 'Nguyễn Thương (Khách hàng)', 'khachhang@bakemate.vn', '0909123456', '$2y$10$d/sdanT/RO3iLRSGNiCBX.6dIqNTQe7OhGhx4tfPLXqaYj7DFiYPS', 'customer', 1);
+  (1, 'Gia Bảo (Admin)', 'superadmin@bakemate.vn', '0901000001', '$2y$10$z2EKPLZ26fdG/V8lkYJUxePANoCCwRLwfKECF7/uzSwVOKyWSCtl2', 'admin', 1),
+  (2, 'Bảo Ngọc (Admin)', 'admin@bakemate.vn', '0901000002', '$2y$10$LpykM.Q2y4yieTjB3/Eg0.gjHS7/ZeIjEfmV1ZnBRP.XnLC6BoT1m', 'admin', 1),
+  (3, 'Minh Thư (Nhân viên)', 'staff@bakemate.vn', '0901000003', '$2y$10$rhr22H41caiGhzRk6/mBz.YAqUPllFUfnOCAfb5i7bbMH.XzybfBG', 'staff', 1),
+  (4, 'Nguyễn Thương (Khách hàng)', 'khachhang@bakemate.vn', '0909123456', '$2y$10$6GPr4qxJ9cmjlwWGToS2re97PwbV.0aGko.MhDogiWY3gr6YepvkW', 'customer', 1);
 
 INSERT INTO user_addresses (user_id, recipient_name, phone, province, district, ward, street_address, zone_type, is_default) VALUES
   (4, 'Nguyễn Thương', '0909123456', 'TP. Hồ Chí Minh', 'Quận 3', 'Phường Võ Thị Sáu', '59C Nguyễn Đình Chiểu', 'hcm', 1);
