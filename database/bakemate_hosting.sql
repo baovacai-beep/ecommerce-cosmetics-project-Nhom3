@@ -7,7 +7,8 @@
 --       giup import tuong thich 100% tren phpMyAdmin / cPanel Shared Hosting.
 -- Specification:
 --   - 34 Normalized Tables (3NF - Third Normal Form)
---   - Full Seed Data: 23 Products, 8 Recipes, 8 Blog Posts, 4 Seed Users, 2 Coupons
+--   - Full Seed Data: 45 Products, 108 Variants, 8 Recipes, 8 Blog Posts, 4 Seed Users, 2 Coupons
+--   - WARNING: Contains DROP TABLE IF EXISTS. Use ONLY for clean local/staging init, never overwrite existing Hosting data.
 -- ============================================================================
 
 SET NAMES utf8mb4;

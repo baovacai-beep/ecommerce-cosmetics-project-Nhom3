@@ -117,14 +117,22 @@ bakemate/
 - **MySQL `8.0+`** hoặc **MariaDB `10.4+`** (có sẵn trong XAMPP).
 - **PHP Extensions:** `pdo_mysql`, `mbstring`, `openssl`, `curl`, `json`, `fileinfo`.
 
-### Các bước cài đặt
-1. **Giải nén mã nguồn** (ví dụ vào `C:\xampp\htdocs\bakemate`).
+### Các bước cài đặt (khuyến nghị chạy qua XAMPP Apache + MySQL/MariaDB)
+
+> [!WARNING]
+> Tệp `database/bakemate_schema.sql` có chứa `DROP TABLE IF EXISTS`. **Chỉ import vào CSDL Local dành riêng cho đồ án (`db_bakemate`)** — tuyệt đối **không** import vào Hosting hoặc CSDL đang chứa dữ liệu cần bảo toàn.
+
+1. **Giải nén mã nguồn** vào thư mục webroot của XAMPP (ví dụ `C:\xampp\htdocs\bakemate`).
 2. **Bật Apache và MySQL** trong XAMPP Control Panel.
 3. **Import cơ sở dữ liệu sạch (34 bảng):**
-   - Qua **phpMyAdmin** (`http://localhost/phpmyadmin`): chọn **Import** -> chọn tệp `database/bakemate_schema.sql` -> nhấn **Go**.
-   - Hoặc qua **CLI**:
+   - **Cách A – phpMyAdmin (khuyến nghị):** Mở `http://localhost/phpmyadmin` -> chọn tab **Import** -> chọn tệp `database/bakemate_schema.sql` -> nhấn **Go**.
+   - **Cách B – Windows PowerShell:**
      ```powershell
-     C:\xampp\mysql\bin\mysql.exe -u root < database\bakemate_schema.sql
+     Get-Content -Raw -Encoding UTF8 database\bakemate_schema.sql | C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4
+     ```
+   - **Cách C – Windows Command Prompt (CMD):**
+     ```cmd
+     C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4 < database\bakemate_schema.sql
      ```
 4. **Tạo tệp `.env` từ `.env.example`:**
    ```powershell
@@ -142,13 +150,9 @@ bakemate/
    DB_PASS=
    ```
 5. *(Tùy chọn)* Chạy `C:\xampp\php\php.exe database\setup.php` để kiểm tra kết nối CSDL và xác nhận 4 tài khoản mẫu đã sẵn sàng.
-6. **Mở website:**
-   - Qua XAMPP Apache: `http://localhost/bakemate/`
-   - Hoặc qua PHP built-in server:
-     ```powershell
-     C:\xampp\php\php.exe -S 127.0.0.1:8080
-     ```
-     sau đó truy cập `http://127.0.0.1:8080/` (đặt `APP_URL=http://127.0.0.1:8080` trong `.env`).
+6. **Mở website qua XAMPP Apache (ưu tiên):**
+   - Truy cập `http://localhost/bakemate/`. Chạy qua Apache bảo đảm áp dụng đầy đủ `.htaccess` (chặn truy cập trực tiếp `.env`, `config/`, `core/`, `models/`).
+   - *(Tùy chọn kiểm thử cục bộ)* Có thể chạy `C:\xampp\php\php.exe -S 127.0.0.1:8080` và truy cập `http://127.0.0.1:8080/` (đặt `APP_URL=http://127.0.0.1:8080`). **Lưu ý bảo mật:** PHP built-in server **không áp dụng `.htaccess`**, chỉ dùng cho kiểm thử loopback cô lập (`127.0.0.1`), không dùng để công khai website hoặc chạy với credentials thật.
 
 ---
 
@@ -171,9 +175,9 @@ bakemate/
 
 ## 8. Các ngoại lệ UAT & Giới hạn đã ghi nhận trung thực
 
-1. **VietQR + SePay (`C04.1B` – `ACCEPTED_WITH_EXCEPTIONS`):** Đối soát tự động qua SePay Polling đã đạt 100% với giao dịch thật `9.000 ₫` (`#BM-E39CAECD04E8`), Webhook xác thực API Key trả HTTP `200`; riêng kịch bản Webhook độc lập tự chốt đơn `pending` (khi tắt Polling) chưa chạy bằng giao dịch tiền thật thứ hai.
-2. **VNPay Sandbox (`C04.1C` – `ACCEPTED_WITH_EXCEPTIONS`):** Thanh toán thành công bằng thẻ test NCB + IPN thực từ `VNPAY GATEWAY/2.0` (HTTP `200`, `gateway=vnpay_sandbox_ipn`) + Return URL read-only + chống trùng `RspCode=02` + hủy thanh toán mã `24` + cô lập doanh thu/giao hàng đều PASS; riêng ca nhập sai OTP trên cổng NCB Sandbox bị cổng từ chối trực tiếp tại form OTP (`"OTP không đúng"`) mà không tự đẩy callback thất bại riêng về BakeMate.
-3. **Google OAuth & Email OTP (`C06`):** Cấu hình Hosting (`GOOGLE_CLIENT_ID`, `SMTP :587` reachable, Cloudflare Turnstile đang bật) và toàn bộ chính sách bảo mật (TTL, cooldown, khóa 5 lần sai, chống tạo trùng, chống leo thang quyền) đã được kiểm chứng; lượt đăng nhập Google & nhận OTP qua hộp thư QA trên Hosting yêu cầu thao tác trực tiếp bởi người dùng thật (không tự vượt Turnstile/Google Login).
+1. **VietQR + SePay (`C04.1B` – `ACCEPTED_WITH_EXCEPTIONS`):** Đối soát tự động qua SePay Polling đã đạt với giao dịch thật `9.000 ₫` (`#BM-E39CAECD04E8`), Webhook xác thực API Key trả HTTP `200`; riêng kịch bản Webhook độc lập tự chốt đơn `pending` (khi tắt Polling) chưa chạy bằng giao dịch tiền thật thứ hai.
+2. **VNPay Sandbox (`C04.1C` – `ACCEPTED_WITH_EXCEPTIONS`):** Thanh toán thành công bằng thẻ test NCB + IPN thực từ `VNPAY GATEWAY/2.0` (HTTP `200`, `gateway=vnpay_sandbox_ipn`) + Return URL read-only + chống trùng `RspCode=02` + hủy thanh toán mã `24` + cô lập doanh thu/giao hàng đều đạt; riêng ca nhập sai OTP trên cổng NCB Sandbox bị cổng từ chối trực tiếp tại form OTP (`"OTP không đúng"`) mà không tự đẩy callback thất bại riêng về BakeMate.
+3. **Google OAuth & Email OTP (`C06`):** Cấu hình Hosting (`GOOGLE_CLIENT_ID`, `SMTP :587` reachable, Cloudflare Turnstile đang bật) và các chính sách bảo mật (TTL, cooldown, khóa 5 lần sai, chống tạo trùng, chống leo thang quyền) đã được kiểm chứng cục bộ; lượt đăng nhập Google & nhận OTP qua hộp thư QA trên Hosting yêu cầu thao tác trực tiếp bởi người dùng thật (không tự vượt Turnstile/Google Login).
 4. **Tương thích PHP 8.5 CLI:** Tại [core/Database.php](core/Database.php#L79), hằng số `PDO::MYSQL_ATTR_INIT_COMMAND` phát sinh cảnh báo `Deprecated` trên PHP 8.5 CLI (không ảnh hưởng PHP 8.3 Web trên Hosting và XAMPP).
 
 ---

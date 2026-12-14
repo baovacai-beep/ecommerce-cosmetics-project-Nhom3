@@ -7,7 +7,8 @@
 -- Specification:
 --   - 34 Normalized Tables (3NF - Third Normal Form)
 --   - 2 Stored Procedures with Transaction Locking (`sp_adjust_variant_stock`, `sp_cancel_order_restore_stock`)
---   - Full Seed Data: 23 Products, 8 Recipes, 8 Blog Posts, 4 Seed Users, 2 Coupons
+--   - Full Seed Data: 45 Products, 108 Variants, 8 Recipes, 8 Blog Posts, 4 Seed Users, 2 Coupons
+--   - WARNING: Contains DROP TABLE IF EXISTS. Import ONLY into a dedicated local DB, never into production/Hosting.
 -- ============================================================================
 
 CREATE DATABASE IF NOT EXISTS db_bakemate CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
