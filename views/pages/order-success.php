@@ -45,6 +45,13 @@ declare(strict_types=1);
         <?php if (!empty($order['created_at'])): ?> &middot; Đặt lúc <strong><?= App::e($order['created_at']) ?></strong><?php endif; ?>.
       </p>
 
+      <?php if (!empty($orderIsVnpaySandbox) || (class_exists('VnPayService') && VnPayService::isSandboxOrder($order))): ?>
+        <div class="vnpay-alert" style="margin-top:10px;">
+          <strong>VNPay Sandbox – Thanh toán thử nghiệm, không dùng tiền thật.</strong>
+          Đơn thử nghiệm này không được tính vào doanh thu thực tế và không đưa vào quy trình giao hàng thật.
+        </div>
+      <?php endif; ?>
+
       <?php if (!empty($vnpayNotice)): ?>
         <div class="vnpay-alert <?= ($vnpayStatus ?? '') === 'success' ? 'is-success' : '' ?>">
           <?= App::e($vnpayNotice) ?>
@@ -162,7 +169,7 @@ declare(strict_types=1);
             <?php
               $pmName = match ((string) ($order['payment_method'] ?? 'cod')) {
                   'vietqr' => 'Chuyển khoản VietQR',
-                  'ewallet' => !empty($vnpayIsSandbox)
+                  'ewallet' => (!empty($orderIsVnpaySandbox) || (class_exists('VnPayService') && VnPayService::isSandboxOrder($order)))
                       ? 'VNPay Sandbox – Thanh toán thử nghiệm, không dùng tiền thật'
                       : ('Cổng thanh toán VNPay' . (!empty($vnpayIsLive) ? '' : ' (tạm chưa khả dụng)')),
                   default => 'Thanh toán khi nhận hàng (COD)',

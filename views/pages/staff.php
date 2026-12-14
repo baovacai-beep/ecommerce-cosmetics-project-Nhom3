@@ -261,10 +261,15 @@ $isStaffOnlyRole = (($currentUser['role'] ?? 'staff') === 'staff');
             <tbody id="staff-orders-tbody">
               <?php foreach ($orders as $o):
                 $pInfo = $payStatusLabels[$o['payment_status']] ?? ['label' => $o['payment_status'], 'color' => 'gray'];
-                $pmLabel = $payMethodLabels[$o['payment_method']] ?? strtoupper((string) $o['payment_method']);
+                $isSandboxOrder = VnPayService::isSandboxOrder($o);
+                $pmLabel = $isSandboxOrder
+                    ? 'VNPay Sandbox (Thử nghiệm – không tiền thật)'
+                    : ($payMethodLabels[$o['payment_method']] ?? strtoupper((string) $o['payment_method']));
                 $hasPendingCancel = (($o['cancel_request']['status'] ?? '') === 'pending');
                 $nextList = $statusTransitions[$o['status']] ?? [];
-                if ($isStaffOnlyRole && $hasPendingCancel) {
+                if ($isSandboxOrder) {
+                    $nextList = array_values(array_filter($nextList, static fn(string $st): bool => $st === 'cancelled'));
+                } elseif ($isStaffOnlyRole && $hasPendingCancel) {
                     $nextList = array_values(array_filter($nextList, static fn(string $st): bool => $st !== 'cancelled'));
                 }
               ?>

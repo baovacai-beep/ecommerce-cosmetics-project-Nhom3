@@ -88,17 +88,33 @@ class OrderController extends Controller
 
         $vnpayRetryUrl = '';
         $vnpayRetryEligible = $order && VnPayService::canRetryOrder($order);
+        $orderIsVnpaySandbox = $order && VnPayService::isSandboxOrder($order);
         if ($vnpayRetryEligible) {
-            $returnUrl = VnPayService::paymentReturnUrl($user);
-            if ($returnUrl !== null) {
-                $vnpayRetryUrl = VnPayService::buildPaymentUrl(
-                    (string) $order['order_code'],
-                    (int) $order['total_amount'],
-                    $returnUrl,
-                    $this->resolveClientIp()
-                );
-            } elseif (VnPayService::isLocalSandboxAllowed($orderModel->getConnection())) {
-                $vnpayRetryUrl = App::url('?c=order&a=vnpaySandbox&code=' . urlencode((string) $order['order_code']));
+            if (VnPayService::isLocalSandboxOrder($order)) {
+                if (VnPayService::isLocalSandboxAllowed($orderModel->getConnection())
+                    && (!is_array($user) || strtolower((string) ($user['role'] ?? '')) !== 'staff')) {
+                    $vnpayRetryUrl = App::url('?c=order&a=vnpaySandbox&code=' . urlencode((string) $order['order_code']));
+                }
+            } elseif (VnPayService::isRemoteSandboxOrder($order)) {
+                $returnUrl = VnPayService::isSandboxUrl() ? VnPayService::paymentReturnUrl($user) : null;
+                if ($returnUrl !== null) {
+                    $vnpayRetryUrl = VnPayService::buildPaymentUrl(
+                        (string) $order['order_code'],
+                        (int) $order['total_amount'],
+                        $returnUrl,
+                        $this->resolveClientIp()
+                    );
+                }
+            } else {
+                $returnUrl = !VnPayService::isSandboxUrl() ? VnPayService::paymentReturnUrl($user) : null;
+                if ($returnUrl !== null) {
+                    $vnpayRetryUrl = VnPayService::buildPaymentUrl(
+                        (string) $order['order_code'],
+                        (int) $order['total_amount'],
+                        $returnUrl,
+                        $this->resolveClientIp()
+                    );
+                }
             }
         }
 
@@ -112,7 +128,8 @@ class OrderController extends Controller
             'vnpayNotice' => trim((string) ($_GET['vnpay_msg'] ?? '')),
             'vnpayStatus' => trim((string) ($_GET['vnpay'] ?? '')),
             'vnpayIsLive' => VnPayService::paymentReturnUrl($user) !== null,
-            'vnpayIsSandbox' => VnPayService::isSandboxMode($orderModel->getConnection()),
+            'vnpayIsSandbox' => $orderIsVnpaySandbox || VnPayService::isSandboxMode($orderModel->getConnection()),
+            'orderIsVnpaySandbox' => $orderIsVnpaySandbox,
             'bankVerifyIsLive' => SePayService::isConfigured() || (trim((string) (CassoService::getConfig()['api_key'] ?? '')) !== ''),
             'isLocalDemoMode' => App::isLocalDemoMode($orderModel->getConnection()),
             'cassoPollSec' => CassoService::getConfig()['poll_cache_ttl_sec'] + 1,
@@ -690,24 +707,27 @@ class OrderController extends Controller
         $payment = is_array($res['payment'] ?? null) ? $res['payment'] : [];
         $payPayload = is_array($payment['payload'] ?? null) ? $payment['payload'] : $payment;
 
+        $payProviderUpper = strtoupper(trim((string) ($payPayload['provider'] ?? '')));
         if (
             ($payment['payment_status'] ?? '') === 'pending_verify'
             && ($payPayload['method'] ?? '') === 'ewallet'
-            && strtoupper((string) ($payPayload['provider'] ?? '')) === 'VNPAY'
+            && in_array($payProviderUpper, [VnPayService::PROVIDER_LIVE, VnPayService::PROVIDER_SANDBOX, VnPayService::PROVIDER_LOCAL_SANDBOX], true)
         ) {
-            $returnUrl = VnPayService::paymentReturnUrl($user);
-            if ($returnUrl !== null) {
-                $vnpUrl = VnPayService::buildPaymentUrl(
-                    $orderCode,
-                    (int) ($payPayload['amount'] ?? 0),
-                    $returnUrl,
-                    $this->resolveClientIp()
-                );
-                if ($vnpUrl !== '') {
-                    $redirectUrl = $vnpUrl;
-                }
-            } elseif (VnPayService::isLocalSandboxAllowed($orderModel->getConnection())) {
+            if ($payProviderUpper === VnPayService::PROVIDER_LOCAL_SANDBOX && VnPayService::isLocalSandboxAllowed($orderModel->getConnection())) {
                 $redirectUrl = App::url('?c=order&a=vnpaySandbox&code=' . urlencode($orderCode));
+            } else {
+                $returnUrl = VnPayService::paymentReturnUrl($user);
+                if ($returnUrl !== null) {
+                    $vnpUrl = VnPayService::buildPaymentUrl(
+                        $orderCode,
+                        (int) ($payPayload['amount'] ?? 0),
+                        $returnUrl,
+                        $this->resolveClientIp()
+                    );
+                    if ($vnpUrl !== '') {
+                        $redirectUrl = $vnpUrl;
+                    }
+                }
             }
         }
 
@@ -898,11 +918,20 @@ class OrderController extends Controller
         exit;
     }
 
+    protected function resolveCurrentUser(): ?array
+    {
+        return Rbac::currentUser();
+    }
+
     public function vnpaySandbox(): void
     {
         $code = trim((string) ($_GET['code'] ?? ''));
         $orderModel = $this->model('OrderModel');
-        $user = Rbac::currentUser();
+        $user = $this->resolveCurrentUser();
+        if (is_array($user) && strtolower(trim((string) ($user['role'] ?? ''))) === 'staff') {
+            http_response_code(403);
+            $this->redirect('?c=staff&a=index');
+        }
         $order = $code !== '' ? $orderModel->getOrderByCodeForViewer($code, $user ? (int) $user['id'] : null) : null;
 
         if (!$order) {
@@ -911,6 +940,32 @@ class OrderController extends Controller
         if (!VnPayService::canRetryOrder($order)) {
             $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']));
         }
+
+        if (VnPayService::isLocalSandboxOrder($order)) {
+            if (!VnPayService::isLocalSandboxAllowed($orderModel->getConnection())) {
+                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']) . '&vnpay=error&vnpay_msg=' . urlencode('Cổng mô phỏng VNPay cục bộ chỉ hoạt động ở môi trường Local Demo cô lập.'));
+            }
+            $successParams = VnPayService::buildSignedLocalReturnParams((string) $order['order_code'], (int) $order['total_amount'], '00');
+            $cancelParams = VnPayService::buildSignedLocalReturnParams((string) $order['order_code'], (int) $order['total_amount'], '24');
+
+            $this->view('pages/vnpay-sandbox', [
+                'pageTitle' => 'VNPay Sandbox – Thanh toán thử nghiệm (Local Demo) | BakeMate',
+                'activeNav' => 'orders',
+                'order' => $order,
+                'successUrl' => App::url('?c=order&a=vnpayLocalComplete&' . http_build_query($successParams)),
+                'cancelUrl' => App::url('?c=order&a=vnpayLocalComplete&' . http_build_query($cancelParams)),
+            ]);
+            return;
+        }
+
+        $isOrderRemoteSandbox = VnPayService::isRemoteSandboxOrder($order);
+        if ($isOrderRemoteSandbox && !VnPayService::isSandboxUrl()) {
+            $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']) . '&vnpay=error&vnpay_msg=' . urlencode('Đơn hàng VNPay Sandbox không thể thanh toán qua cổng Live.'));
+        }
+        if (!$isOrderRemoteSandbox && VnPayService::isSandboxUrl()) {
+            $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']) . '&vnpay=error&vnpay_msg=' . urlencode('Đơn hàng VNPay Live không thể thanh toán qua cổng Sandbox.'));
+        }
+
         $returnUrl = VnPayService::paymentReturnUrl($user);
         if ($returnUrl !== null) {
             $vnpUrl = VnPayService::buildPaymentUrl(
@@ -920,26 +975,66 @@ class OrderController extends Controller
                 $this->resolveClientIp()
             );
             if ($vnpUrl === '') {
-                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']) . '&vnpay=error&vnpay_msg=' . urlencode('Không thể khởi tạo liên kết thanh toán VNPay lúc này.'));
+                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']) . '&vnpay=error&vnpay_msg=' . urlencode('Không thể khởi tạo liên kết thanh toán VNPay (kiểm tra cấu hình và giá trị tối thiểu 5.000 ₫).'));
             }
             header('Location: ' . $vnpUrl);
             exit;
         }
 
+        $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']) . '&vnpay=error&vnpay_msg=' . urlencode('Cổng VNPay chưa sẵn sàng hoặc tài khoản chưa thuộc phạm vi QA Sandbox.'));
+    }
+
+    /**
+     * Luồng hoàn tất mô phỏng VNPay cục bộ riêng biệt — CHỈ hoạt động khi App::isLocalDemoMode() bật ở môi trường cô lập.
+     * Tuyệt đối bị khóa ngoài môi trường Local Demo (không hoạt động trên Hosting).
+     */
+    public function vnpayLocalComplete(): void
+    {
+        $orderModel = $this->model('OrderModel');
+        $user = $this->resolveCurrentUser();
+        if (is_array($user) && strtolower(trim((string) ($user['role'] ?? ''))) === 'staff') {
+            http_response_code(403);
+            $this->redirect('?c=staff&a=index');
+        }
+        $orderCode = trim((string) ($_GET['vnp_TxnRef'] ?? ''));
         if (!VnPayService::isLocalSandboxAllowed($orderModel->getConnection())) {
-            $this->redirect('?c=order&a=orderSuccess&code=' . urlencode((string) $order['order_code']) . '&vnpay=error&vnpay_msg=' . urlencode('Cổng VNPay chưa được cấu hình trên môi trường triển khai.'));
+            $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=error&vnpay_msg=' . urlencode('Luồng mô phỏng VNPay cục bộ bị vô hiệu hóa ngoài môi trường Local Demo.'));
         }
 
-        $successParams = VnPayService::buildSignedLocalReturnParams((string) $order['order_code'], (int) $order['total_amount'], '00');
-        $cancelParams = VnPayService::buildSignedLocalReturnParams((string) $order['order_code'], (int) $order['total_amount'], '24');
+        $verify = VnPayService::verifyReturnParams($_GET, $orderModel->getConnection());
+        $orderCode = (string) ($verify['order_code'] ?? $orderCode);
+        if (empty($verify['valid_sig']) || empty($verify['is_local_sandbox'])) {
+            $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=invalid&vnpay_msg=' . urlencode($verify['message'] ?? 'Chữ ký mô phỏng VNPay cục bộ không hợp lệ.'));
+        }
 
-        $this->view('pages/vnpay-sandbox', [
-            'pageTitle' => 'Cổng thanh toán VNPay Sandbox | BakeMate',
-            'activeNav' => 'orders',
-            'order' => $order,
-            'successUrl' => App::url('?c=order&a=vnpayReturn&' . http_build_query($successParams)),
-            'cancelUrl' => App::url('?c=order&a=vnpayReturn&' . http_build_query($cancelParams)),
-        ]);
+        $order = $orderModel->getOrderByCodeForViewer($orderCode, $user ? (int) $user['id'] : null);
+        if (!$order || !VnPayService::isLocalSandboxOrder($order)) {
+            $this->redirect('?c=order&a=orders');
+        }
+        if ($verify['amount'] === null || (int) $verify['amount'] !== (int) $order['total_amount']) {
+            $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=error&vnpay_msg=' . urlencode('Số tiền phản hồi mô phỏng VNPay không khớp đơn hàng.'));
+        }
+
+        if (!empty($verify['success'])) {
+            $txNo = trim((string) ($verify['transaction_no'] ?? ''));
+            if ($txNo === '' || $txNo === '0') {
+                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=error&vnpay_msg=' . urlencode('Thiếu mã giao dịch mô phỏng VNPay cục bộ.'));
+            }
+            $paid = $orderModel->markOrderPaid((int) $order['id'], [
+                'gateway' => 'vnpay_local_sandbox',
+                'order_code' => (string) ($verify['order_code'] ?? ''),
+                'external_tx_id' => $txNo,
+                'amount' => $verify['amount'],
+                'description' => 'VNPay Local Sandbox ' . $order['order_code'] . ' (' . ($verify['bank_code'] ?? 'NCB') . ')',
+                'raw_payload' => json_encode($_GET, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+            if (empty($paid['ok'])) {
+                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=error&vnpay_msg=' . urlencode($paid['message']));
+            }
+            $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=success&vnpay_msg=' . urlencode('Đã hoàn tất thanh toán thử nghiệm VNPay Local Sandbox (không dùng tiền thật, Mã GD: ' . $txNo . ').'));
+        }
+
+        $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=failed&vnpay_msg=' . urlencode($verify['message'] ?? 'Giao dịch mô phỏng VNPay cục bộ đã bị hủy.'));
     }
 
     protected function emitVnpayIpnJson(array $payload): never
@@ -953,7 +1048,7 @@ class OrderController extends Controller
     }
 
     /**
-     * VNPay Return URL: CHỈ xác thực và hiển thị kết quả cho người dùng.
+     * VNPay Return URL: CHỈ xác thực và hiển thị kết quả cho người dùng (read-only).
      * Tuyệt đối KHÔNG tự cập nhật trạng thái thanh toán trong DB (IPN chịu trách nhiệm cập nhật DB).
      */
     public function vnpayReturn(): void
@@ -967,7 +1062,7 @@ class OrderController extends Controller
         }
 
         $order = $orderModel->getOrderByCode($orderCode);
-        if (!$order) {
+        if (!$order || !VnPayService::isVnPayOrder($order)) {
             $this->redirect('?c=order&a=orders');
         }
 
@@ -975,8 +1070,9 @@ class OrderController extends Controller
             $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=error&vnpay_msg=' . urlencode('Số tiền phản hồi từ VNPay không khớp với đơn hàng.'));
         }
 
-        $label = !empty($verify['is_sandbox'])
-            ? 'VNPay Sandbox (thử nghiệm, không dùng tiền thật)'
+        $isOrderSandbox = VnPayService::isSandboxOrder($order);
+        $label = $isOrderSandbox
+            ? 'VNPay Sandbox – Thanh toán thử nghiệm, không dùng tiền thật'
             : 'VNPay';
 
         if (!empty($verify['success'])) {
@@ -985,7 +1081,10 @@ class OrderController extends Controller
                 $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=error&vnpay_msg=' . urlencode('Thiếu mã giao dịch hợp lệ từ VNPay.'));
             }
             if (($order['payment_status'] ?? '') === 'paid') {
-                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=success&vnpay_msg=' . urlencode('Đã xác nhận thanh toán ' . $label . ' thành công qua IPN (Mã GD: ' . $txNo . ').'));
+                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=success&vnpay_msg=' . urlencode('Đã xác nhận thanh toán ' . $label . ' qua IPN (Mã GD: ' . $txNo . ').'));
+            }
+            if (VnPayService::isRemoteSandboxOrder($order) && !VnPayService::isSandboxEnabled()) {
+                $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=error&vnpay_msg=' . urlencode('Chế độ VNPay Sandbox hiện đang tắt (VNPAY_SANDBOX_ENABLED=0), đơn hàng thử nghiệm đang chờ sẽ không được cập nhật tự động.'));
             }
             $this->redirect('?c=order&a=orderSuccess&code=' . urlencode($orderCode) . '&vnpay=pending_ipn&vnpay_msg=' . urlencode($label . ' đã phản hồi thành công (Mã GD: ' . $txNo . '). Hệ thống đang chờ xác nhận IPN từ VNPay để cập nhật trạng thái đơn hàng.'));
         }
@@ -995,6 +1094,7 @@ class OrderController extends Controller
 
     /**
      * VNPay IPN URL: Kênh server-to-server duy nhất cập nhật trạng thái thanh toán VNPay vào DB.
+     * Chính sách khi tắt Sandbox (VNPAY_SANDBOX_ENABLED=0): từ chối chốt đơn Sandbox pending bằng RspCode=99 (fail-closed).
      */
     public function vnpayIpn(): void
     {
@@ -1008,8 +1108,15 @@ class OrderController extends Controller
         if (!$order) {
             $this->emitVnpayIpnJson(['RspCode' => '01', 'Message' => 'Order not found']);
         }
-        if (($order['payment_method'] ?? '') !== 'ewallet' || strtoupper(trim((string) ($order['ewallet_provider'] ?? ''))) !== 'VNPAY') {
-            $this->emitVnpayIpnJson(['RspCode' => '99', 'Message' => 'Order is not a VNPay order']);
+        if (!VnPayService::isVnPayOrder($order) || VnPayService::isLocalSandboxOrder($order)) {
+            $this->emitVnpayIpnJson(['RspCode' => '99', 'Message' => 'Order is not eligible for remote VNPay IPN']);
+        }
+        $isOrderSandbox = VnPayService::isRemoteSandboxOrder($order);
+        if ($isOrderSandbox && (!VnPayService::isSandboxUrl() || !VnPayService::isSandboxEnabled())) {
+            $this->emitVnpayIpnJson(['RspCode' => '99', 'Message' => 'VNPay Sandbox is disabled']);
+        }
+        if (!$isOrderSandbox && VnPayService::isSandboxUrl()) {
+            $this->emitVnpayIpnJson(['RspCode' => '99', 'Message' => 'Sandbox callback cannot settle a live order']);
         }
         if ($verify['amount'] === null || (int) $verify['amount'] !== (int) $order['total_amount']) {
             $this->emitVnpayIpnJson(['RspCode' => '04', 'Message' => 'Invalid amount']);
@@ -1026,15 +1133,13 @@ class OrderController extends Controller
             if ($txNo === '' || $txNo === '0') {
                 $this->emitVnpayIpnJson(['RspCode' => '99', 'Message' => 'Missing valid VNPay transaction number']);
             }
-            $gateway = !empty($verify['is_local_sandbox'])
-                ? 'vnpay_local_sandbox'
-                : VnPayService::ipnGatewayName();
+            $gateway = $isOrderSandbox ? 'vnpay_sandbox_ipn' : 'vnpay_ipn';
             $paid = $orderModel->markOrderPaid((int) $order['id'], [
                 'gateway' => $gateway,
                 'order_code' => (string) ($verify['order_code'] ?? ''),
                 'external_tx_id' => $txNo,
                 'amount' => $verify['amount'],
-                'description' => (!empty($verify['is_sandbox']) ? 'VNPay Sandbox IPN ' : 'VNPay IPN ') . $order['order_code'],
+                'description' => ($isOrderSandbox ? 'VNPay Sandbox IPN ' : 'VNPay IPN ') . $order['order_code'],
                 'raw_payload' => json_encode($_GET, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ]);
             if (empty($paid['ok'])) {

@@ -684,19 +684,24 @@ class OrderModel extends Model
         if ($payMethod === 'vietqr' && !VietQrBankService::isReady()) {
             return ['ok' => false, 'code' => 503, 'message' => 'Chuyển khoản VietQR tạm chưa khả dụng. Vui lòng chọn thanh toán khi nhận hàng.'];
         }
-        if ($payMethod === 'ewallet') {
-            $actorUser = null;
-            if ($userId !== null && $userId > 0) {
-                $uStmt = $this->db->prepare('SELECT id, email, role FROM users WHERE id = ? LIMIT 1');
-                $uStmt->execute([$userId]);
-                $uRow = $uStmt->fetch();
-                if (is_array($uRow)) {
-                    $actorUser = $uRow;
-                }
+        $actorUser = null;
+        if ($userId !== null && $userId > 0) {
+            $uStmt = $this->db->prepare('SELECT id, email, role FROM users WHERE id = ? LIMIT 1');
+            $uStmt->execute([$userId]);
+            $uRow = $uStmt->fetch();
+            if (is_array($uRow)) {
+                $actorUser = $uRow;
             }
+        }
+        if (is_array($actorUser) && strtolower(trim((string) ($actorUser['role'] ?? ''))) === 'staff') {
+            return ['ok' => false, 'code' => 403, 'message' => 'Tài khoản Nhân viên không được phép đặt mua đơn hàng.'];
+        }
+        $storedEwalletProvider = null;
+        if ($payMethod === 'ewallet') {
             if (!VnPayService::isCheckoutReady($this->db, $actorUser)) {
                 return ['ok' => false, 'code' => 503, 'message' => 'Cổng VNPay tạm chưa khả dụng. Vui lòng chọn thanh toán khi nhận hàng.'];
             }
+            $storedEwalletProvider = VnPayService::resolveOrderProvider($this->db);
         }
 
         if (mb_strlen($customerName, 'UTF-8') < 2) {
@@ -806,10 +811,14 @@ class OrderModel extends Model
             }
             $finalTotal = max(0, $verifiedSubtotal - $disc['discount_product'] + max(0, $shippingFee - $disc['discount_shipping']));
 
+            if ($payMethod === 'ewallet' && $finalTotal < VnPayService::MIN_AMOUNT_VND) {
+                throw new InvalidArgumentException('Cổng thanh toán VNPay yêu cầu giá trị thanh toán tối thiểu ' . App::formatCurrency(VnPayService::MIN_AMOUNT_VND) . '. Vui lòng tăng số lượng hoặc chọn COD.');
+            }
+
             // Đa hình PaymentMethodInterface
             $paymentStrategy = match ($payMethod) {
                 'vietqr' => new VietQrPayment(),
-                'ewallet' => new EWalletPayment($ewalletProvider),
+                'ewallet' => new EWalletPayment((string) ($storedEwalletProvider ?? $ewalletProvider)),
                 default => new CodPayment(),
             };
             $paymentResult = $paymentStrategy->pay($orderCode, $finalTotal);
@@ -835,7 +844,7 @@ class OrderModel extends Model
                 $shipCheck['method_name'],
                 $shippingFee,
                 $paymentStrategy->getMethodCode(),
-                $payMethod === 'ewallet' ? $ewalletProvider : null,
+                $payMethod === 'ewallet' ? ($storedEwalletProvider ?? $ewalletProvider) : null,
                 $paymentResult['payment_status'],
                 isset($disc['details']['product']) ? $disc['details']['product']['code'] : null,
                 isset($disc['details']['shipping']) ? $disc['details']['shipping']['code'] : null,
@@ -1236,6 +1245,10 @@ class OrderModel extends Model
                 $this->db->rollBack();
                 return ['ok' => false, 'message' => 'Không thể chuyển trạng thái đơn hàng ngược bước hoặc bỏ qua quy trình 4 bước.'];
             }
+            if ($newStatus !== 'cancelled' && class_exists('VnPayService') && VnPayService::isSandboxOrder($order)) {
+                $this->db->rollBack();
+                return ['ok' => false, 'message' => 'Đơn hàng VNPay Sandbox (thử nghiệm) không được phép đưa vào quy trình chuẩn bị hoặc giao hàng thực tế; chỉ được phép hủy để hoàn kho.'];
+            }
 
             if ($newStatus === 'cancelled' && $currentStatus !== 'cancelled') {
                 $actorRole = strtolower(trim((string) ($actor['role'] ?? '')));
@@ -1424,7 +1437,8 @@ class OrderModel extends Model
             if (in_array($gateway, $demoGateways, true) && (!class_exists('App') || !App::isLocalDemoMode($this->db))) {
                 return ['ok' => false, 'message' => 'Cổng thanh toán mô phỏng bị vô hiệu hóa ngoài môi trường Demo cục bộ được bật chủ động.'];
             }
-            if (in_array($gateway, $remoteSandboxGateways, true) && (!class_exists('VnPayService') || !VnPayService::isConfigured() || !VnPayService::isSandboxUrl())) {
+            if (in_array($gateway, $remoteSandboxGateways, true)
+                && (!class_exists('VnPayService') || !VnPayService::isConfigured() || !VnPayService::isSandboxUrl() || !VnPayService::isSandboxEnabled())) {
                 return ['ok' => false, 'message' => 'Cổng VNPay Sandbox chưa được kích hoạt hợp lệ.'];
             }
 
@@ -1490,11 +1504,16 @@ class OrderModel extends Model
                 }
 
                 if ($isVnpayGateway) {
-                    if ($orderMethod !== 'ewallet' || $orderProvider !== 'vnpay') {
+                    $expectedProvider = match ($gateway) {
+                        'vnpay_local_sandbox' => 'vnpay_local_sandbox',
+                        'vnpay_sandbox', 'vnpay_sandbox_ipn' => 'vnpay_sandbox',
+                        default => 'vnpay',
+                    };
+                    if ($orderMethod !== 'ewallet' || $orderProvider !== $expectedProvider) {
                         if ($startedTx) {
                             $this->db->rollBack();
                         }
-                        return ['ok' => false, 'message' => 'Đơn hàng ví điện tử chưa gắn cổng VNPay hợp lệ.'];
+                        return ['ok' => false, 'message' => 'Đơn hàng ví điện tử không khớp chế độ cổng VNPay (Sandbox/Live) của giao dịch.'];
                     }
                     if ($txAmount !== $orderTotal) {
                         if ($startedTx) {

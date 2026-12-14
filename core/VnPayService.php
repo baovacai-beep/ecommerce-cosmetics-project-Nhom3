@@ -8,6 +8,12 @@ declare(strict_types=1);
  */
 class VnPayService
 {
+    public const MIN_AMOUNT_VND = 5000;
+    public const MAX_AMOUNT_VND = 1000000000;
+    public const PROVIDER_LIVE = 'VNPAY';
+    public const PROVIDER_SANDBOX = 'VNPAY_SANDBOX';
+    public const PROVIDER_LOCAL_SANDBOX = 'VNPAY_LOCAL_SANDBOX';
+
     private const DEFAULT_SANDBOX_URL = 'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html';
     private const ALLOWED_SANDBOX_HOSTS = ['sandbox.vnpaytest.vn', 'sandbox.vnpayment.vn'];
     private const ALLOWED_LIVE_HOSTS = ['pay.vnpay.vn', 'pay.vnpayment.vn'];
@@ -76,14 +82,76 @@ class VnPayService
         return self::isSandboxUrl() ? 'vnpay_sandbox_ipn' : 'vnpay_ipn';
     }
 
+    public static function resolveOrderProvider(?PDO $pdo = null): string
+    {
+        if (self::isConfigured()) {
+            return self::isSandboxUrl() ? self::PROVIDER_SANDBOX : self::PROVIDER_LIVE;
+        }
+        if (self::isLocalSandboxAllowed($pdo)) {
+            return self::PROVIDER_LOCAL_SANDBOX;
+        }
+        return self::PROVIDER_LIVE;
+    }
+
+    public static function isVnPayOrder(array $order): bool
+    {
+        $provider = strtoupper(trim((string) ($order['ewallet_provider'] ?? '')));
+        return (string) ($order['payment_method'] ?? '') === 'ewallet'
+            && in_array($provider, [self::PROVIDER_LIVE, self::PROVIDER_SANDBOX, self::PROVIDER_LOCAL_SANDBOX], true);
+    }
+
+    public static function isSandboxOrder(array $order): bool
+    {
+        $provider = strtoupper(trim((string) ($order['ewallet_provider'] ?? '')));
+        if ((string) ($order['payment_method'] ?? '') === 'ewallet'
+            && in_array($provider, [self::PROVIDER_SANDBOX, self::PROVIDER_LOCAL_SANDBOX], true)) {
+            return true;
+        }
+        $txs = $order['payment_transactions'] ?? [];
+        if (is_array($txs)) {
+            foreach ($txs as $tx) {
+                $gw = strtolower(trim((string) ($tx['gateway'] ?? '')));
+                if (in_array($gw, ['vnpay_sandbox', 'vnpay_sandbox_ipn', 'vnpay_local_sandbox'], true)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public static function isLocalSandboxOrder(array $order): bool
+    {
+        return (string) ($order['payment_method'] ?? '') === 'ewallet'
+            && strtoupper(trim((string) ($order['ewallet_provider'] ?? ''))) === self::PROVIDER_LOCAL_SANDBOX;
+    }
+
+    public static function isRemoteSandboxOrder(array $order): bool
+    {
+        return (string) ($order['payment_method'] ?? '') === 'ewallet'
+            && strtoupper(trim((string) ($order['ewallet_provider'] ?? ''))) === self::PROVIDER_SANDBOX;
+    }
+
+    /**
+     * Ma trận RBAC C05 cho VNPay Sandbox:
+     * - Staff: KHÔNG được checkout, tạo đơn hoặc retry thanh toán.
+     * - Guest: KHÔNG được dùng VNPay Sandbox.
+     * - Admin: được dùng trong phạm vi QA/demo khi VNPAY_SANDBOX_ENABLED=1.
+     * - Customer: CHỈ được dùng khi email nằm trong VNPAY_SANDBOX_ALLOWED_EMAILS.
+     */
     public static function isUserAllowedForSandbox(?array $user): bool
     {
         if (!self::isSandboxEnabled() || !is_array($user)) {
             return false;
         }
         $role = strtolower(trim((string) ($user['role'] ?? '')));
-        if (in_array($role, ['admin', 'staff'], true)) {
+        if ($role === 'staff') {
+            return false;
+        }
+        if ($role === 'admin') {
             return true;
+        }
+        if ($role !== 'customer') {
+            return false;
         }
         $email = strtolower(trim((string) ($user['email'] ?? '')));
         if ($email === '') {
@@ -113,6 +181,9 @@ class VnPayService
         if (!self::isConfigured()) {
             return null;
         }
+        if (is_array($user) && strtolower(trim((string) ($user['role'] ?? ''))) === 'staff') {
+            return null;
+        }
         if (self::isSandboxUrl() && !self::isUserAllowedForSandbox($user)) {
             return null;
         }
@@ -122,13 +193,15 @@ class VnPayService
 
     public static function isCheckoutReady(?PDO $pdo = null, ?array $user = null): bool
     {
+        if (is_array($user) && strtolower(trim((string) ($user['role'] ?? ''))) === 'staff') {
+            return false;
+        }
         return self::paymentReturnUrl($user) !== null || self::isLocalSandboxAllowed($pdo);
     }
 
     public static function canRetryOrder(array $order): bool
     {
-        return (string) ($order['payment_method'] ?? '') === 'ewallet'
-            && strtoupper(trim((string) ($order['ewallet_provider'] ?? ''))) === 'VNPAY'
+        return self::isVnPayOrder($order)
             && (string) ($order['status'] ?? '') !== 'cancelled'
             && (string) ($order['payment_status'] ?? '') === 'pending_verify';
     }
@@ -171,10 +244,13 @@ class VnPayService
         if (!self::isConfigured()) {
             return '';
         }
+        if ($amount < self::MIN_AMOUNT_VND || $amount > self::MAX_AMOUNT_VND) {
+            return '';
+        }
         $cfg = self::getConfig();
 
         $cleanRef = preg_replace('/[^A-Z0-9-]/', '', strtoupper($orderCode)) ?: 'BMORDER';
-        $safeAmount = max(1000, $amount) * 100;
+        $safeAmount = $amount * 100;
         $now = time();
 
         $params = [

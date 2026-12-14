@@ -198,12 +198,13 @@ check(VnPayService::isLocalSandboxAllowed($db) && VnPayService::isCheckoutReady(
 check(($orderModel->addItemToCart(null, 1, 0, 1)['ok'] ?? false) === true, 'local demo fixture cart');
 $demoOrder = $orderModel->placeOrder($input + ['payment_method' => 'ewallet', 'ewallet_provider' => 'VNPAY'], null);
 check(($demoOrder['ok'] ?? false) === true && ($demoOrder['payment']['payment_status'] ?? '') === 'pending_verify', 'local demo order retained');
-$demoParams = VnPayService::buildSignedLocalReturnParams('BM-FIXTURE', 1000);
+$demoParams = VnPayService::buildSignedLocalReturnParams('BM-FIXTURE', 5000);
 check((VnPayService::verifyReturnParams($demoParams, $db)['valid_sig'] ?? false) === true, 'local sandbox signature retained');
 $controller = new FixtureOrderController($orderModel);
 $_GET = ['code' => $demoOrder['order_code']];
 $controller->vnpaySandbox();
-check($controller->viewName === 'pages/vnpay-sandbox', 'eligible order reaches isolated local sandbox');
+check($controller->viewName === 'pages/vnpay-sandbox'
+    && str_contains((string) ($controller->viewData['successUrl'] ?? ''), 'a=vnpayLocalComplete'), 'eligible order reaches isolated local sandbox');
 
 fixtureEnv([
     'APP_ENV' => 'production', 'APP_URL' => 'https://bakemate.example', 'BAKEMATE_LOCAL_DEMO' => '0',
@@ -213,12 +214,19 @@ fixtureEnv([
 ]);
 $controller->orderSuccess();
 check(($controller->viewData['vnpayRetryEligible'] ?? false) === true
-    && ($controller->viewData['vnpayRetryUrl'] ?? 'unexpected') === '', 'guest viewer has no VNPay Sandbox retry link');
+    && ($controller->viewData['vnpayRetryUrl'] ?? 'unexpected') === '', 'local sandbox order stays isolated on production');
 
 fixtureEnv(['VNPAY_URL' => 'https://pay.vnpay.vn/paymentv2/vpcpay.html']);
 $controller->orderSuccess();
+check(($controller->viewData['vnpayRetryUrl'] ?? 'unexpected') === '', 'local sandbox order never receives live pay.vnpay.vn retry link');
+
+check(($orderModel->addItemToCart(null, 1, 0, 1)['ok'] ?? false) === true, 'live VNPay fixture cart');
+$liveOrder = $orderModel->placeOrder($input + ['payment_method' => 'ewallet', 'ewallet_provider' => 'VNPAY'], null);
+check(($liveOrder['ok'] ?? false) === true, 'live VNPay fixture order created');
+$_GET = ['code' => $liveOrder['order_code']];
+$controller->orderSuccess();
 check(($controller->viewData['vnpayRetryEligible'] ?? false) === true
-    && str_starts_with((string) ($controller->viewData['vnpayRetryUrl'] ?? ''), 'https://pay.vnpay.vn/'), 'eligible pending order has HTTPS live retry link');
+    && str_starts_with((string) ($controller->viewData['vnpayRetryUrl'] ?? ''), 'https://pay.vnpay.vn/'), 'eligible pending live order has HTTPS live retry link');
 
 fixtureEnv(['APP_URL' => 'http://bakemate.example']);
 $beforeRetry = snapshot($db);
@@ -232,7 +240,7 @@ $controller->orderSuccess();
 check(($controller->viewData['vnpayRetryEligible'] ?? false) === true
     && ($controller->viewData['vnpayRetryUrl'] ?? 'unexpected') === '', 'non-HTTPS callback hides retry link');
 
-$db->prepare("UPDATE orders SET status = 'cancelled' WHERE order_code = ?")->execute([$demoOrder['order_code']]);
+$db->prepare("UPDATE orders SET status = 'cancelled' WHERE order_code = ?")->execute([$liveOrder['order_code']]);
 try {
     $controller->vnpaySandbox();
     throw new RuntimeException('FAIL: cancelled order retry accepted');

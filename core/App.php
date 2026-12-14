@@ -32,6 +32,7 @@ class App
         'casso-webhook' => ['order', 'cassoWebhook'],
         'sepay-webhook' => ['order', 'sepayWebhook'],
         'vnpay-sandbox' => ['order', 'vnpaySandbox'],
+        'vnpay-local-complete' => ['order', 'vnpayLocalComplete'],
         'vnpay-return' => ['order', 'vnpayReturn'],
         'vnpay-ipn' => ['order', 'vnpayIpn'],
         'login' => ['auth', 'login'],

@@ -70,7 +70,10 @@ $curQuery = (string) ($searchQuery ?? '');
       <?php foreach ($orders as $ord):
         $st = (string) ($ord['status'] ?? 'pending');
         $pmKey = strtolower((string) ($ord['payment_method'] ?? 'cod'));
-        $pmLabel = $paymentLabelsMap[$pmKey] ?? strtoupper($pmKey);
+        $isOrderVnpaySandbox = class_exists('VnPayService') && VnPayService::isSandboxOrder($ord);
+        $pmLabel = $isOrderVnpaySandbox
+          ? 'VNPay Sandbox (Thử nghiệm – không tiền thật)'
+          : ($paymentLabelsMap[$pmKey] ?? strtoupper($pmKey));
         $activeIdx = $stepsMap[$st] ?? 0;
         $pillStyle = $st === 'cancelled'
           ? 'background-color:#fee2e2;color:#b91c1c;'
