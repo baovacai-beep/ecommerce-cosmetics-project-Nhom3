@@ -635,8 +635,37 @@ class OrderModel extends Model
         ];
     }
 
+    private function normalizeCartSnapshotRow(array $row): array
+    {
+        return [
+            'id' => (int) ($row['id'] ?? 0),
+            'product_id' => (int) ($row['product_id'] ?? 0),
+            'option_index' => (int) ($row['option_index'] ?? 0),
+            'quantity' => (int) ($row['quantity'] ?? 0),
+            'recipe_group_id' => $this->normalizeGroup($row['recipe_group_id'] ?? ''),
+        ];
+    }
+
     public function placeOrder(array $input, ?int $userId): array
     {
+        // Chụp snapshot chính xác các dòng giỏ hàng được chọn trước transaction để đối chiếu sau khi khóa
+        $expectedCartSnapshot = [];
+        if ($userId !== null && $userId > 0) {
+            $snapStmt = $this->db->prepare(
+                "SELECT id, product_id, option_index, quantity, COALESCE(recipe_group_id, '') AS recipe_group_id
+                 FROM cart_items
+                 WHERE user_id = ? AND is_selected = 1
+                 ORDER BY id ASC"
+            );
+            $snapStmt->execute([$userId]);
+            foreach ($snapStmt->fetchAll() as $sr) {
+                $expectedCartSnapshot[] = $this->normalizeCartSnapshotRow($sr);
+            }
+            if (empty($expectedCartSnapshot)) {
+                return ['ok' => false, 'code' => 400, 'message' => 'Vui lòng tick chọn ít nhất 1 sản phẩm trong giỏ hàng trước khi đặt hàng.'];
+            }
+        }
+
         $summary = $this->getCartSummary($userId, true);
         if (empty($summary['items'])) {
             return ['ok' => false, 'code' => 400, 'message' => 'Vui lòng tick chọn ít nhất 1 sản phẩm trong giỏ hàng trước khi đặt hàng.'];
@@ -743,21 +772,27 @@ class OrderModel extends Model
                     throw new DomainException('Giỏ hàng của bạn vừa được xử lý ở một yêu cầu khác hoặc không còn sản phẩm được chọn. Vui lòng kiểm tra mục Đơn hàng của tôi trước khi đặt lại.');
                 }
 
+                $lockedCartSnapshot = [];
                 $itemsToOrder = [];
                 foreach ($lockedCartRows as $cr) {
-                    $cid = (int) ($cr['id'] ?? 0);
-                    $qty = (int) ($cr['quantity'] ?? 0);
-                    if ($cid <= 0 || $qty <= 0) {
+                    $normRow = $this->normalizeCartSnapshotRow($cr);
+                    if ($normRow['id'] <= 0 || $normRow['quantity'] <= 0) {
                         throw new DomainException('Dữ liệu giỏ hàng không hợp lệ. Vui lòng tải lại giỏ hàng và thử lại.');
                     }
-                    $lockedCartIds[] = $cid;
+                    $lockedCartSnapshot[] = $normRow;
+                    $lockedCartIds[] = $normRow['id'];
                     $itemsToOrder[] = [
-                        'product_id' => (int) ($cr['product_id'] ?? 0),
-                        'option_index' => (int) ($cr['option_index'] ?? 0),
-                        'quantity' => $qty,
-                        'recipe_group_id' => $this->normalizeGroup($cr['recipe_group_id'] ?? ''),
+                        'product_id' => $normRow['product_id'],
+                        'option_index' => $normRow['option_index'],
+                        'quantity' => $normRow['quantity'],
+                        'recipe_group_id' => $normRow['recipe_group_id'],
                         'name' => '',
                     ];
+                }
+
+                // Đối chiếu đầy đủ tập dòng (ID, sản phẩm, biến thể, combo, số lượng) giữa snapshot trước transaction và dữ liệu sau khi khóa
+                if ($lockedCartSnapshot !== $expectedCartSnapshot) {
+                    throw new DomainException('Giỏ hàng của bạn vừa thay đổi trong lúc đặt hàng (thêm/xóa sản phẩm, thay đổi số lượng hoặc lựa chọn). Vui lòng tải lại giỏ hàng và kiểm tra lại trước khi xác nhận.');
                 }
             } else {
                 $itemsToOrder = $summary['items'];

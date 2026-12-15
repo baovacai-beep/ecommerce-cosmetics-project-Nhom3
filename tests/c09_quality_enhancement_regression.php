@@ -26,12 +26,13 @@ require_once $root . '/models/OrderModel.php';
 require_once $root . '/models/ContentModel.php';
 
 // Chế độ worker cho bài test đa tiến trình MariaDB (được spawn bởi chính script này)
-if (isset($argv[1]) && in_array($argv[1], ['--worker-place', '--worker-cancel'], true)) {
+if (isset($argv[1]) && in_array($argv[1], ['--worker-place', '--worker-cancel', '--worker-save-coupon'], true)) {
     $mode = $argv[1];
     $dbName = (string) ($argv[2] ?? '');
     $barrierFile = (string) ($argv[3] ?? '');
     $arg4 = (int) ($argv[4] ?? 0);
     $arg5 = (string) ($argv[5] ?? '');
+    $arg6 = (string) ($argv[6] ?? '');
 
     $pdo = new PDO(
         "mysql:host=127.0.0.1;port=3306;dbname={$dbName};charset=utf8mb4",
@@ -43,16 +44,21 @@ if (isset($argv[1]) && in_array($argv[1], ['--worker-place', '--worker-cancel'],
             PDO::ATTR_EMULATE_PREPARES => false,
         ]
     );
-    $orderModel = new OrderModel($pdo);
 
     // Chờ đến khi file barrier xuất hiện để cả 2 tiến trình lao vào transaction cùng thời điểm
-    $deadline = microtime(true) + 10.0;
-    while (!is_file($barrierFile) && microtime(true) < $deadline) {
-        usleep(5000);
+    if ($barrierFile !== '' && $barrierFile !== '-') {
+        $deadline = microtime(true) + 10.0;
+        while (!is_file($barrierFile) && microtime(true) < $deadline) {
+            usleep(5000);
+        }
     }
 
     if ($mode === '--worker-place') {
+        $orderModel = new OrderModel($pdo);
         $_SESSION = [];
+        if ($arg6 !== '') {
+            $_SESSION['bakemate_coupons'] = ['product' => $arg6, 'shipping' => null];
+        }
         $res = $orderModel->placeOrder([
             'customer_name' => 'QA Concurrent',
             'customer_phone' => '0901234567',
@@ -71,12 +77,21 @@ if (isset($argv[1]) && in_array($argv[1], ['--worker-place', '--worker-cancel'],
     }
 
     if ($mode === '--worker-cancel') {
+        $orderModel = new OrderModel($pdo);
         $res = $orderModel->updateOrderStatus(
             $arg4,
             'cancelled',
             ['id' => 1, 'name' => 'QA Admin', 'role' => 'admin'],
             'Concurrent cancel ' . $arg5
         );
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        exit(0);
+    }
+
+    if ($mode === '--worker-save-coupon') {
+        $contentModel = new ContentModel($pdo);
+        $payload = json_decode(base64_decode($arg5, true) ?: '{}', true);
+        $res = $contentModel->saveCoupon(is_array($payload) ? $payload : []);
         echo json_encode($res, JSON_UNESCAPED_UNICODE);
         exit(0);
     }
@@ -467,13 +482,53 @@ function runCoreModelSuite(PDO $db, string $driverLabel): void
         'description' => 'Mô tả mới hợp lệ',
     ]);
 
+    // Chặn tạo voucher mới bằng mã cũ đang có trong lịch sử orders (GHOSTCODE99)
+    $recreateHistoricalBlocked = $contentModel->saveCoupon([
+        'id' => 0,
+        'code' => 'GHOSTCODE99',
+        'discount_scope' => 'product',
+        'discount_type' => 'fixed',
+        'discount_value' => 5000,
+        'min_subtotal' => 0,
+        'usage_limit' => 10,
+        'is_active' => 1,
+        'description' => 'Try reuse deleted historical code',
+    ]);
+    // Tạo 1 voucher chưa dùng (FRESHUNUSED) rồi thử đổi mã sang mã lịch sử GHOSTCODE99 -> phải bị chặn
+    $freshCreated = $contentModel->saveCoupon([
+        'id' => 0,
+        'code' => 'FRESHUNUSED',
+        'discount_scope' => 'product',
+        'discount_type' => 'fixed',
+        'discount_value' => 5000,
+        'min_subtotal' => 0,
+        'usage_limit' => 10,
+        'is_active' => 1,
+        'description' => 'Unused fresh coupon',
+    ]);
+    $freshId = (int) $db->query("SELECT id FROM coupons WHERE code = 'FRESHUNUSED'")->fetchColumn();
+    $renameToHistoricalBlocked = $contentModel->saveCoupon([
+        'id' => $freshId,
+        'code' => 'GHOSTCODE99',
+        'discount_scope' => 'product',
+        'discount_type' => 'fixed',
+        'discount_value' => 5000,
+        'min_subtotal' => 0,
+        'usage_limit' => 10,
+        'is_active' => 1,
+        'description' => 'Try rename unused to historical code',
+    ]);
+
     assertCheck(
         $expUsedAfter === 0 && $expActiveAfter === 0
         && !empty($resDelV['ok']) && $otherCouponUsed === 2
         && empty($renameBlocked['ok'])
         && empty($scopeChangeBlocked['ok'])
-        && !empty($editDescAllowed['ok']),
-        "[{$driverLabel}] BE-02 inactive/expired/deleted voucher safety + saveCoupon rename/scope guard"
+        && !empty($editDescAllowed['ok'])
+        && empty($recreateHistoricalBlocked['ok'])
+        && !empty($freshCreated['ok'])
+        && empty($renameToHistoricalBlocked['ok']),
+        "[{$driverLabel}] BE-02 inactive/expired/deleted voucher safety + saveCoupon rename/scope/historical-code reuse guard"
     );
 }
 
@@ -677,23 +732,190 @@ if ($mariaRoot === null) {
         $mariaDb->exec("UPDATE users SET role = 'staff' WHERE id = 4");
         runCoreModelSuite($mariaDb, 'MariaDB');
 
-        // T4: Cart modified between requests (Order 1 consumes cart, new cart added for Order 2, exact rows consumed)
+        // T4b: Synchronized multi-process Cart Snapshot Consistency (Request A reads snapshot, Request B mutates cart before A acquires FOR UPDATE lock)
+        $runSnapshotDriftCase = static function (string $caseName, callable $mutateFn) use ($tmpDbName, $phpBin, $mariaDb): array {
+            $mariaDb->exec("DELETE FROM cart_items WHERE user_id = 901");
+            $mariaDb->exec("DELETE FROM orders WHERE user_id = 901");
+            $mariaDb->exec("UPDATE product_variants SET stock_qty = 20 WHERE product_id = 1 AND option_index = 0");
+            $mariaDb->exec("UPDATE product_variants SET stock_qty = 15 WHERE product_id = 2 AND option_index = 0");
+            $mariaDb->exec("UPDATE coupons SET used_count = 0 WHERE code = 'CHAOBANMOI'");
+            $mariaDb->exec("INSERT INTO cart_items (user_id, product_id, option_index, quantity, recipe_group_id, is_selected) VALUES (901, 1, 0, 1, NULL, 1)");
+
+            // Kết nối B giữ khóa FOR UPDATE trên cart_items của user 901 để chặn A ngay sau bước A đọc snapshot trước transaction
+            $pdoB = new PDO(
+                "mysql:host=127.0.0.1;port=3306;dbname={$tmpDbName};charset=utf8mb4",
+                'root',
+                '',
+                [
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                    PDO::ATTR_EMULATE_PREPARES => false,
+                ]
+            );
+            $pdoB->beginTransaction();
+            $pdoB->query("SELECT id FROM cart_items WHERE user_id = 901 FOR UPDATE")->fetchAll();
+
+            // Spawn Request A (không cần barrier, lao thẳng vào placeOrder với CHAOBANMOI)
+            $cmdA = sprintf('"%s" "%s" --worker-place "%s" "-" 901 SNAP_%s CHAOBANMOI', $phpBin, __FILE__, $tmpDbName, $caseName);
+            $procA = proc_open($cmdA, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipesA);
+            fclose($pipesA[0]);
+
+            // Chờ chắc chắn Request A đã đọc snapshot không khóa và đang đứng chờ khóa FOR UPDATE trên cart_items (loại trừ chính kết nối quan sát)
+            $waitStart = microtime(true);
+            $sawLockWait = false;
+            while ((microtime(true) - $waitStart) < 5.0) {
+                $pl = $mariaDb->query(
+                    "SELECT COUNT(*) FROM information_schema.PROCESSLIST
+                     WHERE DB = " . $mariaDb->quote($tmpDbName) . "
+                       AND ID <> CONNECTION_ID()
+                       AND INFO LIKE 'SELECT id, product_id, option_index%FOR UPDATE%'"
+                )->fetchColumn();
+                if ((int) $pl > 0) {
+                    $sawLockWait = true;
+                    break;
+                }
+                usleep(25000);
+            }
+            if (!$sawLockWait) {
+                usleep(500000);
+            }
+
+            // Request B thay đổi giỏ hàng rồi commit -> Request A tỉnh dậy lấy khóa và phát hiện lệch snapshot
+            $mutateFn($pdoB);
+            $pdoB->commit();
+
+            $stdoutA = stream_get_contents($pipesA[1]);
+            $stderrA = stream_get_contents($pipesA[2]);
+            fclose($pipesA[1]);
+            fclose($pipesA[2]);
+            proc_close($procA);
+            $resA = json_decode(trim((string) $stdoutA), true) ?: ['ok' => false, 'raw' => $stdoutA, 'err' => $stderrA];
+
+            return [
+                'resA' => $resA,
+                'sawLockWait' => $sawLockWait,
+                'orders' => (int) $mariaDb->query('SELECT COUNT(*) FROM orders WHERE user_id = 901')->fetchColumn(),
+                'stock1' => (int) $mariaDb->query('SELECT stock_qty FROM product_variants WHERE product_id = 1 AND option_index = 0')->fetchColumn(),
+                'stock2' => (int) $mariaDb->query('SELECT stock_qty FROM product_variants WHERE product_id = 2 AND option_index = 0')->fetchColumn(),
+                'voucherUsed' => (int) $mariaDb->query("SELECT used_count FROM coupons WHERE code = 'CHAOBANMOI'")->fetchColumn(),
+                'cartRows' => $mariaDb->query('SELECT product_id, quantity, is_selected FROM cart_items WHERE user_id = 901 ORDER BY id ASC')->fetchAll(),
+            ];
+        };
+
+        $snapAdd = $runSnapshotDriftCase('ADD', static function (PDO $pdoB): void {
+            $pdoB->exec("INSERT INTO cart_items (user_id, product_id, option_index, quantity, recipe_group_id, is_selected) VALUES (901, 2, 0, 1, NULL, 1)");
+        });
+        assertCheck(
+            empty($snapAdd['resA']['ok']) && (int) ($snapAdd['resA']['code'] ?? 0) === 409
+            && $snapAdd['orders'] === 0 && $snapAdd['stock1'] === 20 && $snapAdd['stock2'] === 15
+            && $snapAdd['voucherUsed'] === 0 && count($snapAdd['cartRows']) === 2,
+            '[MariaDB] BE-01 snapshot race (B adds item before A locks): A rejected 409, 0 order/stock/voucher, cart preserved',
+            'lockWait=' . ($snapAdd['sawLockWait'] ? 'yes' : 'fallback') . ', code=' . (int) ($snapAdd['resA']['code'] ?? 0)
+        );
+
+        $snapQty = $runSnapshotDriftCase('QTY', static function (PDO $pdoB): void {
+            $pdoB->exec("UPDATE cart_items SET quantity = 3 WHERE user_id = 901 AND product_id = 1");
+        });
+        assertCheck(
+            empty($snapQty['resA']['ok']) && (int) ($snapQty['resA']['code'] ?? 0) === 409
+            && $snapQty['orders'] === 0 && $snapQty['stock1'] === 20 && $snapQty['voucherUsed'] === 0
+            && count($snapQty['cartRows']) === 1 && (int) $snapQty['cartRows'][0]['quantity'] === 3,
+            '[MariaDB] BE-01 snapshot race (B changes qty 1->3 before A locks): A rejected 409, qty=3 preserved',
+            'lockWait=' . ($snapQty['sawLockWait'] ? 'yes' : 'fallback') . ', code=' . (int) ($snapQty['resA']['code'] ?? 0)
+        );
+
+        $snapSel = $runSnapshotDriftCase('SEL', static function (PDO $pdoB): void {
+            $pdoB->exec("UPDATE cart_items SET is_selected = 0 WHERE user_id = 901 AND product_id = 1");
+            $pdoB->exec("INSERT INTO cart_items (user_id, product_id, option_index, quantity, recipe_group_id, is_selected) VALUES (901, 2, 0, 1, NULL, 1)");
+        });
+        assertCheck(
+            empty($snapSel['resA']['ok']) && (int) ($snapSel['resA']['code'] ?? 0) === 409
+            && $snapSel['orders'] === 0 && $snapSel['stock1'] === 20 && $snapSel['stock2'] === 15
+            && $snapSel['voucherUsed'] === 0 && count($snapSel['cartRows']) === 2,
+            '[MariaDB] BE-01 snapshot race (B switches selection before A locks): A rejected 409, cart preserved',
+            'lockWait=' . ($snapSel['sawLockWait'] ? 'yes' : 'fallback') . ', code=' . (int) ($snapSel['resA']['code'] ?? 0)
+        );
+
+        // T5: Synchronized multi-process Admin saveCoupon vs Customer Checkout (voucher lock & usage_limit/rename guard)
+        $mariaDb->exec("DELETE FROM coupons WHERE code IN ('RACECPN', 'RACECPN2', 'RACELOCK', 'RACELOCK2')");
+        $mariaDb->exec("INSERT INTO coupons (code, discount_scope, discount_type, discount_value, min_subtotal, usage_limit, used_count, is_active, description) VALUES
+            ('RACECPN', 'product', 'fixed', 5000, 0, 5, 0, 1, 'Race coupon'),
+            ('RACELOCK', 'product', 'fixed', 5000, 0, 5, 1, 1, 'Lock wait coupon')");
+        $raceCpnId = (int) $mariaDb->query("SELECT id FROM coupons WHERE code = 'RACECPN'")->fetchColumn();
+        $raceLockId = (int) $mariaDb->query("SELECT id FROM coupons WHERE code = 'RACELOCK'")->fetchColumn();
+
+        // 5a: Simultaneous barrier race: Customer checkout using RACECPN vs Admin renaming RACECPN -> RACECPN2 (never split-brain)
         $mariaDb->exec("DELETE FROM cart_items WHERE user_id = 901");
         $mariaDb->exec("DELETE FROM orders WHERE user_id = 901");
         $mariaDb->exec("UPDATE product_variants SET stock_qty = 20 WHERE product_id = 1 AND option_index = 0");
         $mariaDb->exec("INSERT INTO cart_items (user_id, product_id, option_index, quantity, recipe_group_id, is_selected) VALUES (901, 1, 0, 1, NULL, 1)");
-        $resSeq1 = $mOrderModel->placeOrder(buildOrderPayload(['shipping_method' => 'pickup']), 901);
-        $mariaDb->exec("INSERT INTO cart_items (user_id, product_id, option_index, quantity, recipe_group_id, is_selected) VALUES (901, 1, 0, 2, NULL, 1)");
-        $resSeq2 = $mOrderModel->placeOrder(buildOrderPayload(['shipping_method' => 'pickup']), 901);
-        $ordSeq1 = $resSeq1['ok'] ? $mOrderModel->getOrderByCode((string) $resSeq1['order_code']) : null;
-        $ordSeq2 = $resSeq2['ok'] ? $mOrderModel->getOrderByCode((string) $resSeq2['order_code']) : null;
-        $stockAfterSeq = (int) $mariaDb->query('SELECT stock_qty FROM product_variants WHERE product_id = 1 AND option_index = 0')->fetchColumn();
+        $adminRenamePayloadB64 = base64_encode(json_encode([
+            'id' => $raceCpnId,
+            'code' => 'RACECPN2',
+            'discount_scope' => 'shipping',
+            'discount_type' => 'fixed',
+            'discount_value' => 5000,
+            'min_subtotal' => 0,
+            'usage_limit' => 5,
+            'is_active' => 1,
+            'description' => 'Concurrent rename',
+        ], JSON_UNESCAPED_UNICODE));
+        $rCouponRace = $runParallelWorkers([
+            sprintf('"%s" "%s" --worker-place "%s" "%s" 901 CPN RACECPN', $phpBin, __FILE__, $tmpDbName, $barrier),
+            sprintf('"%s" "%s" --worker-save-coupon "%s" "%s" 0 "%s"', $phpBin, __FILE__, $tmpDbName, $barrier, $adminRenamePayloadB64),
+        ], $barrier);
+        $custWon = !empty($rCouponRace[0]['ok']);
+        $adminWon = !empty($rCouponRace[1]['ok']);
+        $raceRowAfter = $mariaDb->query("SELECT code, discount_scope, used_count FROM coupons WHERE id = {$raceCpnId}")->fetch();
+        $raceOrdersAfter = (int) $mariaDb->query("SELECT COUNT(*) FROM orders WHERE product_coupon_code = 'RACECPN'")->fetchColumn();
+        $invariantHolds = ($custWon && !$adminWon && $raceRowAfter['code'] === 'RACECPN' && $raceRowAfter['discount_scope'] === 'product' && (int) $raceRowAfter['used_count'] === 1 && $raceOrdersAfter === 1)
+            || (!$custWon && $adminWon && $raceRowAfter['code'] === 'RACECPN2' && (int) $raceRowAfter['used_count'] === 0 && $raceOrdersAfter === 0);
         assertCheck(
-            !empty($resSeq1['ok']) && !empty($resSeq2['ok'])
-            && (int) ($ordSeq1['items'][0]['quantity'] ?? 0) === 1
-            && (int) ($ordSeq2['items'][0]['quantity'] ?? 0) === 2
-            && $stockAfterSeq === 17,
-            '[MariaDB] BE-01 sequential cart changes produce exact live quantities & stock (20->19->17)'
+            $invariantHolds,
+            '[MariaDB] BE-02 concurrent Admin saveCoupon vs Customer Checkout maintains strict mutual exclusion (no split-brain)',
+            "custWon=" . ($custWon ? '1' : '0') . ", adminWon=" . ($adminWon ? '1' : '0') . ", code={$raceRowAfter['code']}, used={$raceRowAfter['used_count']}"
+        );
+
+        // 5b: Deterministic lock-wait: Checkout increments RACELOCK used_count 1->2 while Admin tries to lower usage_limit to 1
+        $pdoLockC = new PDO("mysql:host=127.0.0.1;port=3306;dbname={$tmpDbName};charset=utf8mb4", 'root', '', [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
+        $pdoLockC->beginTransaction();
+        $pdoLockC->query("SELECT id, used_count FROM coupons WHERE id = {$raceLockId} FOR UPDATE")->fetch();
+
+        $adminLowerLimitB64 = base64_encode(json_encode([
+            'id' => $raceLockId,
+            'code' => 'RACELOCK',
+            'discount_scope' => 'product',
+            'discount_type' => 'fixed',
+            'discount_value' => 5000,
+            'min_subtotal' => 0,
+            'usage_limit' => 1,
+            'is_active' => 1,
+            'description' => 'Try lower limit below live used_count',
+        ], JSON_UNESCAPED_UNICODE));
+        $procAdmin = proc_open(
+            sprintf('"%s" "%s" --worker-save-coupon "%s" "-" 0 "%s"', $phpBin, __FILE__, $tmpDbName, $adminLowerLimitB64),
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipesAdm
+        );
+        fclose($pipesAdm[0]);
+        usleep(350000);
+        // Simulate Checkout committing used_count 1 -> 2
+        $pdoLockC->exec("UPDATE coupons SET used_count = 2 WHERE id = {$raceLockId}");
+        $pdoLockC->commit();
+
+        $admOut = stream_get_contents($pipesAdm[1]);
+        fclose($pipesAdm[1]);
+        fclose($pipesAdm[2]);
+        proc_close($procAdmin);
+        $admRes = json_decode(trim((string) $admOut), true) ?: [];
+        $lockRowAfter = $mariaDb->query("SELECT usage_limit, used_count FROM coupons WHERE id = {$raceLockId}")->fetch();
+        assertCheck(
+            empty($admRes['ok']) && (int) $lockRowAfter['usage_limit'] === 5 && (int) $lockRowAfter['used_count'] === 2,
+            '[MariaDB] BE-02 locked saveCoupon blocks lowering usage_limit below concurrently incremented used_count (1 < 2)',
+            "limit={$lockRowAfter['usage_limit']}, used={$lockRowAfter['used_count']}"
         );
     }
 }
@@ -858,6 +1080,17 @@ PHP);
                 && $httpOrderCount === 1,
                 '[HTTP] Customer COD placeOrder succeeds (200) and duplicate POST rejected with 1 order total',
                 "p1={$place1['code']}, p2={$place2['code']}, orders={$httpOrderCount}"
+            );
+
+            // HTTP 409 Conflict thực tế: khách đã có sản phẩm trong giỏ, tồn kho bị kéo về 0 ngay trước POST ajaxPlaceOrder -> HTTP 409
+            $add409 = $httpReq('POST', '/index.php?c=order&a=ajaxCartAdd', $cookieCust, ['product_id' => 1, 'option_index' => 0, 'quantity' => 1], $csrfC2);
+            $mariaDb->exec("UPDATE product_variants SET stock_qty = 0 WHERE product_id = 1 AND option_index = 0");
+            $place409 = $httpReq('POST', '/index.php?c=order&a=ajaxPlaceOrder', $cookieCust, buildOrderPayload(['customer_email' => 'cust.http@example.com', 'shipping_method' => 'pickup']), $csrfC2);
+            $httpOrderCountAfter409 = (int) $mariaDb->query("SELECT COUNT(*) FROM orders WHERE customer_email = 'cust.http@example.com'")->fetchColumn();
+            assertCheck(
+                $add409['code'] === 200 && $place409['code'] === 409 && $httpOrderCountAfter409 === 1,
+                '[HTTP] Customer ajaxPlaceOrder returns explicit HTTP 409 on conflict with 0 extra orders',
+                "httpCode={$place409['code']}, orders={$httpOrderCountAfter409}"
             );
         } else {
             noteSkip('Real HTTP endpoint check', 'Built-in PHP server failed to start on loopback');
