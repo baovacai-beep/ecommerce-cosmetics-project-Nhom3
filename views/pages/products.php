@@ -229,7 +229,7 @@ $initialPages = max(1, (int) ceil($initialTotal / $initialPerPage));
         </div>
 
         <div class="products-sort-wrap">
-          <button type="button" class="btn btn--outline-dark mobile-filter-toggle js-mobile-filter-toggle">Bộ lọc</button>
+          <button type="button" class="btn btn--outline-dark mobile-filter-toggle js-mobile-filter-toggle" aria-controls="products-sidebar" aria-expanded="false">Bộ lọc</button>
           <label class="visually-hidden" for="catalog-sort-select">Sắp xếp sản phẩm</label>
           <select id="catalog-sort-select" class="products-sort-select">
             <option value="featured" <?= ($filters['sort'] ?? '') === 'featured' ? 'selected' : '' ?>>Sắp xếp: Mặc định</option>
@@ -244,7 +244,14 @@ $initialPages = max(1, (int) ceil($initialTotal / $initialPerPage));
 
       <div class="catalog-active-chips" id="catalog-active-chips" hidden></div>
 
-      <div class="product-grid" id="catalog-product-grid">
+      <div id="catalog-filter-error" role="alert" aria-live="assertive" hidden style="margin:0 0 14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;border:1px solid #fca5a5;background:#fef2f2;color:#991b1b;font-size:13.5px;line-height:1.45;">
+          <span id="catalog-filter-error-text">Không thể tải bộ lọc sản phẩm. Bộ lọc và dữ liệu hiện tại vẫn được giữ nguyên.</span>
+          <button type="button" class="btn btn--outline-dark btn--sm" id="btn-retry-catalog-filter">Thử lại</button>
+        </div>
+      </div>
+
+      <div class="product-grid" id="catalog-product-grid" aria-busy="false">
         <?php if (empty($products)): ?>
           <div class="no-products-message" style="grid-column:1 / -1;">
             <strong>Không tìm thấy sản phẩm nào phù hợp</strong>
@@ -304,11 +311,41 @@ document.addEventListener("DOMContentLoaded", function () {
   const canWishlist = <?= json_encode(Rbac::currentRole() === 'customer') ?>;
   let currentPage = 1;
 
-  document.querySelector(".js-mobile-filter-toggle")?.addEventListener("click", () => {
-    sidebar?.classList.toggle("is-mobile-hidden");
+  const mobileFilterToggle = document.querySelector(".js-mobile-filter-toggle");
+  const mobileFilterClose = document.querySelector(".js-mobile-filter-close");
+  const filterErrorBox = document.getElementById("catalog-filter-error");
+  const filterErrorText = document.getElementById("catalog-filter-error-text");
+  const retryFilterBtn = document.getElementById("btn-retry-catalog-filter");
+
+  function isMobileFilterMode() {
+    return Boolean(mobileFilterToggle && window.getComputedStyle(mobileFilterToggle).display !== "none");
+  }
+
+  function setMobileFilterOpen(open, restoreFocus) {
+    if (!sidebar) return;
+    sidebar.classList.toggle("is-mobile-hidden", !open);
+    if (mobileFilterToggle) {
+      mobileFilterToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    if (open) {
+      if (mobileFilterClose) mobileFilterClose.focus();
+    } else if (restoreFocus && mobileFilterToggle) {
+      mobileFilterToggle.focus();
+    }
+  }
+
+  mobileFilterToggle?.addEventListener("click", () => {
+    const nextOpen = sidebar ? sidebar.classList.contains("is-mobile-hidden") : false;
+    setMobileFilterOpen(nextOpen, false);
   });
-  document.querySelector(".js-mobile-filter-close")?.addEventListener("click", () => {
-    sidebar?.classList.add("is-mobile-hidden");
+  mobileFilterClose?.addEventListener("click", () => {
+    setMobileFilterOpen(false, true);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && sidebar && !sidebar.classList.contains("is-mobile-hidden") && isMobileFilterMode()) {
+      e.preventDefault();
+      setMobileFilterOpen(false, true);
+    }
   });
 
   document.querySelectorAll(".js-filter-acc-toggle").forEach((btn) => {
@@ -522,6 +559,24 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   let debounceTimer = null;
+  let latestFilterRequest = 0;
+  let activeFilterController = null;
+
+  function showFilterError(message) {
+    if (filterErrorText) {
+      filterErrorText.textContent = message || "Không thể tải bộ lọc sản phẩm. Bộ lọc và dữ liệu hiện tại vẫn được giữ nguyên.";
+    }
+    if (filterErrorBox) filterErrorBox.hidden = false;
+  }
+
+  function clearFilterError() {
+    if (filterErrorBox) filterErrorBox.hidden = true;
+  }
+
+  retryFilterBtn?.addEventListener("click", () => {
+    runAjaxFilter();
+  });
+
   function scheduleFilter() {
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(runAjaxFilter, 180);
@@ -529,40 +584,85 @@ document.addEventListener("DOMContentLoaded", function () {
 
   async function runAjaxFilter() {
     const params = collectParams();
-    syncQuickCatHighlight(params);
-    renderHeadingAndChips(params);
+    const reqId = ++latestFilterRequest;
+
+    if (activeFilterController) {
+      try { activeFilterController.abort(); } catch (_) {}
+    }
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    activeFilterController = controller;
+
+    clearFilterError();
+    if (grid) {
+      grid.style.opacity = "0.55";
+      grid.style.pointerEvents = "none";
+      grid.setAttribute("aria-busy", "true");
+    }
 
     try {
-      const nextUrl = window.BakeApp.apiUrl("product", "catalog", {
-        q: params.q || undefined,
-        sort: params.sort !== "featured" ? params.sort : undefined,
-        min_price: params.min_price > 0 ? params.min_price : undefined,
-        max_price: params.max_price < maxBound ? params.max_price : undefined,
-        category: params.category.length ? params.category : undefined,
-        sub: params.sub.length ? params.sub : undefined,
-        brand: params.brand.length ? params.brand : undefined,
-          origin: params.origin.length ? params.origin : undefined,
-        stock: params.stock.length ? params.stock : undefined
+      const res = await fetch(window.BakeApp.apiUrl("product", "ajaxFilter", params), {
+        headers: {
+          "Accept": "application/json",
+          "X-Requested-With": "XMLHttpRequest"
+        },
+        signal: controller ? controller.signal : undefined
       });
-      window.history.replaceState({}, "", nextUrl);
-    } catch (_) {}
-
-    try {
-      if (grid) {
-        grid.style.opacity = "0.55";
-        grid.style.pointerEvents = "none";
+      let json = null;
+      try {
+        json = await res.json();
+      } catch (_) {
+        json = null;
       }
-      const res = await fetch(window.BakeApp.apiUrl("product", "ajaxFilter", params));
-      const json = await res.json();
-      allLoadedItems = (json.data && json.data.products) || [];
-      currentWishIds = (json.data && json.data.wishlist_ids) || [];
+
+      if (reqId !== latestFilterRequest) return;
+
+      if (!res.ok || !json || json.status !== "success" || !json.data || !Array.isArray(json.data.products)) {
+        const errMsg = (json && json.message)
+          ? json.message
+          : ("Không thể tải danh sách sản phẩm (HTTP " + res.status + "). Dữ liệu hiện tại vẫn được giữ nguyên.");
+        throw new Error(errMsg);
+      }
+
+      allLoadedItems = json.data.products;
+      currentWishIds = Array.isArray(json.data.wishlist_ids) ? json.data.wishlist_ids : [];
+      syncQuickCatHighlight(params);
+      renderHeadingAndChips(params);
+
+      try {
+        const nextUrl = window.BakeApp.apiUrl("product", "catalog", {
+          q: params.q || undefined,
+          sort: params.sort !== "featured" ? params.sort : undefined,
+          min_price: params.min_price > 0 ? params.min_price : undefined,
+          max_price: params.max_price < maxBound ? params.max_price : undefined,
+          category: params.category.length ? params.category : undefined,
+          sub: params.sub.length ? params.sub : undefined,
+          brand: params.brand.length ? params.brand : undefined,
+          origin: params.origin.length ? params.origin : undefined,
+          stock: params.stock.length ? params.stock : undefined
+        });
+        window.history.replaceState({}, "", nextUrl);
+      } catch (_) {}
+
+      clearFilterError();
       renderPage(1, false);
     } catch (e) {
-      window.BakeApp.showToast("Không thể tải bộ lọc sản phẩm.", "error");
+      if (e && e.name === "AbortError") return;
+      if (reqId !== latestFilterRequest) return;
+      const msg = (e && e.message && e.message !== "Failed to fetch")
+        ? e.message
+        : "Mất kết nối khi tải bộ lọc sản phẩm. Bộ lọc và dữ liệu hiện tại vẫn được giữ nguyên.";
+      showFilterError(msg);
+      window.BakeApp.showToast(msg, "error");
     } finally {
-      if (grid) {
-        grid.style.opacity = "1";
-        grid.style.pointerEvents = "auto";
+      if (reqId === latestFilterRequest) {
+        if (grid) {
+          grid.style.opacity = "1";
+          grid.style.pointerEvents = "auto";
+          grid.setAttribute("aria-busy", "false");
+        }
+        if (activeFilterController === controller) {
+          activeFilterController = null;
+        }
       }
     }
   }

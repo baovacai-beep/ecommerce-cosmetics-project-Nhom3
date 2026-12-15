@@ -474,6 +474,12 @@ class OrderModel extends Model
                 $rejectedReasons[$scope] = "Mã ưu đãi \"{$code}\" không còn hiệu lực hoặc đã hết lượt sử dụng.";
                 continue;
             }
+            $actualScope = (($c['discount_scope'] ?? '') === 'shipping') ? 'shipping' : 'product';
+            if ($actualScope !== $scope) {
+                $expectedLabel = $scope === 'shipping' ? 'giảm phí vận chuyển' : 'giảm giá sản phẩm';
+                $rejectedReasons[$scope] = "Mã ưu đãi \"{$code}\" đã thay đổi phạm vi áp dụng và không còn khớp loại {$expectedLabel}. Vui lòng gỡ mã và áp dụng lại.";
+                continue;
+            }
             if ($subtotal < (int) $c['min_subtotal']) {
                 $rejectedReasons[$scope] = "Đơn hàng chưa đạt mức tối thiểu " . App::formatCurrency((int) $c['min_subtotal']) . " cho mã {$code}.";
                 continue;
@@ -635,8 +641,37 @@ class OrderModel extends Model
         ];
     }
 
+    private function normalizeCartSnapshotRow(array $row): array
+    {
+        return [
+            'id' => (int) ($row['id'] ?? 0),
+            'product_id' => (int) ($row['product_id'] ?? 0),
+            'option_index' => (int) ($row['option_index'] ?? 0),
+            'quantity' => (int) ($row['quantity'] ?? 0),
+            'recipe_group_id' => $this->normalizeGroup($row['recipe_group_id'] ?? ''),
+        ];
+    }
+
     public function placeOrder(array $input, ?int $userId): array
     {
+        // Chụp snapshot chính xác các dòng giỏ hàng được chọn trước transaction để đối chiếu sau khi khóa
+        $expectedCartSnapshot = [];
+        if ($userId !== null && $userId > 0) {
+            $snapStmt = $this->db->prepare(
+                "SELECT id, product_id, option_index, quantity, COALESCE(recipe_group_id, '') AS recipe_group_id
+                 FROM cart_items
+                 WHERE user_id = ? AND is_selected = 1
+                 ORDER BY id ASC"
+            );
+            $snapStmt->execute([$userId]);
+            foreach ($snapStmt->fetchAll() as $sr) {
+                $expectedCartSnapshot[] = $this->normalizeCartSnapshotRow($sr);
+            }
+            if (empty($expectedCartSnapshot)) {
+                return ['ok' => false, 'code' => 400, 'message' => 'Vui lòng tick chọn ít nhất 1 sản phẩm trong giỏ hàng trước khi đặt hàng.'];
+            }
+        }
+
         $summary = $this->getCartSummary($userId, true);
         if (empty($summary['items'])) {
             return ['ok' => false, 'code' => 400, 'message' => 'Vui lòng tick chọn ít nhất 1 sản phẩm trong giỏ hàng trước khi đặt hàng.'];
@@ -728,9 +763,50 @@ class OrderModel extends Model
 
         $this->db->beginTransaction();
         try {
-            // Gom tổng số lượng theo từng biến thể (product_id, option_index) và khóa theo thứ tự xác định để chống deadlock & vượt tồn kho tổng
+            // Đọc và khóa các dòng giỏ hàng được chọn ngay trong transaction để chống race condition tạo đơn trùng.
+            $lockedCartIds = [];
+            if ($userId !== null && $userId > 0) {
+                $cartStmt = $this->db->prepare(
+                    "SELECT id, product_id, option_index, quantity, COALESCE(recipe_group_id, '') AS recipe_group_id
+                     FROM cart_items
+                     WHERE user_id = ? AND is_selected = 1
+                     ORDER BY id ASC" . $this->forUpdateSuffix()
+                );
+                $cartStmt->execute([$userId]);
+                $lockedCartRows = $cartStmt->fetchAll();
+                if (empty($lockedCartRows)) {
+                    throw new DomainException('Giỏ hàng của bạn vừa được xử lý ở một yêu cầu khác hoặc không còn sản phẩm được chọn. Vui lòng kiểm tra mục Đơn hàng của tôi trước khi đặt lại.');
+                }
+
+                $lockedCartSnapshot = [];
+                $itemsToOrder = [];
+                foreach ($lockedCartRows as $cr) {
+                    $normRow = $this->normalizeCartSnapshotRow($cr);
+                    if ($normRow['id'] <= 0 || $normRow['quantity'] <= 0) {
+                        throw new DomainException('Dữ liệu giỏ hàng không hợp lệ. Vui lòng tải lại giỏ hàng và thử lại.');
+                    }
+                    $lockedCartSnapshot[] = $normRow;
+                    $lockedCartIds[] = $normRow['id'];
+                    $itemsToOrder[] = [
+                        'product_id' => $normRow['product_id'],
+                        'option_index' => $normRow['option_index'],
+                        'quantity' => $normRow['quantity'],
+                        'recipe_group_id' => $normRow['recipe_group_id'],
+                        'name' => '',
+                    ];
+                }
+
+                // Đối chiếu đầy đủ tập dòng (ID, sản phẩm, biến thể, combo, số lượng) giữa snapshot trước transaction và dữ liệu sau khi khóa
+                if ($lockedCartSnapshot !== $expectedCartSnapshot) {
+                    throw new DomainException('Giỏ hàng của bạn vừa thay đổi trong lúc đặt hàng (thêm/xóa sản phẩm, thay đổi số lượng hoặc lựa chọn). Vui lòng tải lại giỏ hàng và kiểm tra lại trước khi xác nhận.');
+                }
+            } else {
+                $itemsToOrder = $summary['items'];
+            }
+
+            // Gom tổng số lượng theo từng biến thể (product_id, option_index) từ dữ liệu đã khóa và khóa theo thứ tự xác định
             $variantNeeds = [];
-            foreach ($summary['items'] as $it) {
+            foreach ($itemsToOrder as $it) {
                 $pid = (int) $it['product_id'];
                 $optIdx = (int) $it['option_index'];
                 $qty = (int) $it['quantity'];
@@ -771,7 +847,7 @@ class OrderModel extends Model
             $verifiedSubtotal = 0;
             $verifiedHasPerishable = false;
             $lockedItems = [];
-            foreach ($summary['items'] as $it) {
+            foreach ($itemsToOrder as $it) {
                 $pid = (int) $it['product_id'];
                 $optIdx = (int) $it['option_index'];
                 $qty = (int) $it['quantity'];
@@ -840,8 +916,8 @@ class OrderModel extends Model
                 $ward,
                 $street,
                 $zoneType,
-                $shipCheck['method_id'],
-                $shipCheck['method_name'],
+                $recheckShip['method_id'],
+                $recheckShip['method_name'],
                 $shippingFee,
                 $paymentStrategy->getMethodCode(),
                 $payMethod === 'ewallet' ? ($storedEwalletProvider ?? $ewalletProvider) : null,
@@ -886,9 +962,16 @@ class OrderModel extends Model
                 }
             }
 
-            // Xóa đúng các món đã tick đặt ra khỏi giỏ hàng
+            // Xóa chính xác các dòng giỏ hàng đã khóa để tạo đơn; không xóa nhầm dòng vừa thêm hoặc không chọn
             if ($userId !== null && $userId > 0) {
-                $this->db->prepare('DELETE FROM cart_items WHERE user_id = ? AND is_selected = 1')->execute([$userId]);
+                $placeholders = implode(',', array_fill(0, count($lockedCartIds), '?'));
+                $delCart = $this->db->prepare(
+                    "DELETE FROM cart_items WHERE user_id = ? AND is_selected = 1 AND id IN ({$placeholders})"
+                );
+                $delCart->execute(array_merge([$userId], $lockedCartIds));
+                if ($delCart->rowCount() !== count($lockedCartIds)) {
+                    throw new DomainException('Giỏ hàng của bạn vừa thay đổi trong quá trình đặt hàng. Vui lòng kiểm tra mục Đơn hàng của tôi hoặc tải lại giỏ hàng.');
+                }
             } else {
                 $remaining = array_values(array_filter(
                     $this->getRawCart(null),
@@ -1193,7 +1276,9 @@ class OrderModel extends Model
 
     private function restoreOrderStockInTx(int $orderId): void
     {
-        $itemsStmt = $this->db->prepare('SELECT product_id, option_index, quantity FROM order_items WHERE order_id = ?');
+        $itemsStmt = $this->db->prepare(
+            'SELECT product_id, option_index, quantity FROM order_items WHERE order_id = ? ORDER BY product_id ASC, option_index ASC'
+        );
         $itemsStmt->execute([$orderId]);
         foreach ($itemsStmt->fetchAll() as $it) {
             if (!empty($it['product_id'])) {
@@ -1205,6 +1290,47 @@ class OrderModel extends Model
                 }
             }
         }
+    }
+
+    /**
+     * Hoàn đúng 1 lượt dùng voucher cho đơn chưa thanh toán khi chuyển sang trạng thái cancelled.
+     * Phải được gọi bên trong transaction sau khi đã khóa bản ghi orders và kiểm tra chưa cancelled.
+     */
+    private function restoreOrderCouponsInTx(array $order): int
+    {
+        $paymentStatus = strtolower(trim((string) ($order['payment_status'] ?? 'unpaid')));
+        if ($paymentStatus === 'paid') {
+            return 0;
+        }
+
+        $restored = 0;
+        $targets = [
+            'product' => strtoupper(trim((string) ($order['product_coupon_code'] ?? ''))),
+            'shipping' => strtoupper(trim((string) ($order['shipping_coupon_code'] ?? ''))),
+        ];
+
+        foreach ($targets as $scope => $code) {
+            if ($code === '') {
+                continue;
+            }
+            $sel = $this->db->prepare(
+                'SELECT id, used_count FROM coupons WHERE code = ? AND discount_scope = ? LIMIT 1' . $this->forUpdateSuffix()
+            );
+            $sel->execute([$code, $scope]);
+            $coupon = $sel->fetch();
+            if (!$coupon || (int) ($coupon['used_count'] ?? 0) <= 0) {
+                continue;
+            }
+            $upd = $this->db->prepare(
+                'UPDATE coupons SET used_count = used_count - 1 WHERE id = ? AND used_count > 0'
+            );
+            $upd->execute([(int) $coupon['id']]);
+            if ($upd->rowCount() === 1) {
+                $restored++;
+            }
+        }
+
+        return $restored;
     }
 
     public function updateOrderStatus(int $orderId, string $newStatus, ?array $actor = null, string $note = ''): array
@@ -1266,6 +1392,7 @@ class OrderModel extends Model
                     }
                 }
                 $this->restoreOrderStockInTx($orderId);
+                $this->restoreOrderCouponsInTx($order);
                 $this->db->prepare(
                     "UPDATE order_cancel_requests SET status = 'approved', admin_note = COALESCE(NULLIF(admin_note, ''), ?) WHERE order_id = ? AND status = 'pending'"
                 )->execute([
@@ -1728,6 +1855,7 @@ class OrderModel extends Model
                 }
                 if ($prevOrderStatus !== 'cancelled') {
                     $this->restoreOrderStockInTx($orderId);
+                    $this->restoreOrderCouponsInTx($order);
                     $this->db->prepare("UPDATE orders SET status = 'cancelled' WHERE id = ?")->execute([$orderId]);
                 }
             }
