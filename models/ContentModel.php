@@ -555,13 +555,26 @@ class ContentModel extends Model
         }
 
         if ($id > 0) {
-            $curStmt = $this->db->prepare('SELECT id, used_count FROM coupons WHERE id = ? LIMIT 1');
+            $curStmt = $this->db->prepare('SELECT id, code, discount_scope, used_count FROM coupons WHERE id = ? LIMIT 1');
             $curStmt->execute([$id]);
             $existing = $curStmt->fetch();
             if (!$existing) {
                 return ['ok' => false, 'message' => 'Không tìm thấy mã ưu đãi cần chỉnh sửa.'];
             }
+            $existingCode = strtoupper(trim((string) ($existing['code'] ?? '')));
+            $existingScope = (string) ($existing['discount_scope'] ?? 'product');
             $usedCount = (int) ($existing['used_count'] ?? 0);
+            $refStmt = $this->db->prepare(
+                'SELECT 1 FROM orders WHERE product_coupon_code = ? OR shipping_coupon_code = ? LIMIT 1'
+            );
+            $refStmt->execute([$existingCode, $existingCode]);
+            $isReferenced = (bool) $refStmt->fetchColumn();
+            if (($usedCount > 0 || $isReferenced) && ($code !== $existingCode || $scope !== $existingScope)) {
+                return [
+                    'ok' => false,
+                    'message' => 'Không thể đổi mã hoặc phạm vi của voucher đã từng được sử dụng trên đơn hàng. Vui lòng tạo mã ưu đãi mới thay thế.',
+                ];
+            }
             if ($limit < $usedCount) {
                 return ['ok' => false, 'message' => "Giới hạn lượt dùng không thể nhỏ hơn số lượt đã sử dụng ({$usedCount})."];
             }
