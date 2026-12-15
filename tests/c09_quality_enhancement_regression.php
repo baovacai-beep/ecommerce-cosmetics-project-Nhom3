@@ -530,6 +530,78 @@ function runCoreModelSuite(PDO $db, string $driverLabel): void
         && empty($renameToHistoricalBlocked['ok']),
         "[{$driverLabel}] BE-02 inactive/expired/deleted voucher safety + saveCoupon rename/scope/historical-code reuse guard"
     );
+
+    // --- BE-02.10: Voucher scope mismatch (Admin đổi scope của voucher chưa dùng sau khi Customer đã lưu trong Session) ---
+    $contentModel->saveCoupon([
+        'id' => 0, 'code' => 'SCOPEP2S', 'discount_scope' => 'product',
+        'discount_type' => 'fixed', 'discount_value' => 5000, 'min_subtotal' => 0,
+        'usage_limit' => 10, 'is_active' => 1, 'description' => 'Product then switched to shipping',
+    ]);
+    $contentModel->saveCoupon([
+        'id' => 0, 'code' => 'SCOPES2P', 'discount_scope' => 'shipping',
+        'discount_type' => 'fixed', 'discount_value' => 5000, 'min_subtotal' => 0,
+        'usage_limit' => 10, 'is_active' => 1, 'description' => 'Shipping then switched to product',
+    ]);
+    $idP2S = (int) $db->query("SELECT id FROM coupons WHERE code = 'SCOPEP2S'")->fetchColumn();
+    $idS2P = (int) $db->query("SELECT id FROM coupons WHERE code = 'SCOPES2P'")->fetchColumn();
+
+    // Case 1: Customer áp SCOPEP2S (product), Admin đổi SCOPEP2S -> shipping trước Checkout -> Checkout bị chặn (409), 0 đơn/tồn/lượt
+    $_SESSION = [];
+    $db->prepare('DELETE FROM cart_items WHERE user_id = ?')->execute([2]);
+    $db->prepare('INSERT INTO cart_items (user_id, product_id, option_index, quantity, recipe_group_id, is_selected) VALUES (2, 1, 0, 1, NULL, 1)')->execute();
+    $applyP2S = $orderModel->applyCouponCode('SCOPEP2S', 25000, 2);
+    $switchP2S = $contentModel->saveCoupon([
+        'id' => $idP2S, 'code' => 'SCOPEP2S', 'discount_scope' => 'shipping',
+        'discount_type' => 'fixed', 'discount_value' => 5000, 'min_subtotal' => 0,
+        'usage_limit' => 10, 'is_active' => 1, 'description' => 'Switched to shipping',
+    ]);
+    $ordCountPreS1 = (int) $db->query('SELECT COUNT(*) FROM orders')->fetchColumn();
+    $stockPreS1 = (int) $db->query('SELECT stock_qty FROM product_variants WHERE product_id = 1 AND option_index = 0')->fetchColumn();
+    $resFailP2S = $orderModel->placeOrder(buildOrderPayload(['shipping_method' => 'fast']), 2);
+    $ordCountPostS1 = (int) $db->query('SELECT COUNT(*) FROM orders')->fetchColumn();
+    $stockPostS1 = (int) $db->query('SELECT stock_qty FROM product_variants WHERE product_id = 1 AND option_index = 0')->fetchColumn();
+    $usedP2SAfterFail = (int) $db->query("SELECT used_count FROM coupons WHERE id = {$idP2S}")->fetchColumn();
+
+    // Case 2: Customer áp SCOPES2P (shipping), Admin đổi SCOPES2P -> product trước Checkout -> Checkout bị chặn (409), 0 đơn/tồn/lượt
+    $_SESSION = [];
+    $applyS2P = $orderModel->applyCouponCode('SCOPES2P', 25000, 2);
+    $switchS2P = $contentModel->saveCoupon([
+        'id' => $idS2P, 'code' => 'SCOPES2P', 'discount_scope' => 'product',
+        'discount_type' => 'fixed', 'discount_value' => 5000, 'min_subtotal' => 0,
+        'usage_limit' => 10, 'is_active' => 1, 'description' => 'Switched to product',
+    ]);
+    $resFailS2P = $orderModel->placeOrder(buildOrderPayload(['shipping_method' => 'fast']), 2);
+    $ordCountPostS2 = (int) $db->query('SELECT COUNT(*) FROM orders')->fetchColumn();
+    $stockPostS2 = (int) $db->query('SELECT stock_qty FROM product_variants WHERE product_id = 1 AND option_index = 0')->fetchColumn();
+    $usedS2PAfterFail = (int) $db->query("SELECT used_count FROM coupons WHERE id = {$idS2P}")->fetchColumn();
+
+    // Case 3 & 4: Áp lại đúng phạm vi mới (SCOPES2P=product, SCOPEP2S=shipping) -> đặt thành công, hủy đơn hoàn đúng 1 lượt cho cả 2
+    $_SESSION = [];
+    $reApplyProd = $orderModel->applyCouponCode('SCOPES2P', 25000, 2);
+    $reApplyShip = $orderModel->applyCouponCode('SCOPEP2S', 25000, 2);
+    $resValidScope = $orderModel->placeOrder(buildOrderPayload(['shipping_method' => 'fast']), 2);
+    $validScopeOrd = !empty($resValidScope['ok']) ? $orderModel->getOrderByCode((string) $resValidScope['order_code']) : null;
+    $usedProdMid = (int) $db->query("SELECT used_count FROM coupons WHERE id = {$idS2P}")->fetchColumn();
+    $usedShipMid = (int) $db->query("SELECT used_count FROM coupons WHERE id = {$idP2S}")->fetchColumn();
+    $cancelValidScope = $validScopeOrd ? $orderModel->updateOrderStatus((int) $validScopeOrd['id'], 'cancelled', $adminActor, 'Cancel dual switched-scope order') : ['ok' => false];
+    $usedProdRestored = (int) $db->query("SELECT used_count FROM coupons WHERE id = {$idS2P}")->fetchColumn();
+    $usedShipRestored = (int) $db->query("SELECT used_count FROM coupons WHERE id = {$idP2S}")->fetchColumn();
+
+    assertCheck(
+        !empty($applyP2S['ok']) && !empty($switchP2S['ok'])
+        && empty($resFailP2S['ok']) && (int) ($resFailP2S['code'] ?? 0) === 409
+        && $ordCountPostS1 === $ordCountPreS1 && $stockPostS1 === $stockPreS1 && $usedP2SAfterFail === 0
+        && !empty($applyS2P['ok']) && !empty($switchS2P['ok'])
+        && empty($resFailS2P['ok']) && (int) ($resFailS2P['code'] ?? 0) === 409
+        && $ordCountPostS2 === $ordCountPreS1 && $stockPostS2 === $stockPreS1 && $usedS2PAfterFail === 0
+        && !empty($reApplyProd['ok']) && !empty($reApplyShip['ok']) && !empty($resValidScope['ok'])
+        && ($validScopeOrd['product_coupon_code'] ?? '') === 'SCOPES2P'
+        && ($validScopeOrd['shipping_coupon_code'] ?? '') === 'SCOPEP2S'
+        && $usedProdMid === 1 && $usedShipMid === 1
+        && !empty($cancelValidScope['ok'])
+        && $usedProdRestored === 0 && $usedShipRestored === 0,
+        "[{$driverLabel}] BE-02 voucher scope mismatch rejected (P->S & S->P, 409/rollback) + valid dual-scope order & cancel restore"
+    );
 }
 
 // =========================================================================

@@ -474,6 +474,12 @@ class OrderModel extends Model
                 $rejectedReasons[$scope] = "Mã ưu đãi \"{$code}\" không còn hiệu lực hoặc đã hết lượt sử dụng.";
                 continue;
             }
+            $actualScope = (($c['discount_scope'] ?? '') === 'shipping') ? 'shipping' : 'product';
+            if ($actualScope !== $scope) {
+                $expectedLabel = $scope === 'shipping' ? 'giảm phí vận chuyển' : 'giảm giá sản phẩm';
+                $rejectedReasons[$scope] = "Mã ưu đãi \"{$code}\" đã thay đổi phạm vi áp dụng và không còn khớp loại {$expectedLabel}. Vui lòng gỡ mã và áp dụng lại.";
+                continue;
+            }
             if ($subtotal < (int) $c['min_subtotal']) {
                 $rejectedReasons[$scope] = "Đơn hàng chưa đạt mức tối thiểu " . App::formatCurrency((int) $c['min_subtotal']) . " cho mã {$code}.";
                 continue;
