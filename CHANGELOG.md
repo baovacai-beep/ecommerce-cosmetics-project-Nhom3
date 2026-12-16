@@ -54,3 +54,20 @@ Tài liệu tổng hợp trung thực các mốc phát triển chính của dự
 
 ## [Stage 1 – Prototype & Design System (Buổi 1 – Buổi 3)] – 2026-11-01 → 2026-11-10
 - **PR #18 – #54:** Thiết lập Design System BakeMate, giao diện Responsive 3 màn hình, bộ 21 sản phẩm & ảnh gallery ban đầu, tính năng tìm kiếm/lọc/sắp xếp, chi tiết sản phẩm động, giỏ hàng `localStorage` và đặt hàng COD thử nghiệm.
+
+---
+
+---
+
+## [2026-12-12] – Điều chỉnh cấu trúc đề cương báo cáo
+
+### Changed
+- Rà soát và thống nhất lại cấu trúc đề cương báo cáo của dự án BakeMate.
+- Giữ nguyên nội dung và cấu trúc Chương 1 và Chương 5; tổ chức lại toàn bộ cách phân chia và sắp xếp nội dung tại Chương 2, Chương 3 và Chương 4.
+- Kế thừa và tổng hợp các nội dung từ đề cương cũ, đồng thời sắp xếp lại thứ tự và bổ sung một số mục cần thiết nhằm phù hợp với định hướng báo cáo mới.
+
+### Impact
+- Đóng các GitHub Issues cũ thuộc Chương 2, Chương 3 và Chương 4 để tổ chức lại công việc theo cấu trúc mới.
+- Tạo lại hệ thống GitHub Issues tương ứng với các mục trong đề cương cập nhật.
+- Giữ lại các GitHub Issues thuộc Chương 1 và Chương 5 do nội dung cơ bản vẫn phù hợp.
+- Cần rà soát, điều chỉnh và đồng bộ nội dung báo cáo với hệ thống theo dõi công việc trên GitHub.
