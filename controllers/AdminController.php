@@ -912,6 +912,7 @@ class AdminController extends Controller
         $res = $service->reply($msg, [], null, $cfg);
         $this->jsonResponse('success', 200, [
             'reply' => (string) ($res['reply'] ?? ''),
+            'recommendations' => is_array($res['recommendations'] ?? null) ? array_values($res['recommendations']) : [],
             'mode' => (string) ($res['mode'] ?? 'local_catalog'),
             'provider_used' => (string) ($res['provider_used'] ?? 'local'),
             'model_used' => (string) ($res['model_used'] ?? ''),
