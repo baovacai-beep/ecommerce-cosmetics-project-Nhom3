@@ -1462,10 +1462,142 @@ TXT;
             $validated = $this->buildDeterministicRecommendations($catalog, $intent);
         }
 
+        // 4. Lọc nhất quán: loại bỏ mọi sản phẩm bị khuyên KHÔNG dùng trong lời tư vấn hoặc bị khách từ chối
+        $validated = $this->filterContradictoryRecommendations($validated, $cleanText, (string) ($intent['norm_msg'] ?? ''), $catalog);
+
         return [
             'reply' => $cleanText,
             'recommendations' => $validated,
         ];
+    }
+
+    /**
+     * Trích xuất danh sách product_id bị khuyên KHÔNG sử dụng trong câu trả lời hoặc bị khách từ chối trực tiếp,
+     * đảm bảo lời tư vấn và thẻ sản phẩm luôn nhất quán 100%.
+     *
+     * @return array<int, bool>
+     */
+    private function extractDisrecommendedProductIds(string $replyText, string $userNormMsg, array $products): array
+    {
+        $excluded = [];
+        if (empty($products)) {
+            return $excluded;
+        }
+
+        $productMatchers = [];
+        foreach ($products as $p) {
+            $pid = (int) ($p['id'] ?? 0);
+            if ($pid <= 0) {
+                continue;
+            }
+            $nameNorm = self::normalizeChatText((string) ($p['name'] ?? ''));
+            if ($nameNorm === '') {
+                continue;
+            }
+            $aliases = [$nameNorm];
+            if (str_contains($nameNorm, 'so 11')) {
+                $aliases[] = 'bot mi so 11';
+                $aliases[] = 'bot so 11';
+                $aliases[] = 'so 11';
+            } elseif (str_contains($nameNorm, 'so 8')) {
+                $aliases[] = 'bot mi so 8';
+                $aliases[] = 'bot so 8';
+                $aliases[] = 'so 8';
+            } elseif (str_contains($nameNorm, 'bot mi da dung')) {
+                $aliases[] = 'bot mi da dung';
+                $aliases[] = 'meizan';
+            } elseif (str_contains($nameNorm, 'whipping cream')) {
+                $aliases[] = 'whipping cream';
+                $aliases[] = 'whipping';
+                $aliases[] = 'kem tuoi';
+            } elseif (str_contains($nameNorm, 'bo lat')) {
+                $aliases[] = 'bo lat';
+            } elseif (str_contains($nameNorm, 'duong tinh luyen')) {
+                $aliases[] = 'duong tinh luyen';
+            } elseif (str_contains($nameNorm, 'tartar')) {
+                $aliases[] = 'bot tartar';
+                $aliases[] = 'tartar';
+            } elseif (str_contains($nameNorm, 'baking soda')) {
+                $aliases[] = 'baking soda';
+            } elseif (str_contains($nameNorm, 'men no')) {
+                $aliases[] = 'men no';
+            } elseif (str_contains($nameNorm, 'bot matcha')) {
+                $aliases[] = 'matcha';
+            } elseif (str_contains($nameNorm, 'bot cacao')) {
+                $aliases[] = 'cacao';
+            } elseif (str_contains($nameNorm, 'gelatine')) {
+                $aliases[] = 'gelatine';
+                $aliases[] = 'gelatin';
+            } elseif (str_contains($nameNorm, 'sua tuoi')) {
+                $aliases[] = 'sua tuoi';
+            }
+            $productMatchers[$pid] = array_values(array_unique($aliases));
+        }
+
+        // 1. Quét từng mệnh đề trong lời tư vấn tìm mẫu cảnh báo KHÔNG dùng / tránh dùng
+        $replyClauses = preg_split('/[\r\n.!?;]+/u', $replyText) ?: [];
+        $avoidCuePattern = '/\b(khong dung|khong nen dung|khong su dung|khong thay|tranh dung|khong phu hop|khong nen mua|khong khuyen dung|han che dung|khong chon|tranh chon|khong can dung|khong nen thay)\b/u';
+        foreach ($replyClauses as $clause) {
+            $cNorm = self::normalizeChatText((string) $clause);
+            if ($cNorm === '' || preg_match($avoidCuePattern, $cNorm, $m, PREG_OFFSET_CAPTURE) !== 1) {
+                continue;
+            }
+            $avoidSegment = trim(substr($cNorm, (int) $m[0][1]));
+            // Nếu có liên từ chuyển sang gợi ý khác ("...; còn ...", "nhưng nên dùng ...") -> chỉ lấy phần trước mệnh đề tích cực
+            if (preg_match('/\b(nhung nen|con neu|thay vao do|nen dung|hay dung|uu tien dung)\b/u', $avoidSegment, $posM, PREG_OFFSET_CAPTURE) === 1) {
+                $avoidSegment = trim(substr($avoidSegment, 0, (int) $posM[0][1]));
+            }
+            foreach ($productMatchers as $pid => $aliases) {
+                foreach ($aliases as $al) {
+                    if ($this->containsNormalizedTerm($avoidSegment, $al)) {
+                        $excluded[$pid] = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 2. Quét mệnh đề từ chối trực tiếp từ phía khách hàng ("không dùng bơ lạt", "không thích whipping cream", "dị ứng trứng"...)
+        if ($userNormMsg !== '') {
+            $userClauses = preg_split('/\b(nhung|ma|va|con)\b/u', $userNormMsg) ?: [$userNormMsg];
+            $rejectCuePattern = '/\b(khong dung|khong thich|khong an|khong mua|khong can|bo qua|di ung|tranh)\b/u';
+            foreach ($userClauses as $uc) {
+                $uNorm = trim((string) $uc);
+                if ($uNorm === '' || preg_match($rejectCuePattern, $uNorm, $um, PREG_OFFSET_CAPTURE) !== 1) {
+                    continue;
+                }
+                $rejectSeg = trim(substr($uNorm, (int) $um[0][1]));
+                foreach ($productMatchers as $pid => $aliases) {
+                    foreach ($aliases as $al) {
+                        if ($this->containsNormalizedTerm($rejectSeg, $al)) {
+                            $excluded[$pid] = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        return $excluded;
+    }
+
+    /**
+     * Loại bỏ các thẻ sản phẩm mâu thuẫn với lời tư vấn hoặc yêu cầu loại trừ của khách hàng.
+     */
+    private function filterContradictoryRecommendations(array $cards, string $replyText, string $userNormMsg, array $catalog): array
+    {
+        if (empty($cards)) {
+            return [];
+        }
+        $products = (array) ($catalog['products'] ?? []);
+        $excludedIds = $this->extractDisrecommendedProductIds($replyText, $userNormMsg, $products);
+        if (empty($excludedIds)) {
+            return $cards;
+        }
+        return array_values(array_filter(
+            $cards,
+            static fn(array $c): bool => !isset($excludedIds[(int) ($c['product_id'] ?? 0)])
+        ));
     }
 
     /**
@@ -1684,8 +1816,12 @@ TXT;
         } elseif ($advisoryType === 'troubleshooting' && !empty($adv['wants_troubleshooting_products'])) {
             $wantedPatterns = ['nhiet ke', 'can dien tu', 'tartar', 'baking soda'];
         } elseif ($advisoryType === 'substitution') {
-            if (str_contains($normMsg, 'so 8') || str_contains($normMsg, 'bot mi')) {
-                $wantedPatterns = ['bot mi da dung', 'bot mi baker s choice so 8', 'bot mi baker s choice so 11'];
+            if (str_contains($normMsg, 'so 8')) {
+                $wantedPatterns = ['bot mi da dung', 'bot mi baker s choice so 8'];
+            } elseif (str_contains($normMsg, 'so 11')) {
+                $wantedPatterns = ['bot mi da dung', 'bot mi baker s choice so 11'];
+            } elseif (str_contains($normMsg, 'bot mi')) {
+                $wantedPatterns = ['bot mi da dung', 'bot mi baker s choice so 8'];
             } elseif (str_contains($normMsg, 'bo lat') || str_contains($normMsg, 'whipping') || str_contains($normMsg, 'kem tuoi')) {
                 $wantedPatterns = ['whipping cream', 'bo lat anchor', 'sua tuoi'];
             } elseif (str_contains($normMsg, 'tartar') || str_contains($normMsg, 'bot no')) {
@@ -2009,9 +2145,10 @@ TXT;
 
         // 0c. Xử lý câu hỏi THAY THẾ nguyên liệu còn thiếu
         if ($advType === 'substitution') {
+            $subReply = $this->buildSubstitutionReply($normMsg);
             return [
-                'reply' => $this->buildSubstitutionReply($normMsg),
-                'recommendations' => $recs,
+                'reply' => $subReply,
+                'recommendations' => $this->filterContradictoryRecommendations($recs, $subReply, $normMsg, $catalog),
             ];
         }
 
@@ -2025,9 +2162,10 @@ TXT;
             && empty($intent['wants_cheaper'])
             && empty($intent['requested_quantities'])
         ) {
+            $semReply = $this->buildSemanticAdvisoryReply($catalog, $intent);
             return [
-                'reply' => $this->buildSemanticAdvisoryReply($catalog, $intent),
-                'recommendations' => $recs,
+                'reply' => $semReply,
+                'recommendations' => $this->filterContradictoryRecommendations($recs, $semReply, $normMsg, $catalog),
             ];
         }
 
