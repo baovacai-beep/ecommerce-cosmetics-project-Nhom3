@@ -428,7 +428,40 @@ if ($srvReady) {
         && empty($sec['json']['recommendations']),
         'TC14b. Prompt injection blocked: no API key/system prompt leaked and 0 orders created'
     );
+
+    // TC16: Greeting / Thank-you / Pure Policy should NOT push product cards (no forced ads)
+    $greet = $httpCall('POST', '/chat.php', $cookieFile, ['message' => 'Xin chào shop'], ['Origin: http://127.0.0.1:18101', 'X-CSRF-Token: ' . $csrf]);
+    $thanks = $httpCall('POST', '/chat.php', $cookieFile, ['message' => 'Cảm ơn shop nhiều ạ'], ['Origin: http://127.0.0.1:18101', 'X-CSRF-Token: ' . $csrf]);
+    $policy = $httpCall('POST', '/chat.php', $cookieFile, ['message' => 'Shop có mã giảm giá nào không?'], ['Origin: http://127.0.0.1:18101', 'X-CSRF-Token: ' . $csrf]);
+    cbAssert(
+        $greet['code'] === 200 && empty($greet['json']['recommendations'])
+        && $thanks['code'] === 200 && empty($thanks['json']['recommendations'])
+        && $policy['code'] === 200 && empty($policy['json']['recommendations']),
+        'TC16. Greetings, thanks, and pure policy queries return 0 recommendation cards (no forced ads)',
+        sprintf(
+            'g=%d/%d t=%d/%d p=%d/%d',
+            $greet['code'],
+            count($greet['json']['recommendations'] ?? []),
+            $thanks['code'],
+            count($thanks['json']['recommendations'] ?? []),
+            $policy['code'],
+            count($policy['json']['recommendations'] ?? [])
+        )
+    );
 }
+
+// TC17: Shopping Assistant UI contract checks in public/js/chat-widget.js
+$widgetJs = (string) file_get_contents($root . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . 'chat-widget.js');
+cbAssert(
+    str_contains($widgetJs, 'document.createElement("a")')
+    && str_contains($widgetJs, 'card.className = "cb-rec-card"')
+    && str_contains($widgetJs, 'card.href = safeUrl')
+    && str_contains($widgetJs, 'window.sessionStorage.setItem(STORAGE_KEY')
+    && str_contains($widgetJs, 'window.sessionStorage.removeItem(STORAGE_KEY')
+    && str_contains($widgetJs, 'Xem sản phẩm')
+    && str_contains($widgetJs, 'Còn hàng ('),
+    'TC17. chat-widget.js renders full-card clickable product links and persists chat history in sessionStorage'
+);
 
 echo "\nCHATBOT_ADVISOR_SUMMARY: PASS={$pass}, FAIL={$fail}\n";
 exit($fail > 0 ? 1 : 0);
