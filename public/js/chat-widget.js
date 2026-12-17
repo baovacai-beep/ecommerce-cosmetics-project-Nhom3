@@ -6,7 +6,7 @@
 
   const css = `
   #cb-root{--c:#70452b;--c2:#c88b52;--cta:#f59e0b;--bg:#fff8ed;--border:#eadbc6;font-family:'Be Vietnam Pro',sans-serif;font-size:14px;line-height:1.5}
-  #cb-root *{box-sizing:border-box;margin:0;padding:0}
+  :where(#cb-root *){box-sizing:border-box;margin:0;padding:0}
   #cb-toggle,#cb-panel{position:fixed;right:16px;z-index:9999}
   #cb-toggle{bottom:20px;display:inline-flex;align-items:center;gap:8px;padding:12px 18px;border:1px solid rgba(242,217,166,0.45);border-radius:999px;background:linear-gradient(135deg,#875334,#70452b);color:#fff8ed;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;box-shadow:0 10px 26px rgba(74,46,25,.28);transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease}
   #cb-toggle:hover{transform:translateY(-2px);box-shadow:0 14px 32px rgba(74,46,25,.34)}
@@ -34,27 +34,27 @@
   #cb-log .cb-bot{align-self:flex-start;background:#fff;border:1px solid #eadbc6;border-bottom-left-radius:4px}
   #cb-log .cb-user{align-self:flex-end;background:#70452b;color:#fff8ed;border-bottom-right-radius:4px;max-width:84%}
   #cb-log .cb-name{display:block;font-size:11px;font-weight:700;color:var(--c2);margin-bottom:3px}
-  .cb-recs{margin-top:10px;padding-top:9px;border-top:1px dashed #eadbc6;display:flex;flex-direction:column;gap:7px;white-space:normal}
-  .cb-recs-title{font-size:11.5px;font-weight:700;color:#70452b;letter-spacing:.01em}
-  .cb-rec-card{display:flex;gap:10px;align-items:flex-start;padding:8px 9px;border:1px solid #eadbc6;border-radius:12px;background:#fffaf2;color:#4a2e19;text-decoration:none;min-width:0;cursor:pointer;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease,background-color .16s ease}
-  .cb-rec-card:hover{transform:translateY(-1px);border-color:#c88b52;background:#fff;box-shadow:0 6px 16px rgba(112,69,43,.13)}
-  .cb-rec-card:focus-visible{outline:2px solid var(--cta);outline-offset:2px}
-  .cb-rec-thumb-wrap{width:56px;height:56px;border-radius:10px;overflow:hidden;border:1px solid #eadbc6;flex-shrink:0;background:#fff}
-  .cb-rec-thumb{width:100%;height:100%;aspect-ratio:1/1;object-fit:cover;display:block;transition:transform .2s ease}
-  .cb-rec-card:hover .cb-rec-thumb{transform:scale(1.04)}
-  .cb-rec-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-  .cb-rec-name{font-size:12.5px;font-weight:700;color:#4a2e19;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;transition:color .15s ease}
-  .cb-rec-card:hover .cb-rec-name{color:#70452b}
-  .cb-rec-price-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px 7px;line-height:1.25}
-  .cb-rec-price{font-size:13.5px;font-weight:800;color:#70452b}
-  .cb-rec-old{text-decoration:line-through;opacity:.62;font-size:11px;color:#7c5c46}
-  .cb-rec-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:11px;color:#7c5c46}
-  .cb-rec-variant{padding:1px 7px;border-radius:999px;background:#f7ebd9;color:#70452b;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .cb-rec-stock{padding:1px 7px;border-radius:999px;background:#dcfce7;color:#166534;font-size:10.5px;font-weight:600}
-  .cb-rec-reason{font-size:11.5px;color:#5c3d28;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-  .cb-rec-actions{margin-top:2px;display:flex;align-items:center;justify-content:flex-start}
-  .cb-rec-link{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:var(--cta);color:#4a2e19;font-size:11px;font-weight:700;line-height:1.2;transition:background-color .15s ease,color .15s ease}
-  .cb-rec-card:hover .cb-rec-link{background:#d97706;color:#fff}
+  #cb-root .cb-recs{margin-top:10px;padding-top:10px;border-top:1px dashed #eadbc6;display:flex;flex-direction:column;gap:10px;white-space:normal}
+  #cb-root .cb-recs-title{font-size:11.5px;font-weight:700;color:#70452b;letter-spacing:.01em}
+  #cb-root .cb-rec-card{display:grid;grid-template-columns:100px minmax(0,1fr);align-items:stretch;padding:0;overflow:hidden;border:1px solid #eadbc6;border-radius:12px;background:#fffaf2;color:#4a2e19;text-decoration:none;min-width:0;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,background-color .18s ease}
+  #cb-root .cb-rec-card:hover{transform:translateY(-1px);border-color:#c88b52;background:#fff;box-shadow:0 8px 20px rgba(112,69,43,.13)}
+  #cb-root .cb-rec-card:focus-visible{outline:2px solid var(--cta);outline-offset:2px}
+  #cb-root .cb-rec-thumb-wrap{width:100px;min-height:112px;align-self:stretch;overflow:hidden;background:#f7ebd9;border-right:1px solid #f0e2ce;position:relative;padding:0}
+  #cb-root .cb-rec-thumb{width:100%;height:100%;object-fit:cover;object-position:center;display:block;transition:transform .22s ease}
+  #cb-root .cb-rec-card:hover .cb-rec-thumb{transform:scale(1.04)}
+  #cb-root .cb-rec-body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:8px;padding:10px 12px 11px 12px}
+  #cb-root .cb-rec-info{display:flex;flex-direction:column;gap:3px;min-width:0}
+  #cb-root .cb-rec-name{font-size:13px;font-weight:700;color:#4a2e19;line-height:1.32;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;transition:color .15s ease}
+  #cb-root .cb-rec-card:hover .cb-rec-name{color:#70452b}
+  #cb-root .cb-rec-variant{font-size:11.5px;font-weight:500;color:#8c674a;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #cb-root .cb-rec-price-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;line-height:1.25;margin-top:2px}
+  #cb-root .cb-rec-price{font-size:14px;font-weight:800;color:#70452b}
+  #cb-root .cb-rec-old{text-decoration:line-through;opacity:.62;font-size:11.5px;color:#7c5c46}
+  #cb-root .cb-rec-actions{margin-top:2px;display:flex;align-items:center;justify-content:flex-start}
+  #cb-root .cb-rec-link{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:33px;padding:7px 13px;border-radius:9px;background:#d97706;color:#fffdf9;font-size:12px;font-weight:700;line-height:1;white-space:nowrap;transition:background-color .18s ease,transform .18s ease}
+  #cb-root .cb-rec-link svg{width:13px;height:13px;flex-shrink:0;transition:transform .18s ease}
+  #cb-root .cb-rec-card:hover .cb-rec-link{background:#b45309;color:#fff}
+  #cb-root .cb-rec-card:hover .cb-rec-link svg{transform:translateX(2px)}
   #cb-form{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--border);background:#fff}
   #cb-input{flex:1;min-width:0;padding:9px 14px;border:1.5px solid #e6d3c0;border-radius:999px;background:var(--bg);color:inherit;font:inherit;font-size:13.5px;outline:none;transition:border-color .18s ease}
   #cb-input:focus{border-color:var(--cta)}
@@ -66,9 +66,12 @@
     #cb-toggle .cb-toggle-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
     #cb-badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;font-size:10px}
     #cb-panel{right:12px;bottom:68px;width:calc(100vw - 24px);height:min(510px,calc(100vh - 96px))}
-    .cb-rec-thumb-wrap{width:48px;height:48px}
-    .cb-rec-card{padding:7px 8px;gap:8px}
-    .cb-rec-price{font-size:12.5px}
+    #cb-root .cb-rec-card{grid-template-columns:82px minmax(0,1fr)}
+    #cb-root .cb-rec-thumb-wrap{width:82px;min-height:102px}
+    #cb-root .cb-rec-body{padding:9px 10px 10px 11px;gap:6px}
+    #cb-root .cb-rec-name{font-size:12.5px}
+    #cb-root .cb-rec-price{font-size:13px}
+    #cb-root .cb-rec-link{min-height:32px;padding:6px 11px;font-size:11.5px}
   }`;
 
   const root = document.createElement("div");
@@ -304,10 +307,21 @@
       const body = document.createElement("div");
       body.className = "cb-rec-body";
 
+      const info = document.createElement("div");
+      info.className = "cb-rec-info";
+
       const nameEl = document.createElement("div");
       nameEl.className = "cb-rec-name";
       nameEl.textContent = productName;
-      body.appendChild(nameEl);
+      info.appendChild(nameEl);
+
+      const variantLabel = String(item.variant_label || "").trim();
+      if (variantLabel) {
+        const varEl = document.createElement("div");
+        varEl.className = "cb-rec-variant";
+        varEl.textContent = variantLabel;
+        info.appendChild(varEl);
+      }
 
       const priceRow = document.createElement("div");
       priceRow.className = "cb-rec-price-row";
@@ -323,42 +337,31 @@
         oldSpan.textContent = formatVnd(item.old_price);
         priceRow.appendChild(oldSpan);
       }
-      body.appendChild(priceRow);
-
-      const meta = document.createElement("div");
-      meta.className = "cb-rec-meta";
-
-      const variantLabel = String(item.variant_label || "").trim();
-      if (variantLabel) {
-        const varSpan = document.createElement("span");
-        varSpan.className = "cb-rec-variant";
-        varSpan.textContent = variantLabel;
-        meta.appendChild(varSpan);
-      }
-
-      if (Number(item.stock_qty || 0) > 0) {
-        const stkSpan = document.createElement("span");
-        stkSpan.className = "cb-rec-stock";
-        stkSpan.textContent = "Còn hàng (" + String(Number(item.stock_qty)) + ")";
-        meta.appendChild(stkSpan);
-      }
-      if (meta.childNodes.length > 0) {
-        body.appendChild(meta);
-      }
-
-      const reasonText = String(item.reason || "").trim();
-      if (reasonText) {
-        const reasonEl = document.createElement("div");
-        reasonEl.className = "cb-rec-reason";
-        reasonEl.textContent = reasonText;
-        body.appendChild(reasonEl);
-      }
+      info.appendChild(priceRow);
+      body.appendChild(info);
 
       const actions = document.createElement("div");
       actions.className = "cb-rec-actions";
       const cta = document.createElement("span");
       cta.className = "cb-rec-link";
-      cta.textContent = "Xem sản phẩm →";
+      const ctaText = document.createElement("span");
+      ctaText.textContent = "Xem sản phẩm";
+      cta.appendChild(ctaText);
+      const arrowSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      arrowSvg.setAttribute("viewBox", "0 0 24 24");
+      arrowSvg.setAttribute("fill", "none");
+      arrowSvg.setAttribute("stroke", "currentColor");
+      arrowSvg.setAttribute("stroke-width", "2.4");
+      arrowSvg.setAttribute("stroke-linecap", "round");
+      arrowSvg.setAttribute("stroke-linejoin", "round");
+      arrowSvg.setAttribute("aria-hidden", "true");
+      const pathLine = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      pathLine.setAttribute("d", "M5 12h14");
+      const pathHead = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      pathHead.setAttribute("d", "m13 5 7 7-7 7");
+      arrowSvg.appendChild(pathLine);
+      arrowSvg.appendChild(pathHead);
+      cta.appendChild(arrowSvg);
       actions.appendChild(cta);
       body.appendChild(actions);
 

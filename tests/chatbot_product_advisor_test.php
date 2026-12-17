@@ -450,17 +450,20 @@ if ($srvReady) {
     );
 }
 
-// TC17: Shopping Assistant UI contract checks in public/js/chat-widget.js
+// TC17: Shopping Assistant minimalist horizontal mini product card contract in public/js/chat-widget.js
 $widgetJs = (string) file_get_contents($root . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . 'chat-widget.js');
 cbAssert(
     str_contains($widgetJs, 'document.createElement("a")')
     && str_contains($widgetJs, 'card.className = "cb-rec-card"')
     && str_contains($widgetJs, 'card.href = safeUrl')
+    && str_contains($widgetJs, 'grid-template-columns:100px')
+    && str_contains($widgetJs, 'grid-template-columns:82px')
     && str_contains($widgetJs, 'window.sessionStorage.setItem(STORAGE_KEY')
     && str_contains($widgetJs, 'window.sessionStorage.removeItem(STORAGE_KEY')
     && str_contains($widgetJs, 'Xem sản phẩm')
-    && str_contains($widgetJs, 'Còn hàng ('),
-    'TC17. chat-widget.js renders full-card clickable product links and persists chat history in sessionStorage'
+    && !str_contains($widgetJs, 'Còn hàng (')
+    && !str_contains($widgetJs, 'cb-rec-reason'),
+    'TC17. chat-widget.js renders minimalist full-card horizontal mini product cards and persists chat history'
 );
 
 // === BỘ KIỂM THỬ CHIỀU SÂU TƯ VẤN & ĐỘ LIÊN QUAN NGỮ NGHĨA (TC18–TC31) ===
@@ -615,15 +618,16 @@ cbAssert(
     'buyIds=' . implode(',', $r28BuyIds)
 );
 
-// TC29: Thay thế nguyên liệu còn thiếu
+// TC29: Thay thế nguyên liệu còn thiếu (KHÔNG được gợi ý bột mì số 11 khi lời tư vấn khuyên KHÔNG dùng số 11)
 $r29 = $localSvc->reply('Nhà mình thiếu bột mì số 8 thì có thể thay bằng gì?', [], null, $localCfg);
 $r29Ids = array_column($r29['recommendations'] ?? [], 'product_id');
 cbAssert(
     str_contains(norm((string) $r29['reply']), '85g')
     && str_contains(norm((string) $r29['reply']), 'bot bap')
     && in_array(3, $r29Ids, true)
+    && !in_array(2, $r29Ids, true)  // KHÔNG mâu thuẫn gợi ý Bột mì số 11
     && !in_array(18, $r29Ids, true),
-    'TC29. Ingredient substitution explains 85/15 cake flour ratio and suggests Meizan all-purpose flour',
+    'TC29. Ingredient substitution explains 85/15 cake flour ratio, suggests Meizan, and excludes disrecommended flour #11',
     'ids=' . implode(',', $r29Ids)
 );
 
@@ -642,6 +646,26 @@ cbAssert(
     (int) ($defCfg['gemini_max_output_tokens'] ?? 0) >= 1400,
     'TC31. Default gemini_max_output_tokens >= 1400 to prevent [RECOMMENDATIONS] truncation',
     'default=' . (int) ($defCfg['gemini_max_output_tokens'] ?? 0)
+);
+
+// TC32: Lọc mâu thuẫn cho Gemini (AI khuyên KHÔNG dùng bột số 11 nhưng lỡ đưa id=2 vào JSON + khách từ chối bơ lạt)
+$mockContraGem = new ChatbotService($root, static function (): array {
+    $txt = "Bạn có thể dùng Bột mì đa dụng Meizan pha cùng bột bắp. Lưu ý KHÔNG dùng bột mì số 11 vì hàm lượng protein cao làm bánh bị dai.\n[RECOMMENDATIONS]\n"
+        . '[{"id": 3, "option_index": 0, "reason": "Pha thay thế bột số 8"}, {"id": 2, "option_index": 0, "reason": "Mâu thuẫn"}, {"id": 12, "option_index": 0, "reason": "Khách không dùng bơ lạt"}]'
+        . "\n[/RECOMMENDATIONS]";
+    return [
+        'status' => 200,
+        'body' => json_encode(['steps' => [['type' => 'model_output', 'content' => [['type' => 'text', 'text' => $txt]]]]]),
+    ];
+}, $db);
+$r32 = $mockContraGem->reply('Thiếu bột mì số 8 thay bằng gì và mình không dùng bơ lạt nhé', [], null, $geminiCfg);
+$r32Ids = array_column($r32['recommendations'] ?? [], 'product_id');
+cbAssert(
+    in_array(3, $r32Ids, true)
+    && !in_array(2, $r32Ids, true)
+    && !in_array(12, $r32Ids, true),
+    'TC32. Contradiction filter strips AI-disrecommended flour #11 and user-rejected butter from cards',
+    'ids=' . implode(',', $r32Ids)
 );
 
 echo "\nCHATBOT_ADVISOR_SUMMARY: PASS={$pass}, FAIL={$fail}\n";
