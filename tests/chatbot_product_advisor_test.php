@@ -668,5 +668,43 @@ cbAssert(
     'ids=' . implode(',', $r32Ids)
 );
 
+// TC33: Kiểm tra 4 tệp mascot WebP nền trong suốt tồn tại, hợp lệ và tối ưu dung lượng (< 40KB/ảnh)
+$mascotDir = $root . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR . 'images' . DIRECTORY_SEPARATOR . 'chatbot';
+$mascotFiles = ['mascot-idle.webp', 'mascot-listening.webp', 'mascot-thinking.webp', 'mascot-success.webp'];
+$mascotAllOk = true;
+$mascotInfo = [];
+foreach ($mascotFiles as $mf) {
+    $mp = $mascotDir . DIRECTORY_SEPARATOR . $mf;
+    $exists = is_file($mp);
+    $sz = $exists ? (int) filesize($mp) : 0;
+    $hdr = $exists ? (string) file_get_contents($mp, false, null, 0, 12) : '';
+    $validWebp = strlen($hdr) === 12 && str_starts_with($hdr, 'RIFF') && substr($hdr, 8, 4) === 'WEBP';
+    if (!$exists || !$validWebp || $sz <= 1000 || $sz > 40960) {
+        $mascotAllOk = false;
+    }
+    $mascotInfo[] = "{$mf}=" . round($sz / 1024, 1) . 'KB';
+}
+cbAssert(
+    $mascotAllOk,
+    'TC33. All 4 transparent BakeMate cat mascot WebP sprites exist, valid RIFF/WEBP, and optimized <40KB',
+    implode(', ', $mascotInfo)
+);
+
+// TC34: Kiểm tra hợp đồng state machine mascot, tooltip chào, pointer-events:none và prefers-reduced-motion trong chat-widget.js
+cbAssert(
+    str_contains($widgetJs, 'Bạn muốn làm bánh gì hôm nay?')
+    && str_contains($widgetJs, 'mascot-idle.webp')
+    && str_contains($widgetJs, 'mascot-listening.webp')
+    && str_contains($widgetJs, 'mascot-thinking.webp')
+    && str_contains($widgetJs, 'mascot-success.webp')
+    && str_contains($widgetJs, 'setMascotState("thinking")')
+    && str_contains($widgetJs, 'setMascotState("listening")')
+    && str_contains($widgetJs, 'setMascotState("success"')
+    && str_contains($widgetJs, 'setMascotState("error"')
+    && str_contains($widgetJs, 'pointer-events:none')
+    && str_contains($widgetJs, 'prefers-reduced-motion:reduce'),
+    'TC34. chat-widget.js implements 5-state mascot machine, greeting tooltip, non-blocking pointer-events & reduced motion'
+);
+
 echo "\nCHATBOT_ADVISOR_SUMMARY: PASS={$pass}, FAIL={$fail}\n";
 exit($fail > 0 ? 1 : 0);
