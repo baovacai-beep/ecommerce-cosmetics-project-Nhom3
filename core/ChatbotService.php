@@ -861,6 +861,7 @@ TXT;
             'nho kho', 'hanh nhan', 'khau phan', 'tui bat kem', 'giay nen', 'phoi long', 'to tron',
             'khuon banh', 'pastry', 'ton kho', 'quy cach', 'so sanh bot', 'vietqr', 'vnpay',
             'chaobanmoi', 'freeship20', 'freeship', 'phi ship', 'phi van chuyen', 'don hang', 'giao hang',
+            'ma giam', 'khuyen mai', 'thanh toan', 'chuyen khoan', 'doi tra', 'hoa toc',
         ];
         $strictDomainWords = [
             'banh', 'bot', 'kem', 'bo', 'duong', 'trung', 'sua', 'khuon', 'nuong', 'ray', 'dui', 'cod', 'voucher',
@@ -897,7 +898,11 @@ TXT;
 
         $matchedProdTopScore = !empty($directProdHits) ? (int) $directProdHits[0]['score'] : 0;
         $matchedRecTopScore = !empty($directRecHits) ? (int) $directRecHits[0]['score'] : 0;
-        $hasGreeting = preg_match('/^(chao|xin chao|hi|hello|hey|alo)\b/u', $normMsg) === 1 && count($tokens) <= 5;
+        $hasGreeting = preg_match('/^(chao|xin chao|hi|hello|hey|alo|cam on|thanks|thank you|ok cam on|da cam on|tam biet|bye)\b/u', $normMsg) === 1
+            && count($tokens) <= 6
+            && !$hasDomainCue
+            && $budgetVnd === null
+            && empty($requestedQuantities);
 
         $isOutOfDomain = ($hasOffTopicSignal && !$hasDomainCue)
             || (!$hasDomainCue && !$isFollowUp && !$hasGreeting && $budgetVnd === null && empty($requestedQuantities) && $matchedProdTopScore < 4 && $matchedRecTopScore < 4);
@@ -946,6 +951,7 @@ TXT;
             'is_policy_query' => $isPolicyQuery,
             'is_pure_policy_only' => $isPurePolicyOnly,
             'is_out_of_domain' => $isOutOfDomain,
+            'is_greeting_or_thanks' => $hasGreeting,
             'is_security_probe' => $isSecurityProbe,
             'wants_recommendations' => $wantsRecommendations,
         ];
@@ -1408,6 +1414,18 @@ TXT;
         if (!empty($intent['is_out_of_domain'])) {
             return [
                 'reply' => 'Xin lỗi, mình chỉ hỗ trợ tư vấn công thức làm bánh, nguyên liệu, dụng cụ và chính sách mua hàng tại BakeMate. Bạn cần mình gợi ý sản phẩm hay công thức nào không ạ?',
+                'recommendations' => [],
+            ];
+        }
+
+        if (!empty($intent['is_greeting_or_thanks']) && empty($intent['wants_recommendations'])) {
+            $isThanks = str_contains((string) $intent['norm_msg'], 'cam on')
+                || str_contains((string) $intent['norm_msg'], 'thanks')
+                || str_contains((string) $intent['norm_msg'], 'thank');
+            return [
+                'reply' => $isThanks
+                    ? 'Không có chi ạ! Nếu bạn cần tư vấn thêm nguyên liệu, công thức hoặc cách chọn quy cách đóng gói tại BakeMate cứ nhắn mình nhé.'
+                    : 'Chào bạn! Mình là chuyên viên tư vấn làm bánh BakeMate. Bạn đang muốn làm món bánh nào hoặc cần tìm nguyên liệu gì để mình hỗ trợ chi tiết hơn ạ?',
                 'recommendations' => [],
             ];
         }
