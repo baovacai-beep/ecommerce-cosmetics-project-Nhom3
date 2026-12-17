@@ -1522,4 +1522,167 @@ class ProductModel extends Model
                 . ($hasHistory ? '' : ' Schema hiện tại chưa lưu lịch sử điều chỉnh.'),
         ];
     }
+
+    /**
+     * Nạp toàn bộ danh mục sản phẩm hiển thị (is_hidden = 0) kèm biến thể, tồn kho,
+     * thông số kỹ thuật, danh mục phụ và công thức liên quan cho AI Chatbot tư vấn trực tiếp từ DB.
+     */
+    public function getChatbotProductCatalog(): array
+    {
+        $rows = $this->db->query(
+            "SELECT p.*,
+                    c.name AS category_name,
+                    b.name AS brand_name,
+                    (SELECT pi.image_path FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order ASC LIMIT 1) AS primary_image
+             FROM products p
+             INNER JOIN categories c ON c.id = p.category_id
+             INNER JOIN brands b ON b.id = p.brand_id
+             WHERE p.is_hidden = 0
+             ORDER BY p.is_featured DESC, p.id ASC"
+        )->fetchAll();
+
+        if (empty($rows)) {
+            return [];
+        }
+
+        $visibleIds = [];
+        foreach ($rows as $row) {
+            $visibleIds[(int) $row['id']] = true;
+        }
+
+        $variantsByProd = [];
+        foreach ($this->db->query('SELECT * FROM product_variants ORDER BY product_id ASC, option_index ASC')->fetchAll() as $v) {
+            $pid = (int) ($v['product_id'] ?? 0);
+            if (!isset($visibleIds[$pid])) {
+                continue;
+            }
+            $variantsByProd[$pid][] = [
+                'id' => (int) ($v['id'] ?? 0),
+                'option_index' => (int) ($v['option_index'] ?? 0),
+                'sku' => (string) ($v['sku'] ?? ''),
+                'short_label' => (string) ($v['short_label'] ?? ''),
+                'unit_amount' => (float) ($v['unit_amount'] ?? 1),
+                'unit_type' => (string) ($v['unit_type'] ?? 'sản phẩm'),
+                'price' => (int) ($v['price'] ?? 0),
+                'old_price' => (int) ($v['old_price'] ?? 0),
+                'stock_qty' => (int) ($v['stock_qty'] ?? 0),
+                'is_default' => !empty($v['is_default']),
+            ];
+        }
+
+        $specsByProd = [];
+        if ($this->tableExists('product_specs')) {
+            foreach ($this->db->query('SELECT product_id, spec_key, spec_value FROM product_specs ORDER BY product_id ASC, sort_order ASC')->fetchAll() as $sp) {
+                $pid = (int) ($sp['product_id'] ?? 0);
+                if (!isset($visibleIds[$pid])) {
+                    continue;
+                }
+                $specsByProd[$pid][] = [
+                    'key' => (string) ($sp['spec_key'] ?? ''),
+                    'value' => (string) ($sp['spec_value'] ?? ''),
+                ];
+            }
+        }
+
+        $subByProd = [];
+        if ($this->tableExists('product_subcategories') && $this->tableExists('subcategories')) {
+            foreach ($this->db->query(
+                'SELECT ps.product_id, s.name
+                 FROM product_subcategories ps
+                 INNER JOIN subcategories s ON s.id = ps.subcategory_id
+                 ORDER BY s.sort_order ASC'
+            )->fetchAll() as $sr) {
+                $pid = (int) ($sr['product_id'] ?? 0);
+                if (isset($visibleIds[$pid])) {
+                    $subByProd[$pid][] = (string) ($sr['name'] ?? '');
+                }
+            }
+        }
+
+        $recipesByProd = [];
+        if ($this->tableExists('recipes')) {
+            if ($this->tableExists('recipe_ingredients')) {
+                foreach ($this->db->query(
+                    'SELECT DISTINCT ri.product_id, r.title
+                     FROM recipe_ingredients ri
+                     INNER JOIN recipes r ON r.id = ri.recipe_id
+                     WHERE ri.product_id IS NOT NULL AND r.is_published = 1'
+                )->fetchAll() as $rr) {
+                    $pid = (int) ($rr['product_id'] ?? 0);
+                    if (isset($visibleIds[$pid])) {
+                        $recipesByProd[$pid][(string) $rr['title']] = true;
+                    }
+                }
+            }
+            if ($this->tableExists('recipe_tools')) {
+                foreach ($this->db->query(
+                    'SELECT DISTINCT rt.product_id, r.title
+                     FROM recipe_tools rt
+                     INNER JOIN recipes r ON r.id = rt.recipe_id
+                     WHERE rt.product_id IS NOT NULL AND r.is_published = 1'
+                )->fetchAll() as $rt) {
+                    $pid = (int) ($rt['product_id'] ?? 0);
+                    if (isset($visibleIds[$pid])) {
+                        $recipesByProd[$pid][(string) $rt['title']] = true;
+                    }
+                }
+            }
+        }
+
+        $catalog = [];
+        foreach ($rows as $row) {
+            $pid = (int) $row['id'];
+            $variants = $variantsByProd[$pid] ?? [];
+            $minPrice = null;
+            $maxPrice = 0;
+            $totalStock = 0;
+            $hasInStockVariant = false;
+            foreach ($variants as $v) {
+                $price = (int) $v['price'];
+                $stock = (int) $v['stock_qty'];
+                if ($minPrice === null || $price < $minPrice) {
+                    $minPrice = $price;
+                }
+                if ($price > $maxPrice) {
+                    $maxPrice = $price;
+                }
+                if ($stock > 0) {
+                    $hasInStockVariant = true;
+                    $totalStock += $stock;
+                }
+            }
+            $stockStatus = (string) ($row['stock_status'] ?? 'in_stock');
+            $hasInStock = ($stockStatus === 'in_stock' && $hasInStockVariant);
+
+            $catalog[] = [
+                'id' => $pid,
+                'slug' => (string) ($row['slug'] ?? ''),
+                'name' => (string) ($row['name'] ?? ''),
+                'category_name' => (string) ($row['category_name'] ?? ''),
+                'brand_name' => (string) ($row['brand_name'] ?? ''),
+                'origin' => (string) ($row['origin'] ?? ''),
+                'packaging_label' => (string) ($row['packaging_label'] ?? ''),
+                'description' => (string) ($row['description'] ?? ''),
+                'is_perishable' => !empty($row['is_perishable']),
+                'stock_status' => $stockStatus,
+                'has_in_stock' => $hasInStock,
+                'is_featured' => !empty($row['is_featured']),
+                'is_new' => !empty($row['is_new']),
+                'on_sale' => !empty($row['on_sale']),
+                'primary_image' => (string) (($row['primary_image'] ?? '') ?: 'images/logo.jpg'),
+                'subcategories' => $subByProd[$pid] ?? [],
+                'specs' => $specsByProd[$pid] ?? [],
+                'related_recipes' => array_keys($recipesByProd[$pid] ?? []),
+                'variants' => $variants,
+                'min_price' => (int) ($minPrice ?? 0),
+                'max_price' => $maxPrice,
+                'total_stock_qty' => $totalStock,
+                'url' => class_exists('App')
+                    ? App::url('?c=product&a=detail&id=' . $pid)
+                    : ('index.php?c=product&a=detail&id=' . $pid),
+            ];
+        }
+
+        return $catalog;
+    }
 }

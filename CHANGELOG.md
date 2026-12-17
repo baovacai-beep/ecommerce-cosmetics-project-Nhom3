@@ -4,6 +4,18 @@ Tài liệu tổng hợp trung thực các mốc phát triển chính của dự
 
 ---
 
+## [Final Quality Release – C09] – 2026-12-15
+### Hardened / Fixed
+- **PR #176 (`C09` – Final Quality Enhancements: Backend Concurrency, Voucher Safety & Storefront UX/A11y):**
+  - **`C09-BE-01` (`models/OrderModel.php`):** Khóa và đọc lại `cart_items` được chọn bên trong transaction (`FOR UPDATE` trên MariaDB, tương thích SQLite), đối chiếu snapshot trước/sau khi khóa (ID, sản phẩm, biến thể, `recipe_group_id`, số lượng), trả `HTTP 409` nếu giỏ đã bị tiêu thụ hoặc thay đổi, xóa chính xác theo danh sách ID đã khóa và kiểm tra `rowCount()`.
+  - **`C09-BE-02` (`models/OrderModel.php`, `models/ContentModel.php`):** Hoàn đúng 1 lượt `coupons.used_count` cho đơn chưa thanh toán bị hủy hợp lệ đồng nhất trên cả `updateOrderStatus()` và `handleCancelRequest()`, giữ nguyên chính sách an toàn cho đơn đã `paid`, đối chiếu `discount_scope` trong `calculateCouponsDiscount()`, bọc `saveCoupon()` trong transaction có khóa dòng và chặn đổi mã/tái sử dụng mã voucher đã có trong lịch sử `orders`.
+  - **`C09-FE-01` (`views/pages/products.php`):** Bổ sung `AbortController` + request sequence guard, kiểm tra `res.ok`/JSON, trạng thái `aria-busy`, lỗi inline + nút **Thử lại** (giữ nguyên bộ lọc/URL/phân trang/dữ liệu khi lỗi), phím `Escape`/`aria-expanded`/trả focus cho Mobile Filter Drawer.
+  - **`C09-FE-02` (`views/pages/checkout.php`):** Bổ sung `isSubmitting` guard, nhãn `"Đang xử lý đơn hàng..."`, lỗi inline `aria-live="assertive"` (`novalidate`), `AbortController` + sequence guard chặn đặt hàng khi phí vận chuyển chưa xác nhận/lỗi, phím `Escape` + trả focus cho modal sổ địa chỉ, không tự retry POST khi mất phản hồi.
+  - Bổ sung bộ kiểm thử tự động `tests/c09_quality_enhancement_regression.php` (`36/36 PASS` trên SQLite, MariaDB cô lập đa tiến trình và HTTP loopback).
+- **PR #174 & PR #175:** Cập nhật tài liệu `REQUIREMENTS.md` và `AI_USAGE_LOG.md` từ các thành viên nhóm.
+
+---
+
 ## [Final Release – C07] – 2026-12-14
 ### Added
 - Cập nhật toàn diện [README.md](README.md) phản ánh kiến trúc PHP OOP MVC + MariaDB 34 bảng và hướng dẫn cài đặt Localhost / Hosting thực tế.

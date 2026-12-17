@@ -548,32 +548,127 @@ class ContentModel extends Model
         }
         $desc = trim((string) ($data['description'] ?? 'Ưu đãi thành viên BakeMate')) ?: 'Ưu đãi thành viên BakeMate';
 
-        $dupStmt = $this->db->prepare('SELECT id FROM coupons WHERE code = ? AND id <> ? LIMIT 1');
-        $dupStmt->execute([$code, $id]);
-        if ($dupStmt->fetch()) {
-            return ['ok' => false, 'message' => "Mã voucher {$code} đã tồn tại trên hệ thống."];
+        $startedTx = !$this->db->inTransaction();
+        if ($startedTx) {
+            $this->db->beginTransaction();
         }
+        try {
+            if ($id > 0) {
+                $curStmt = $this->db->prepare(
+                    'SELECT id, code, discount_scope, used_count FROM coupons WHERE id = ? LIMIT 1' . $this->forUpdateSuffix()
+                );
+                $curStmt->execute([$id]);
+                $existing = $curStmt->fetch();
+                if (!$existing) {
+                    if ($startedTx && $this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+                    return ['ok' => false, 'message' => 'Không tìm thấy mã ưu đãi cần chỉnh sửa.'];
+                }
 
-        if ($id > 0) {
-            $curStmt = $this->db->prepare('SELECT id, used_count FROM coupons WHERE id = ? LIMIT 1');
-            $curStmt->execute([$id]);
-            $existing = $curStmt->fetch();
-            if (!$existing) {
-                return ['ok' => false, 'message' => 'Không tìm thấy mã ưu đãi cần chỉnh sửa.'];
+                $dupStmt = $this->db->prepare('SELECT id FROM coupons WHERE code = ? AND id <> ? LIMIT 1' . $this->forUpdateSuffix());
+                $dupStmt->execute([$code, $id]);
+                if ($dupStmt->fetch()) {
+                    if ($startedTx && $this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+                    return ['ok' => false, 'message' => "Mã voucher {$code} đã tồn tại trên hệ thống."];
+                }
+
+                $existingCode = strtoupper(trim((string) ($existing['code'] ?? '')));
+                $existingScope = (string) ($existing['discount_scope'] ?? 'product');
+                $usedCount = (int) ($existing['used_count'] ?? 0);
+
+                $refStmt = $this->db->prepare(
+                    'SELECT 1 FROM orders WHERE UPPER(product_coupon_code) = ? OR UPPER(shipping_coupon_code) = ? LIMIT 1'
+                );
+                $refStmt->execute([$existingCode, $existingCode]);
+                $isReferenced = (bool) $refStmt->fetchColumn();
+                if (($usedCount > 0 || $isReferenced) && ($code !== $existingCode || $scope !== $existingScope)) {
+                    if ($startedTx && $this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+                    return [
+                        'ok' => false,
+                        'message' => 'Không thể đổi mã hoặc phạm vi của voucher đã từng được sử dụng trên đơn hàng. Vui lòng tạo mã ưu đãi mới thay thế.',
+                    ];
+                }
+
+                if ($code !== $existingCode) {
+                    $histStmt = $this->db->prepare(
+                        'SELECT 1 FROM orders WHERE UPPER(product_coupon_code) = ? OR UPPER(shipping_coupon_code) = ? LIMIT 1'
+                    );
+                    $histStmt->execute([$code, $code]);
+                    if ($histStmt->fetchColumn()) {
+                        if ($startedTx && $this->db->inTransaction()) {
+                            $this->db->rollBack();
+                        }
+                        return [
+                            'ok' => false,
+                            'message' => "Mã voucher {$code} đã từng xuất hiện trong lịch sử đơn hàng và không thể tái sử dụng để tránh nhầm lẫn khi hoàn lượt.",
+                        ];
+                    }
+                }
+
+                if ($limit < $usedCount) {
+                    if ($startedTx && $this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+                    return ['ok' => false, 'message' => "Giới hạn lượt dùng không thể nhỏ hơn số lượt đã sử dụng ({$usedCount})."];
+                }
+
+                $this->db->prepare(
+                    'UPDATE coupons SET code = ?, discount_scope = ?, discount_type = ?, discount_value = ?, min_subtotal = ?, usage_limit = ?, is_active = ?, expired_at = ?, description = ? WHERE id = ?'
+                )->execute([$code, $scope, $type, $val, $minSub, $limit, $isActive, $expiredAt, $desc, $id]);
+            } else {
+                $dupStmt = $this->db->prepare('SELECT id FROM coupons WHERE code = ? LIMIT 1' . $this->forUpdateSuffix());
+                $dupStmt->execute([$code]);
+                if ($dupStmt->fetch()) {
+                    if ($startedTx && $this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+                    return ['ok' => false, 'message' => "Mã voucher {$code} đã tồn tại trên hệ thống."];
+                }
+
+                $histStmt = $this->db->prepare(
+                    'SELECT 1 FROM orders WHERE UPPER(product_coupon_code) = ? OR UPPER(shipping_coupon_code) = ? LIMIT 1'
+                );
+                $histStmt->execute([$code, $code]);
+                if ($histStmt->fetchColumn()) {
+                    if ($startedTx && $this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+                    return [
+                        'ok' => false,
+                        'message' => "Mã voucher {$code} đã từng xuất hiện trong lịch sử đơn hàng và không thể tạo mới lại để tránh nhầm lẫn khi hoàn lượt.",
+                    ];
+                }
+
+                $this->db->prepare(
+                    'INSERT INTO coupons (code, discount_scope, discount_type, discount_value, min_subtotal, usage_limit, is_active, expired_at, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                )->execute([$code, $scope, $type, $val, $minSub, $limit, $isActive, $expiredAt, $desc]);
             }
-            $usedCount = (int) ($existing['used_count'] ?? 0);
-            if ($limit < $usedCount) {
-                return ['ok' => false, 'message' => "Giới hạn lượt dùng không thể nhỏ hơn số lượt đã sử dụng ({$usedCount})."];
+
+            if ($startedTx) {
+                $this->db->commit();
             }
-            $this->db->prepare(
-                'UPDATE coupons SET code = ?, discount_scope = ?, discount_type = ?, discount_value = ?, min_subtotal = ?, usage_limit = ?, is_active = ?, expired_at = ?, description = ? WHERE id = ?'
-            )->execute([$code, $scope, $type, $val, $minSub, $limit, $isActive, $expiredAt, $desc, $id]);
-        } else {
-            $this->db->prepare(
-                'INSERT INTO coupons (code, discount_scope, discount_type, discount_value, min_subtotal, usage_limit, is_active, expired_at, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            )->execute([$code, $scope, $type, $val, $minSub, $limit, $isActive, $expiredAt, $desc]);
+            return ['ok' => true, 'message' => "Đã lưu mã ưu đãi {$code} thành công!"];
+        } catch (PDOException $e) {
+            if ($startedTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            if ((string) $e->getCode() === '23000') {
+                return ['ok' => false, 'message' => "Mã voucher {$code} đã tồn tại trên hệ thống."];
+            }
+            error_log('ContentModel::saveCoupon failed [' . get_class($e) . ' code=' . (string) $e->getCode() . ']');
+            return ['ok' => false, 'message' => 'Không thể lưu mã ưu đãi lúc này. Vui lòng thử lại sau.'];
+        } catch (Throwable $e) {
+            if ($startedTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('ContentModel::saveCoupon failed [' . get_class($e) . ' code=' . (string) $e->getCode() . ']');
+            return ['ok' => false, 'message' => 'Không thể lưu mã ưu đãi lúc này. Vui lòng thử lại sau.'];
         }
-        return ['ok' => true, 'message' => "Đã lưu mã ưu đãi {$code} thành công!"];
     }
 
     public function toggleCoupon(int $id): bool

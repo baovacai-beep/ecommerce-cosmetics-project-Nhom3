@@ -79,7 +79,7 @@ $bankLive = !empty($bankVerifyIsLive);
       </button>
     </section>
 
-    <form id="checkout-form" class="cart-layout">
+    <form id="checkout-form" class="cart-layout" novalidate>
       <input type="hidden" id="co-selected-address-id" name="selected_address_id" value="<?= $initAddrId > 0 ? $initAddrId : '' ?>">
 
       <div style="display:flex;flex-direction:column;gap:20px;">
@@ -141,7 +141,13 @@ $bankLive = !empty($bankVerifyIsLive);
             Biểu phí vận chuyển tĩnh nội bộ BakeMate theo khu vực nhận hàng (không tính phí trực tuyến từ API đơn vị vận chuyển): nội thành TP.HCM (Nhận tại cửa hàng 0 ₫, Giao nhanh 20.000 ₫, Hỏa tốc 2h 40.000 ₫); ngoại thành &amp; tỉnh khác (GHN 30.000 ₫, GHTK 20.000 ₫).
           </p>
           <div id="co-perishable-block" class="checkout-perishable-alert is-blocked" hidden style="margin-bottom:12px;"></div>
-          <div id="co-shipping-methods" style="display:flex;flex-direction:column;gap:10px;"></div>
+          <div id="co-ship-preview-error" role="alert" aria-live="assertive" hidden style="margin-bottom:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;border:1px solid #fca5a5;background:#fef2f2;color:#991b1b;font-size:13px;line-height:1.45;">
+              <span id="co-ship-preview-error-text">Không thể cập nhật phí vận chuyển. Vui lòng thử lại trước khi đặt hàng.</span>
+              <button type="button" id="btn-retry-ship-preview" class="btn btn--outline-dark btn--sm">Tải lại phí giao hàng</button>
+            </div>
+          </div>
+          <div id="co-shipping-methods" style="display:flex;flex-direction:column;gap:10px;" aria-busy="false"></div>
         </div>
 
         <div class="cart-items-panel">
@@ -268,6 +274,8 @@ $bankLive = !empty($bankVerifyIsLive);
             <input type="checkbox" id="co-accept-terms" name="accept_terms" value="1" required>
             <span>Tôi đã kiểm tra thông tin đơn hàng và đồng ý với <a href="#" class="js-policy-trigger" data-policy="shipping">Chính sách giao hàng &amp; Bảo quản</a> và <a href="#" class="js-policy-trigger" data-policy="returns">Chính sách đổi trả</a> của BakeMate. <span class="required-mark">*</span></span>
           </label>
+
+          <div id="co-submit-error" role="alert" aria-live="assertive" hidden style="margin-top:12px;padding:10px 12px;border-radius:10px;border:1px solid #fca5a5;background:#fef2f2;color:#991b1b;font-size:13px;line-height:1.45;"></div>
 
           <button type="submit" id="btn-place-order" class="btn btn--primary btn--checkout btn--full" style="margin-top:14px;">Xác nhận đặt hàng</button>
         </div>
@@ -432,24 +440,109 @@ document.addEventListener("DOMContentLoaded", function () {
     `).join("");
   }
 
+  const shipPreviewErrorBox = document.getElementById("co-ship-preview-error");
+  const shipPreviewErrorText = document.getElementById("co-ship-preview-error-text");
+  const retryShipPreviewBtn = document.getElementById("btn-retry-ship-preview");
+  const submitErrorBox = document.getElementById("co-submit-error");
+  const defaultPlaceBtnText = placeBtn ? placeBtn.textContent.trim() : "Xác nhận đặt hàng";
+
   let selectedShipMethod = "fast";
+  let isSubmitting = false;
+  let shippingPreviewState = "loading"; // loading | ready | blocked | error
+  let latestShipRequest = 0;
+  let activeShipController = null;
+
+  function syncPlaceOrderButton() {
+    if (!placeBtn) return;
+    if (isSubmitting) {
+      placeBtn.disabled = true;
+      placeBtn.setAttribute("aria-busy", "true");
+      placeBtn.textContent = "Đang xử lý đơn hàng...";
+      return;
+    }
+    placeBtn.setAttribute("aria-busy", "false");
+    if (shippingPreviewState === "loading") {
+      placeBtn.disabled = true;
+      placeBtn.textContent = "Đang tính phí giao hàng...";
+      return;
+    }
+    placeBtn.textContent = defaultPlaceBtnText;
+    placeBtn.disabled = shippingPreviewState !== "ready";
+  }
+
+  function clearCheckoutError() {
+    if (submitErrorBox) {
+      submitErrorBox.hidden = true;
+      submitErrorBox.innerHTML = "";
+    }
+  }
+
+  function showCheckoutError(message, includeOrdersLink = false) {
+    if (!submitErrorBox) return;
+    const esc = window.BakeApp.escapeHtml;
+    const ordersUrl = window.BakeApp.apiUrl("order", "orders");
+    submitErrorBox.innerHTML = `<span>${esc(message)}</span>` + (
+      includeOrdersLink
+        ? ` <a href="${esc(ordersUrl)}" style="font-weight:700;color:#7f1d1d;text-decoration:underline;white-space:nowrap;">Kiểm tra Đơn hàng của tôi &rarr;</a>`
+        : ""
+    );
+    submitErrorBox.hidden = false;
+  }
+
+  retryShipPreviewBtn?.addEventListener("click", () => {
+    refreshShippingPreview();
+  });
+
   async function refreshShippingPreview() {
     updateBannerMeta();
     if (!provEl || !distEl) return;
+
+    const reqId = ++latestShipRequest;
+    if (activeShipController) {
+      try { activeShipController.abort(); } catch (_) {}
+    }
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    activeShipController = controller;
+
+    shippingPreviewState = "loading";
+    if (shipPreviewErrorBox) shipPreviewErrorBox.hidden = true;
+    if (shipWrap) shipWrap.setAttribute("aria-busy", "true");
+    syncPlaceOrderButton();
+
     try {
       const url = window.BakeApp.apiUrl("order", "ajaxShippingPreview", {
         province: provEl.value,
         district: distEl.value,
         shipping_method: selectedShipMethod
       });
-      const res = await fetch(url);
-      const json = await res.json();
-      const d = json.data || {};
+      const res = await fetch(url, {
+        headers: {
+          "Accept": "application/json",
+          "X-Requested-With": "XMLHttpRequest"
+        },
+        signal: controller ? controller.signal : undefined
+      });
+      let json = null;
+      try {
+        json = await res.json();
+      } catch (_) {
+        json = null;
+      }
+      if (reqId !== latestShipRequest) return;
+
+      if (!res.ok || !json || json.status !== "success" || !json.data) {
+        const msg = (json && json.message)
+          ? json.message
+          : ("Không thể cập nhật phí vận chuyển (HTTP " + res.status + "). Vui lòng tải lại trước khi đặt hàng.");
+        throw new Error(msg);
+      }
+
+      const d = json.data;
       if (blockBox) {
         blockBox.hidden = !d.blocked;
         blockBox.textContent = d.reason || "";
       }
-      if (placeBtn) placeBtn.disabled = Boolean(d.blocked);
+      shippingPreviewState = d.blocked ? "blocked" : "ready";
 
       if (shipWrap) {
         const methods = d.methods || [];
@@ -480,7 +573,26 @@ document.addEventListener("DOMContentLoaded", function () {
         document.getElementById("co-total").textContent = window.BakeApp.formatPrice(s.total_amount);
         renderCouponTags(s);
       }
-    } catch (_) {}
+      if (shipPreviewErrorBox) shipPreviewErrorBox.hidden = true;
+      syncPlaceOrderButton();
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+      if (reqId !== latestShipRequest) return;
+      shippingPreviewState = "error";
+      const msg = (err && err.message && err.message !== "Failed to fetch")
+        ? err.message
+        : "Không thể kết nối để xác nhận phí vận chuyển. Vui lòng bấm Tải lại phí giao hàng trước khi đặt đơn.";
+      if (shipPreviewErrorText) shipPreviewErrorText.textContent = msg;
+      if (shipPreviewErrorBox) shipPreviewErrorBox.hidden = false;
+      syncPlaceOrderButton();
+    } finally {
+      if (reqId === latestShipRequest) {
+        if (shipWrap) shipWrap.setAttribute("aria-busy", "false");
+        if (activeShipController === controller) {
+          activeShipController = null;
+        }
+      }
+    }
   }
 
   const mAddrIdEl = document.getElementById("m-addr-id");
@@ -582,7 +694,7 @@ document.addEventListener("DOMContentLoaded", function () {
       if (picked) {
         applySavedAddress(picked);
         renderSavedAddresses();
-        if (addrModal) addrModal.hidden = true;
+        closeAddrModal(true);
         window.BakeApp.showToast("Đã áp dụng địa chỉ nhận hàng đã lưu.", "success");
       }
       return;
@@ -722,18 +834,37 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
   const addrModal = document.getElementById("addr-modal");
+  const openAddrModalBtn = document.getElementById("btn-open-addr-modal");
+  const closeAddrModalBtn = document.getElementById("btn-close-addr-modal");
+  let lastAddrTrigger = null;
+
   resetModalAddrForm("add");
-  document.getElementById("btn-open-addr-modal")?.addEventListener("click", () => {
+  openAddrModalBtn?.addEventListener("click", () => {
+    lastAddrTrigger = document.activeElement || openAddrModalBtn;
     resetModalAddrForm("add");
     renderSavedAddresses();
-    if (addrModal) addrModal.hidden = false;
+    if (addrModal) {
+      addrModal.hidden = false;
+      closeAddrModalBtn?.focus();
+    }
   });
-  const closeAddrModal = () => {
+  const closeAddrModal = (restoreFocus = true) => {
     resetModalAddrForm("add");
     if (addrModal) addrModal.hidden = true;
+    if (restoreFocus) {
+      const target = (lastAddrTrigger && document.contains(lastAddrTrigger)) ? lastAddrTrigger : openAddrModalBtn;
+      target?.focus();
+    }
   };
-  document.getElementById("btn-close-addr-modal")?.addEventListener("click", closeAddrModal);
-  addrModal?.addEventListener("click", (e) => { if (e.target === addrModal) closeAddrModal(); });
+  closeAddrModalBtn?.addEventListener("click", () => closeAddrModal(true));
+  addrModal?.addEventListener("click", (e) => { if (e.target === addrModal) closeAddrModal(true); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !addrModal || addrModal.hidden) return;
+    const confirmModal = document.getElementById("bm-confirm-modal");
+    if (confirmModal && !confirmModal.hidden) return;
+    e.preventDefault();
+    closeAddrModal(true);
+  });
   mCancelEditBtnEl?.addEventListener("click", () => resetModalAddrForm("add"));
 
   document.getElementById("addr-modal-form")?.addEventListener("submit", async (e) => {
@@ -768,7 +899,7 @@ document.addEventListener("DOMContentLoaded", function () {
       resetModalAddrForm("add");
       renderSavedAddresses();
       if (editId === 0 && addrModal) {
-        addrModal.hidden = true;
+        closeAddrModal(true);
       }
       window.BakeApp.showToast(res.message, "success");
     } catch (err) {
@@ -782,22 +913,100 @@ document.addEventListener("DOMContentLoaded", function () {
   if (form) {
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (isSubmitting) return;
+      clearCheckoutError();
+
+      if (nameEl && nameEl.value.trim().length < 2) {
+        const msg = "Vui lòng nhập họ tên người nhận (ít nhất 2 ký tự).";
+        showCheckoutError(msg, false);
+        window.BakeApp.showToast(msg, "warning");
+        nameEl.focus();
+        return;
+      }
+      if (phoneEl && !phoneEl.value.trim()) {
+        const msg = "Vui lòng nhập số điện thoại người nhận.";
+        showCheckoutError(msg, false);
+        window.BakeApp.showToast(msg, "warning");
+        phoneEl.focus();
+        return;
+      }
+      if (streetEl && streetEl.value.trim().length < 4) {
+        const msg = "Vui lòng nhập số nhà, tên đường cụ thể (ít nhất 4 ký tự).";
+        showCheckoutError(msg, false);
+        window.BakeApp.showToast(msg, "warning");
+        streetEl.focus();
+        return;
+      }
       if (termsEl && !termsEl.checked) {
-        window.BakeApp.showToast("Vui lòng tích đồng ý với Điều khoản đặt hàng & Chính sách bảo quản trước khi đặt hàng.", "warning");
+        const msg = "Vui lòng tích đồng ý với Điều khoản đặt hàng & Chính sách bảo quản trước khi đặt hàng.";
+        showCheckoutError(msg, false);
+        window.BakeApp.showToast(msg, "warning");
         termsEl.focus();
         return;
       }
+      if (shippingPreviewState !== "ready") {
+        const msg = shippingPreviewState === "loading"
+          ? "Hệ thống đang tính phí vận chuyển theo địa chỉ mới. Vui lòng chờ hoàn tất rồi xác nhận đặt hàng."
+          : "Phí vận chuyển chưa được xác nhận hoặc khu vực hiện không hỗ trợ giao hàng. Vui lòng kiểm tra lại trước khi đặt đơn.";
+        showCheckoutError(msg, false);
+        window.BakeApp.showToast(msg, "warning");
+        return;
+      }
+
       const fd = new FormData(form);
       const payload = Object.fromEntries(fd.entries());
       payload.shipping_method = selectedShipMethod;
       payload.accept_terms = Boolean(termsEl && termsEl.checked);
+
+      isSubmitting = true;
+      syncPlaceOrderButton();
+
       try {
-        placeBtn.disabled = true;
-        const res = await window.BakeApp.postJson("order", "ajaxPlaceOrder", payload);
-        window.location.href = res.data.redirect_url;
-      } catch (err) {
-        placeBtn.disabled = false;
-        window.BakeApp.showToast(err.message, "error");
+        const res = await fetch(window.BakeApp.apiUrl("order", "ajaxPlaceOrder"), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+            "X-CSRF-Token": (window.BAKEMATE_PHP && window.BAKEMATE_PHP.csrfToken) || ""
+          },
+          body: JSON.stringify(payload)
+        });
+
+        let json = null;
+        try {
+          json = await res.json();
+        } catch (_) {
+          json = null;
+        }
+
+        if (res.ok && json && json.status === "success" && json.data && json.data.redirect_url) {
+          window.location.href = json.data.redirect_url;
+          return;
+        }
+
+        if (!json || res.status >= 500) {
+          const uncertainMsg = (json && json.message)
+            ? (json.message + " Nếu bạn đã gửi yêu cầu, hãy kiểm tra mục Đơn hàng của tôi trước khi đặt lại để tránh trùng đơn.")
+            : "Mất phản hồi từ máy chủ sau khi gửi yêu cầu đặt hàng. Đơn hàng có thể đã được ghi nhận — vui lòng kiểm tra mục Đơn hàng của tôi trước khi đặt lại.";
+          showCheckoutError(uncertainMsg, true);
+          window.BakeApp.showToast(uncertainMsg, "error");
+          isSubmitting = false;
+          syncPlaceOrderButton();
+          return;
+        }
+
+        const errMsg = json.message || "Không thể đặt hàng lúc này. Vui lòng kiểm tra lại thông tin.";
+        showCheckoutError(errMsg, res.status === 409);
+        window.BakeApp.showToast(errMsg, "error");
+        isSubmitting = false;
+        syncPlaceOrderButton();
+      } catch (_) {
+        const networkMsg = "Kết nối bị gián đoạn sau khi gửi yêu cầu đặt hàng. Hệ thống không tự gửi lại để tránh trùng đơn — vui lòng kiểm tra mục Đơn hàng của tôi trước khi đặt lại.";
+        showCheckoutError(networkMsg, true);
+        window.BakeApp.showToast(networkMsg, "error");
+        isSubmitting = false;
+        syncPlaceOrderButton();
       }
     });
   }

@@ -13,6 +13,8 @@ require_once __DIR__ . '/core/Csrf.php';
 require_once __DIR__ . '/core/Database.php';
 require_once __DIR__ . '/core/Model.php';
 require_once __DIR__ . '/models/ContentModel.php';
+require_once __DIR__ . '/models/ProductModel.php';
+require_once __DIR__ . '/models/RecipeModel.php';
 require_once __DIR__ . '/core/ChatbotService.php';
 
 App::initSession();
@@ -99,9 +101,22 @@ if (empty($result['ok'])) {
 }
 
 $replyText = (string) ($result['reply'] ?? '');
+$recommendations = is_array($result['recommendations'] ?? null) ? array_values($result['recommendations']) : [];
+
+$historyAssistantText = $replyText;
+if (!empty($recommendations)) {
+    $recNames = array_values(array_filter(array_map(
+        static fn(array $r): string => (string) ($r['name'] ?? ''),
+        $recommendations
+    )));
+    if (!empty($recNames)) {
+        $historyAssistantText .= "\n[Sản phẩm đã gợi ý: " . implode(', ', $recNames) . ']';
+    }
+}
+
 $history[] = ['role' => 'user', 'content' => $message];
-$history[] = ['role' => 'assistant', 'content' => $replyText];
-$_SESSION['chat_history'] = array_slice($history, -8);
+$history[] = ['role' => 'assistant', 'content' => $historyAssistantText];
+$_SESSION['chat_history'] = array_slice($history, -10);
 
 if (!empty($result['previous_interaction_id'])) {
     $_SESSION['chat_previous_id'] = (string) $result['previous_interaction_id'];
@@ -111,6 +126,7 @@ if (!empty($result['previous_interaction_id'])) {
 
 chatOut(200, [
     'reply' => $replyText,
+    'recommendations' => $recommendations,
     'mode' => (string) ($result['mode'] ?? 'local_catalog'),
     'provider_used' => (string) ($result['provider_used'] ?? 'local'),
     'model_used' => (string) ($result['model_used'] ?? ''),
