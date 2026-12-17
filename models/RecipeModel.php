@@ -1028,4 +1028,105 @@ class RecipeModel extends Model
         $stmt = $this->db->prepare('DELETE FROM recipes WHERE id = ?');
         return $stmt->execute([$id]);
     }
+
+    /**
+     * Nạp danh sách công thức đang hiển thị (is_published = 1) kèm định lượng nguyên liệu,
+     * dụng cụ, các bước thực hiện và mẹo cho AI Chatbot tư vấn theo khẩu phần & tồn kho thực.
+     */
+    public function getChatbotRecipeCatalog(): array
+    {
+        $recipes = $this->db->query('SELECT * FROM recipes WHERE is_published = 1 ORDER BY id ASC')->fetchAll();
+        if (empty($recipes)) {
+            return [];
+        }
+
+        $pubIds = [];
+        foreach ($recipes as $rec) {
+            $pubIds[(int) $rec['id']] = true;
+        }
+
+        $ingsByRec = [];
+        if ($this->tableExists('recipe_ingredients')) {
+            foreach ($this->db->query('SELECT * FROM recipe_ingredients ORDER BY recipe_id ASC, sort_order ASC')->fetchAll() as $ing) {
+                $rid = (int) ($ing['recipe_id'] ?? 0);
+                if (!isset($pubIds[$rid])) {
+                    continue;
+                }
+                $ingsByRec[$rid][] = [
+                    'name' => (string) ($ing['name'] ?? ''),
+                    'base_amount' => (float) ($ing['base_amount'] ?? 0),
+                    'unit' => (string) ($ing['unit'] ?? ''),
+                    'product_id' => !empty($ing['product_id']) ? (int) $ing['product_id'] : null,
+                    'variant_option_index' => (int) ($ing['variant_option_index'] ?? 0),
+                    'package_amount' => (float) ($ing['package_amount'] ?? 0),
+                    'note' => (string) ($ing['note'] ?? ''),
+                ];
+            }
+        }
+
+        $toolsByRec = [];
+        if ($this->tableExists('recipe_tools')) {
+            foreach ($this->db->query('SELECT * FROM recipe_tools ORDER BY recipe_id ASC, sort_order ASC')->fetchAll() as $tl) {
+                $rid = (int) ($tl['recipe_id'] ?? 0);
+                if (!isset($pubIds[$rid])) {
+                    continue;
+                }
+                $toolsByRec[$rid][] = [
+                    'name' => (string) ($tl['name'] ?? ''),
+                    'product_id' => !empty($tl['product_id']) ? (int) $tl['product_id'] : null,
+                    'quantity' => max(1, (int) ($tl['quantity'] ?? 1)),
+                    'variant_option_index' => (int) ($tl['variant_option_index'] ?? 0),
+                    'description' => (string) ($tl['description'] ?? ''),
+                ];
+            }
+        }
+
+        $stepsByRec = [];
+        if ($this->tableExists('recipe_steps')) {
+            foreach ($this->db->query('SELECT recipe_id, instruction FROM recipe_steps ORDER BY recipe_id ASC, step_order ASC')->fetchAll() as $st) {
+                $rid = (int) ($st['recipe_id'] ?? 0);
+                if (isset($pubIds[$rid])) {
+                    $stepsByRec[$rid][] = (string) ($st['instruction'] ?? '');
+                }
+            }
+        }
+
+        $tipsByRec = [];
+        if ($this->tableExists('recipe_tips')) {
+            foreach ($this->db->query('SELECT recipe_id, tip_text FROM recipe_tips ORDER BY recipe_id ASC, tip_order ASC')->fetchAll() as $tp) {
+                $rid = (int) ($tp['recipe_id'] ?? 0);
+                if (isset($pubIds[$rid])) {
+                    $tipsByRec[$rid][] = (string) ($tp['tip_text'] ?? '');
+                }
+            }
+        }
+
+        $result = [];
+        foreach ($recipes as $rec) {
+            $rid = (int) $rec['id'];
+            $tags = json_decode((string) ($rec['tags_json'] ?? '[]'), true);
+            $result[] = [
+                'id' => $rid,
+                'slug' => (string) ($rec['slug'] ?? ''),
+                'title' => (string) ($rec['title'] ?? ''),
+                'subtitle' => (string) ($rec['subtitle'] ?? ''),
+                'category' => (string) ($rec['category'] ?? ''),
+                'tags' => is_array($tags) ? $tags : [],
+                'time_label' => (string) ($rec['time_label'] ?? ''),
+                'difficulty' => (string) ($rec['difficulty'] ?? ''),
+                'default_servings' => max(1, (int) ($rec['default_servings'] ?? 1)),
+                'servings_unit' => (string) ($rec['servings_unit'] ?? ''),
+                'yield_label' => (string) ($rec['yield_label'] ?? ''),
+                'ingredients' => $ingsByRec[$rid] ?? [],
+                'tools' => $toolsByRec[$rid] ?? [],
+                'steps' => $stepsByRec[$rid] ?? [],
+                'tips' => $tipsByRec[$rid] ?? [],
+                'url' => class_exists('App')
+                    ? App::url('?c=recipe&a=detail&slug=' . urlencode((string) ($rec['slug'] ?? '')))
+                    : ('index.php?c=recipe&a=detail&slug=' . urlencode((string) ($rec['slug'] ?? ''))),
+            ];
+        }
+
+        return $result;
+    }
 }

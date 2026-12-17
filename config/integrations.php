@@ -54,10 +54,12 @@ return [
         'api_token' => (string) Env::get('HF_API_TOKEN', ''),
         'model' => (string) Env::get('HF_MODEL', 'Qwen/Qwen2.5-7B-Instruct:fastest'),
         'endpoint' => rtrim((string) Env::get('HF_API_URL', 'https://router.huggingface.co/v1/chat/completions'), '/'),
+        'max_tokens' => max(300, min(2048, (int) Env::get('HF_MAX_TOKENS', 900))),
     ],
     'gemini' => [
         'api_key' => (string) Env::get('GEMINI_API_KEY', ''),
         'model' => (string) Env::get('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
+        'max_output_tokens' => max(300, min(2048, (int) Env::get('GEMINI_MAX_OUTPUT_TOKENS', 1000))),
     ],
     'ghn' => [
         'token' => (string) Env::get('GHN_API_TOKEN', ''),
