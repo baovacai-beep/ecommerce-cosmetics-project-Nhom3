@@ -463,5 +463,186 @@ cbAssert(
     'TC17. chat-widget.js renders full-card clickable product links and persists chat history in sessionStorage'
 );
 
+// === BỘ KIỂM THỬ CHIỀU SÂU TƯ VẤN & ĐỘ LIÊN QUAN NGỮ NGHĨA (TC18–TC31) ===
+// Khôi phục lại product #2 (bột số 11) thành còn hàng trước khi chạy nhóm test tư vấn gián tiếp
+$db->exec("UPDATE product_variants SET stock_qty = 140 WHERE product_id = 2");
+$db->exec("UPDATE products SET stock_status = 'in_stock' WHERE id = 2");
+
+// TC18: Đúng tình huống báo lỗi thực tế ("Tôi không hảo ngọt lắm thì nên mua và làm loại bánh nào?") ở chế độ local fallback
+$r18 = $localSvc->reply('Tôi không hảo ngọt lắm thì nên mua và làm loại bánh nào?', [], null, $localCfg);
+$r18Ids = array_column($r18['recommendations'] ?? [], 'product_id');
+$r18Norm = norm((string) ($r18['reply'] ?? ''));
+cbAssert(
+    (str_contains($r18Norm, 'matcha') || str_contains($r18Norm, 'bong lan'))
+    && !empty($r18Ids)
+    && !in_array(18, $r18Ids, true) // KHÔNG Giấy nến
+    && !in_array(27, $r18Ids, true) // KHÔNG Men nở
+    && !in_array(38, $r18Ids, true) // KHÔNG Khay giấy
+    && (in_array(5, $r18Ids, true) || in_array(1, $r18Ids, true) || in_array(4, $r18Ids, true)),
+    'TC18. Indirect less-sweet query recommends Matcha/Sponge/Cacao, NEVER parchment/yeast/tray',
+    'ids=' . implode(',', $r18Ids)
+);
+
+// TC19: Mock Gemini trả văn bản tư vấn Cupcake Matcha nhưng bị thiếu khối [RECOMMENDATIONS] -> backend phải trích đúng sản phẩm AI vừa nêu
+$mockTruncatedGem = new ChatbotService($root, static function (): array {
+    $txt = "Chào bạn, nếu bạn không hảo ngọt lắm thì rất hợp làm Bánh Cupcake Matcha vì vị thanh đắng nhẹ từ Bột Matcha.\n"
+        . "- Bột Matcha: vị thanh dịu không ngấy.\n"
+        . "- Bột mì Baker's Choice số 8: giúp cốt bánh mềm xốp.\n"
+        . "- Khuôn Nướng Cupcake & Muffin: dễ nướng 6 chiếc gọn đẹp.";
+    return [
+        'status' => 200,
+        'body' => json_encode(['steps' => [['type' => 'model_output', 'content' => [['type' => 'text', 'text' => $txt]]]]]),
+    ];
+}, $db);
+$r19 = $mockTruncatedGem->reply('Tôi không hảo ngọt lắm thì nên mua và làm loại bánh nào?', [], null, $geminiCfg);
+$r19Ids = array_column($r19['recommendations'] ?? [], 'product_id');
+cbAssert(
+    in_array(5, $r19Ids, true)
+    && in_array(1, $r19Ids, true)
+    && !in_array(18, $r19Ids, true)
+    && !in_array(27, $r19Ids, true)
+    && !in_array(38, $r19Ids, true),
+    'TC19. Reply-grounded extraction syncs cards with Gemini advised products when JSON tag is omitted',
+    'ids=' . implode(',', $r19Ids)
+);
+
+// TC20: Mock Gemini chủ động trả [RECOMMENDATIONS][][/RECOMMENDATIONS] -> tôn trọng mảng rỗng, không ép thẻ dự phòng
+$mockEmptyRecGem = new ChatbotService($root, static function (): array {
+    $txt = "Bạn chỉ cần hạ nhiệt lò xuống 160°C và không mở cửa lò trong 20 phút đầu nhé.\n[RECOMMENDATIONS]\n[]\n[/RECOMMENDATIONS]";
+    return [
+        'status' => 200,
+        'body' => json_encode(['steps' => [['type' => 'model_output', 'content' => [['type' => 'text', 'text' => $txt]]]]]),
+    ];
+}, $db);
+$r20 = $mockEmptyRecGem->reply('Nhiệt độ nướng bánh bông lan sao cho không nứt?', [], null, $geminiCfg);
+cbAssert(
+    empty($r20['recommendations']) && str_contains(norm((string) $r20['reply']), '160'),
+    'TC20. Explicit empty [RECOMMENDATIONS][] from Gemini is respected with 0 forced cards'
+);
+
+// TC21: Ngữ cảnh gửi lên Gemini cho câu hỏi gián tiếp chứa chỉ mục đầy đủ sản phẩm thật & hồ sơ ý định
+$ctx21 = $mockGeminiSvc->buildCompactKnowledgeContext('Tôi không hảo ngọt lắm thì nên mua và làm loại bánh nào?', '{}');
+cbAssert(
+    str_contains($ctx21, '[ID:5] Bột Matcha')
+    && str_contains($ctx21, '[ID:4] Bột cacao')
+    && str_contains($ctx21, '[ID:25] Lá Gelatine')
+    && str_contains($ctx21, 'HỒ SƠ Ý ĐỊNH'),
+    'TC21. Full compact DB catalog index & semantic user profile included in Gemini context for indirect queries'
+);
+
+// TC22: Khẩu vị không thích béo ngấy
+$r22 = $localSvc->reply('Mình không thích béo ngấy thì làm loại bánh nào nhẹ bụng?', [], null, $localCfg);
+$r22Ids = array_column($r22['recommendations'] ?? [], 'product_id');
+cbAssert(
+    (str_contains(norm((string) $r22['reply']), 'bong lan') || str_contains(norm((string) $r22['reply']), 'pancake'))
+    && !in_array(6, $r22Ids, true)  // Không ép Whipping Cream béo
+    && !in_array(18, $r22Ids, true)
+    && !in_array(38, $r22Ids, true),
+    'TC22. Less-rich preference avoids heavy cream/irrelevant items and suggests light cakes',
+    'ids=' . implode(',', $r22Ids)
+);
+
+// TC23: Khẩu vị mặn & chua trái cây
+$r23Savory = $localSvc->reply('Mình thích vị mặn hơn bánh ngọt thì có làm được không?', [], null, $localCfg);
+$r23Sour = $localSvc->reply('Mình thích bánh có vị chua nhẹ trái cây thanh mát thì làm gì?', [], null, $localCfg);
+$r23SourIds = array_column($r23Sour['recommendations'] ?? [], 'product_id');
+cbAssert(
+    str_contains(norm((string) $r23Savory['reply']), 'man')
+    && str_contains(norm((string) $r23Sour['reply']), 'mousse')
+    && in_array(25, $r23SourIds, true)
+    && !in_array(18, $r23SourIds, true),
+    'TC23. Savory & sour-fruity taste preferences receive accurate baking guidance and relevant cards'
+);
+
+// TC24: Trình độ người mới & người có kinh nghiệm
+$r24Beg = $localSvc->reply('Mình là người mới tập làm bánh lần đầu, nên bắt đầu món nào dễ?', [], null, $localCfg);
+$r24Exp = $localSvc->reply('Mình đã có kinh nghiệm làm bánh rồi, muốn thử món kỹ thuật cao hơn', [], null, $localCfg);
+cbAssert(
+    (str_contains(norm((string) $r24Beg['reply']), 'de') || str_contains(norm((string) $r24Beg['reply']), 'pancake'))
+    && (str_contains(norm((string) $r24Exp['reply']), 'hoa cuc') || str_contains(norm((string) $r24Exp['reply']), 'mousse'))
+    && !empty($r24Beg['recommendations'])
+    && !empty($r24Exp['recommendations']),
+    'TC24. Beginner vs experienced skill levels receive appropriately matched recipes & products'
+);
+
+// TC25: Không có lò nướng (chảo chống dính / nồi chiên không dầu)
+$r25 = $localSvc->reply('Nhà mình chưa có lò nướng, chỉ có nồi chiên không dầu và chảo chống dính thì làm bánh gì được?', [], null, $localCfg);
+$r25Norm = norm((string) $r25['reply']);
+$r25Ids = array_column($r25['recommendations'] ?? [], 'product_id');
+cbAssert(
+    str_contains($r25Norm, 'pancake')
+    && str_contains($r25Norm, 'mousse')
+    && str_contains($r25Norm, 'noi chien khong dau')
+    && (in_array(3, $r25Ids, true) || in_array(25, $r25Ids, true))
+    && !in_array(18, $r25Ids, true),
+    'TC25. No-oven / air-fryer constraint advises Pancake/Mousse/air-fryer adjustments with relevant cards',
+    'ids=' . implode(',', $r25Ids)
+);
+
+// TC26: Dịp sử dụng (sinh nhật 8 người & quà tặng bạn bè)
+$r26Bday = $localSvc->reply('Mình muốn tự làm bánh sinh nhật cho bạn khoảng 8 người ăn', [], null, $localCfg);
+$r26Gift = $localSvc->reply('Gợi ý làm bánh tặng bạn bè mang đi làm quà đẹp gọn', [], null, $localCfg);
+$r26GiftIds = array_column($r26Gift['recommendations'] ?? [], 'product_id');
+cbAssert(
+    str_contains(norm((string) $r26Bday['reply']), 'sinh nhat')
+    && str_contains(norm((string) $r26Bday['reply']), '8 nguoi')
+    && (str_contains(norm((string) $r26Gift['reply']), 'cookies') || str_contains(norm((string) $r26Gift['reply']), 'brownie'))
+    && !empty($r26GiftIds),
+    'TC26. Birthday (with 8-person scaling note) and gift occasion produce tailored advice & cards'
+);
+
+// TC27: Sửa lỗi làm bánh (bông lan xẹp & whipping cream tách nước) -> chuyên môn sâu, 0 thẻ bán hàng gượng ép
+$r27Collapse = $localSvc->reply('Tại sao mình nướng bánh bông lan xong cứ bị xẹp lõm ở giữa?', [], null, $localCfg);
+$r27Cream = $localSvc->reply('Mình đánh whipping cream bị tách nước lợn cợn thì khắc phục sao?', [], null, $localCfg);
+cbAssert(
+    str_contains(norm((string) $r27Collapse['reply']), 'long trang')
+    && str_contains(norm((string) $r27Collapse['reply']), 'nhiet lo')
+    && empty($r27Collapse['recommendations'])
+    && (str_contains(norm((string) $r27Cream['reply']), '2 4') || str_contains(norm((string) $r27Cream['reply']), 'ngan mat'))
+    && empty($r27Cream['recommendations']),
+    'TC27. Baking troubleshooting (collapsed sponge & split cream) returns technical fixes with 0 forced cards'
+);
+
+// TC28: Bảo quản bánh/nguyên liệu (0 thẻ) vs hỏi mua dụng cụ bảo quản (có thẻ phù hợp)
+$r28Store = $localSvc->reply('Whipping Cream mở hộp rồi bảo quản thế nào để không bị hỏng?', [], null, $localCfg);
+$r28BuyStore = $localSvc->reply('Mình muốn mua hũ nhựa và kẹp miệng túi để bảo quản bột làm bánh', [], null, $localCfg);
+$r28BuyIds = array_column($r28BuyStore['recommendations'] ?? [], 'product_id');
+cbAssert(
+    str_contains(norm((string) $r28Store['reply']), 'ngan mat')
+    && empty($r28Store['recommendations'])
+    && (in_array(45, $r28BuyIds, true) || in_array(47, $r28BuyIds, true)),
+    'TC28. Pure storage advice returns 0 cards; storage container purchase query recommends relevant jars/clips',
+    'buyIds=' . implode(',', $r28BuyIds)
+);
+
+// TC29: Thay thế nguyên liệu còn thiếu
+$r29 = $localSvc->reply('Nhà mình thiếu bột mì số 8 thì có thể thay bằng gì?', [], null, $localCfg);
+$r29Ids = array_column($r29['recommendations'] ?? [], 'product_id');
+cbAssert(
+    str_contains(norm((string) $r29['reply']), '85g')
+    && str_contains(norm((string) $r29['reply']), 'bot bap')
+    && in_array(3, $r29Ids, true)
+    && !in_array(18, $r29Ids, true),
+    'TC29. Ingredient substitution explains 85/15 cake flour ratio and suggests Meizan all-purpose flour',
+    'ids=' . implode(',', $r29Ids)
+);
+
+// TC30: Thông tin cửa hàng -> 0 thẻ quảng cáo
+$r30 = $localSvc->reply('Địa chỉ cửa hàng ở đâu và hàng tươi lạnh giao thế nào?', [], null, $localCfg);
+cbAssert(
+    str_contains(norm((string) $r30['reply']), 'hoa toc')
+    && str_contains(norm((string) $r30['reply']), 'tp hcm')
+    && empty($r30['recommendations']),
+    'TC30. Store info & perishable delivery policy query returns accurate info with 0 product cards'
+);
+
+// TC31: Default Gemini max_output_tokens upgraded to 1400
+$defCfg = $localSvc->getEffectiveConfig();
+cbAssert(
+    (int) ($defCfg['gemini_max_output_tokens'] ?? 0) >= 1400,
+    'TC31. Default gemini_max_output_tokens >= 1400 to prevent [RECOMMENDATIONS] truncation',
+    'default=' . (int) ($defCfg['gemini_max_output_tokens'] ?? 0)
+);
+
 echo "\nCHATBOT_ADVISOR_SUMMARY: PASS={$pass}, FAIL={$fail}\n";
 exit($fail > 0 ? 1 : 0);
