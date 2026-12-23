@@ -369,7 +369,30 @@
         el.textContent = String(wishCount);
         el.classList.toggle("is-empty", wishCount === 0);
       });
+      document.querySelectorAll(".js-wishlist-count-text").forEach((el) => {
+        el.textContent = String(wishCount);
+      });
     }
+  }
+
+  function syncFavoriteBadge(kind, nextCount) {
+    const safeNext = Math.max(0, Number(nextCount) || 0);
+    const primaryBadge = document.getElementById("wishlist-badge") || document.querySelector(".js-wishlist-badge");
+    let prodCount = primaryBadge ? Number(primaryBadge.getAttribute("data-product-count")) : NaN;
+    let recCount = primaryBadge ? Number(primaryBadge.getAttribute("data-recipe-count")) : NaN;
+    if (!Number.isFinite(prodCount)) prodCount = 0;
+    if (!Number.isFinite(recCount)) recCount = 0;
+    if (kind === "product") {
+      prodCount = safeNext;
+    } else if (kind === "recipe") {
+      recCount = safeNext;
+    }
+    const total = prodCount + recCount;
+    document.querySelectorAll(".js-wishlist-badge, #wishlist-badge").forEach((el) => {
+      el.setAttribute("data-product-count", String(prodCount));
+      el.setAttribute("data-recipe-count", String(recCount));
+    });
+    updateBadges(undefined, total);
   }
 
   /*
@@ -705,7 +728,10 @@
             const svg = b.querySelector("svg");
             if (svg) svg.setAttribute("fill", added ? "currentColor" : "none");
           });
-          updateBadges(undefined, res.data.count);
+          syncFavoriteBadge("product", res.data.count);
+          document.dispatchEvent(new CustomEvent("bakemate:wishlist-changed", {
+            detail: { productId: pid, added, ids: Array.isArray(res.data.ids) ? res.data.ids : [], count: res.data.count }
+          }));
           const wishGrid = document.getElementById("wishlist-grid");
           if (wishGrid && !added) {
             const card = wishGrid.querySelector(`.product-card[data-product-id="${pid}"]`);
@@ -735,21 +761,38 @@
         try {
           const res = await postJson("recipe", "ajaxToggleFavorite", { recipe_id: rid });
           const added = Boolean(res.data && res.data.added);
+          const nextRecCount = Number(res.data && res.data.count != null ? res.data.count : 0);
           document.querySelectorAll(`.js-recipe-fav-btn[data-recipe-id="${rid}"]`).forEach((b) => {
             b.classList.toggle("is-active", added);
             b.setAttribute("aria-pressed", added ? "true" : "false");
+            if (b.classList.contains("recipe-card-fav-btn")) {
+              b.setAttribute("title", added ? "Bỏ lưu công thức" : "Lưu công thức yêu thích");
+            }
             const svg = b.querySelector("svg");
             if (svg) svg.setAttribute("fill", added ? "currentColor" : "none");
             const txt = b.querySelector(".js-recipe-fav-label");
             if (txt) txt.textContent = added ? "Đã lưu yêu thích" : "Lưu công thức";
           });
+          syncFavoriteBadge("recipe", nextRecCount);
+          const wishRecGrid = document.getElementById("wishlist-recipes-grid");
+          if (wishRecGrid && !added) {
+            const card = wishRecGrid.querySelector(`.profile-fav-recipe-card[data-recipe-id="${rid}"]`);
+            if (card) card.remove();
+            const recPill = document.getElementById("wishlist-recipe-count-pill");
+            if (recPill) recPill.textContent = String(nextRecCount) + " công thức đã lưu";
+            if (nextRecCount === 0) {
+              wishRecGrid.hidden = true;
+              const emptyEl = document.getElementById("wishlist-recipes-empty");
+              if (emptyEl) emptyEl.hidden = false;
+            }
+          }
           const profGrid = document.getElementById("profile-fav-recipes-grid");
           if (profGrid && !added) {
             const card = profGrid.querySelector(`.profile-fav-recipe-card[data-recipe-id="${rid}"]`);
             if (card) card.remove();
             const navCount = document.getElementById("profile-fav-rec-nav-count");
-            if (navCount) navCount.textContent = String(res.data.count ?? 0);
-            if ((res.data.count ?? 0) === 0) {
+            if (navCount) navCount.textContent = String(nextRecCount);
+            if (nextRecCount === 0) {
               profGrid.hidden = true;
               const emptyEl = document.getElementById("profile-fav-recipes-empty");
               if (emptyEl) emptyEl.hidden = false;
@@ -886,7 +929,8 @@
     showToast,
     showConfirm,
     showNoticeModal,
-    updateBadges
+    updateBadges,
+    syncFavoriteBadge
   };
 
   // Aliases for developer convenience across views

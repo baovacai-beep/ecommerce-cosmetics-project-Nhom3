@@ -5,8 +5,12 @@ $active = isset($activeNav) ? (string) $activeNav : '';
 $user = Rbac::currentUser();
 $orderModelNav = new OrderModel();
 $contentModelNav = new ContentModel();
-$cartCount = (int) ($orderModelNav->getCartSummary($user ? (int) $user['id'] : null)['total_count'] ?? 0);
-$wishCount = count($contentModelNav->getWishlistIds($user ? (int) $user['id'] : null));
+$recipeModelNav = new RecipeModel();
+$navUid = $user ? (int) $user['id'] : null;
+$cartCount = (int) ($orderModelNav->getCartSummary($navUid)['total_count'] ?? 0);
+$wishProdCount = count($contentModelNav->getWishlistIds($navUid));
+$wishRecCount = ($user && ($user['role'] ?? '') === 'customer') ? count($recipeModelNav->getFavoriteRecipeIds($navUid)) : 0;
+$wishCount = $wishProdCount + $wishRecCount;
 $isAdminArea = in_array($active, ['admin', 'staff'], true);
 $menuHierarchy = $catalogHierarchy ?? $filterMeta ?? (new ProductModel())->getCategoryHierarchy();
 $menuGroupsByCategory = [];
@@ -125,7 +129,7 @@ $menuLabels = [
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
         </svg>
-        <span class="site-header__cart-badge js-wishlist-badge <?= $wishCount === 0 ? 'is-empty' : '' ?>" id="wishlist-badge"><?= $wishCount ?></span>
+        <span class="site-header__cart-badge js-wishlist-badge <?= $wishCount === 0 ? 'is-empty' : '' ?>" id="wishlist-badge" data-product-count="<?= $wishProdCount ?>" data-recipe-count="<?= $wishRecCount ?>"><?= $wishCount ?></span>
       </a>
       <?php endif; ?>
 
@@ -269,7 +273,7 @@ $menuLabels = [
           <div class="mobile-drawer__user-links">
             <a href="<?= App::e(App::url('?c=auth&a=profile')) ?>" class="btn btn--outline btn--sm btn--block">Hồ sơ cá nhân</a>
             <?php if ($user['role'] === 'customer'): ?>
-              <a href="<?= App::e(App::url('?c=product&a=wishlist')) ?>" class="btn btn--outline btn--sm btn--block">Yêu thích (<?= $wishCount ?>)</a>
+              <a href="<?= App::e(App::url('?c=product&a=wishlist')) ?>" class="btn btn--outline btn--sm btn--block">Yêu thích (<span class="js-wishlist-count-text"><?= $wishCount ?></span>)</a>
             <?php endif; ?>
             <?php if (in_array($user['role'], ['staff', 'admin'], true)): ?>
               <a href="<?= App::e(App::url('?c=staff&a=index')) ?>" class="btn btn--outline btn--sm btn--block">Bàn làm việc Staff</a>
