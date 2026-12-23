@@ -750,6 +750,13 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   });
 
+  document.addEventListener("bakemate:wishlist-changed", (e) => {
+    const detail = e && e.detail;
+    if (detail && Array.isArray(detail.ids)) {
+      currentWishIds = detail.ids.map(Number);
+    }
+  });
+
   updateSliderVisual();
   renderHeadingAndChips(collectParams());
   if (allLoadedItems.length > PER_PAGE) {

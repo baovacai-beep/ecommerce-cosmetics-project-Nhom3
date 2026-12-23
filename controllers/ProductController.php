@@ -121,17 +121,20 @@ class ProductController extends Controller
     public function wishlist(): void
     {
         $contentModel = $this->model('ContentModel');
+        $recipeModel = $this->model('RecipeModel');
         $user = Rbac::currentUser();
         $uid = $user ? (int) $user['id'] : null;
 
         $products = $contentModel->getWishlistProducts($uid);
         $wishlistIds = $contentModel->getWishlistIds($uid);
+        $favoriteRecipes = $recipeModel->getFavoriteRecipes($uid);
 
         $this->view('pages/wishlist', [
             'pageTitle' => 'Danh sách yêu thích | BakeMate',
             'activeNav' => '',
             'products' => $products,
             'wishlistIds' => $wishlistIds,
+            'favoriteRecipes' => $favoriteRecipes,
         ]);
     }
 
@@ -213,7 +216,10 @@ class ProductController extends Controller
 
         $contentModel = $this->model('ContentModel');
         $res = $contentModel->toggleWishlist((int) $user['id'], $productId);
-        $this->jsonResponse('success', 200, $res, $res['message']);
+        if (empty($res['ok'])) {
+            $this->jsonResponse('error', (int) ($res['code'] ?? 400), [], (string) ($res['message'] ?? 'Không thể cập nhật danh sách yêu thích.'));
+        }
+        $this->jsonResponse('success', 200, $res, (string) $res['message']);
     }
 
     public function ajaxSubmitReview(): void

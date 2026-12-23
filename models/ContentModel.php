@@ -180,20 +180,29 @@ class ContentModel extends Model
     public function toggleWishlist(?int $userId, int $productId): array
     {
         if ($userId === null || $userId <= 0) {
-            return ['ok' => false, 'message' => 'Vui lòng đăng nhập để sử dụng danh sách yêu thích.'];
+            return ['ok' => false, 'code' => 401, 'message' => 'Vui lòng đăng nhập để sử dụng danh sách yêu thích.'];
         }
         $ids = $this->getWishlistIds($userId);
         $added = !in_array($productId, $ids, true);
 
         if ($added) {
+            $chk = $this->db->prepare('SELECT id FROM products WHERE id = ? AND is_hidden = 0 LIMIT 1');
+            $chk->execute([$productId]);
+            if (!$chk->fetch()) {
+                return ['ok' => false, 'code' => 404, 'message' => 'Không tìm thấy sản phẩm đang hiển thị.'];
+            }
             $this->db->prepare($this->insertIgnoreVerb() . ' wishlist_items (user_id, product_id) VALUES (?, ?)')->execute([$userId, $productId]);
         } else {
             $this->db->prepare('DELETE FROM wishlist_items WHERE user_id = ? AND product_id = ?')->execute([$userId, $productId]);
         }
 
         $nextIds = $this->getWishlistIds($userId);
+        if ($added && !in_array($productId, $nextIds, true)) {
+            return ['ok' => false, 'code' => 500, 'message' => 'Không thể lưu sản phẩm vào danh sách yêu thích. Vui lòng thử lại.'];
+        }
         return [
             'ok' => true,
+            'code' => 200,
             'added' => $added,
             'count' => count($nextIds),
             'ids' => $nextIds,
